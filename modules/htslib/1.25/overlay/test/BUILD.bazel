@@ -1,0 +1,669 @@
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# Smoke tests of the four programs, run alone on upstream's test data. Each output is compared with
+# the file upstream's own tests expect (test.pl, tabix/tabix.tst); bgzip's with bgziptest.txt, the
+# text upstream's bgziptest.txt.gz holds. The genrules build the programs for the exec
+# configuration, which takes this module's flags but not --dynamic_mode.
+
+genrule(
+    name = "bgzip_decompress_run",
+    srcs = ["bgziptest.txt.gz"],
+    outs = ["smoke/bgziptest.txt"],
+    cmd = "$(execpath //:bgzip) -d -c $(execpath bgziptest.txt.gz) > $@",
+    tools = ["//:bgzip"],
+)
+
+diff_test(
+    name = "bgzip_decompress",
+    size = "small",
+    file1 = "smoke/bgziptest.txt",
+    file2 = "bgziptest.txt",
+)
+
+genrule(
+    name = "bgzip_round_trip_run",
+    srcs = ["bgziptest.txt"],
+    outs = [
+        "smoke/bgziptest.txt.gz",
+        "smoke/bgziptest.txt.round_trip",
+    ],
+    cmd = " && ".join([
+        "$(execpath //:bgzip) -c $(execpath bgziptest.txt) > $(execpath smoke/bgziptest.txt.gz)",
+        "$(execpath //:bgzip) -d -c $(execpath smoke/bgziptest.txt.gz) > $(execpath smoke/bgziptest.txt.round_trip)",
+    ]),
+    tools = ["//:bgzip"],
+)
+
+diff_test(
+    name = "bgzip_round_trip",
+    size = "small",
+    file1 = "smoke/bgziptest.txt.round_trip",
+    file2 = "bgziptest.txt",
+)
+
+genrule(
+    name = "htsfile_copy_run",
+    srcs = ["formatmissing.vcf"],
+    outs = ["smoke/formatmissing-out.vcf"],
+    cmd = "$(execpath //:htsfile) -c $(execpath formatmissing.vcf) > $@",
+    tools = ["//:htsfile"],
+)
+
+diff_test(
+    name = "htsfile_copy",
+    size = "small",
+    file1 = "smoke/formatmissing-out.vcf",
+    file2 = "formatmissing-out.vcf",
+)
+
+genrule(
+    name = "tabix_query_run",
+    srcs = ["tabix/vcf_file.vcf"],
+    outs = [
+        "smoke/vcf_file.vcf.gz",
+        "smoke/vcf_file.vcf.gz.tbi",
+        "smoke/vcf_file.1.3000151.out",
+    ],
+    # tabix writes the index beside the file it indexes, and the query reads it from there.
+    cmd = " && ".join([
+        "$(execpath //:bgzip) -c $(execpath tabix/vcf_file.vcf) > $(execpath smoke/vcf_file.vcf.gz)",
+        "$(execpath //:tabix) -f -p vcf $(execpath smoke/vcf_file.vcf.gz)",
+        "$(execpath //:tabix) $(execpath smoke/vcf_file.vcf.gz) 1:3000151-3000151 > $(execpath smoke/vcf_file.1.3000151.out)",
+    ]),
+    tools = [
+        "//:bgzip",
+        "//:tabix",
+    ],
+)
+
+diff_test(
+    name = "tabix_query",
+    size = "small",
+    file1 = "smoke/vcf_file.1.3000151.out",
+    file2 = "tabix/vcf_file.1.3000151.out",
+)
+
+genrule(
+    name = "annot_tsv_overlap_run",
+    srcs = [
+        "annot-tsv/dst.1.txt",
+        "annot-tsv/src.1.txt",
+    ],
+    outs = ["smoke/annot-tsv.out.1.1.txt"],
+    cmd = "$(execpath //:annot-tsv) -f smpl:overlap --allow-dups -s $(execpath annot-tsv/src.1.txt) -t $(execpath annot-tsv/dst.1.txt) > $@",
+    tools = ["//:annot-tsv"],
+)
+
+diff_test(
+    name = "annot_tsv_overlap",
+    size = "small",
+    file1 = "smoke/annot-tsv.out.1.1.txt",
+    file2 = "annot-tsv/out.1.1.txt",
+)
+
+# The flag arms, from the flags themselves rather than the root package's settings, so a select()
+# there that stops following its flag turns this test red.
+cc_test(
+    name = "flag_wiring",
+    size = "small",
+    srcs = ["flag_wiring.c"],
+    local_defines = select({
+        ":bz2_off": ["EXPECT_BZIP2=0"],
+        "//conditions:default": ["EXPECT_BZIP2=1"],
+    }) + select({
+        ":lzma_off": ["EXPECT_LZMA=0"],
+        "//conditions:default": ["EXPECT_LZMA=1"],
+    }) + select({
+        ":libdeflate_off": ["EXPECT_LIBDEFLATE=0"],
+        "//conditions:default": ["EXPECT_LIBDEFLATE=1"],
+    }) + select({
+        ":libcurl_off": ["EXPECT_LIBCURL=0"],
+        "//conditions:default": ["EXPECT_LIBCURL=1"],
+    }) + select({
+        ":ssl_lib_boringssl": ["EXPECT_CURL_HMAC=1"],
+        ":ssl_lib_openssl": ["EXPECT_CURL_HMAC=1"],
+        "//conditions:default": ["EXPECT_CURL_HMAC=0"],
+    }) + select({
+        "@platforms//os:macos": ["EXPECT_COMMONCRYPTO=1"],
+        "//conditions:default": ["EXPECT_COMMONCRYPTO=0"],
+    }),
+    deps = ["//:htslib"],
+)
+
+# The C test programs that upstream's check target runs directly, each with the Makefile's arguments.
+
+cc_test(
+    name = "hts_endian",
+    size = "small",
+    srcs = ["hts_endian.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_test(
+    name = "test_alloc",
+    size = "small",
+    srcs = ["test_alloc.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_test(
+    name = "test_expr",
+    size = "small",
+    srcs = ["test_expr.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_test(
+    name = "test_kfunc",
+    size = "small",
+    srcs = ["test_kfunc.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_test(
+    name = "test_khash",
+    size = "small",
+    srcs = ["test_khash.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_test(
+    name = "test_ksort",
+    size = "small",
+    srcs = ["test_ksort.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_test(
+    name = "test_kstring",
+    size = "small",
+    srcs = ["test_kstring.c"],
+    deps = [
+        ":kstring_source",
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_test(
+    name = "test_nibbles",
+    size = "small",
+    srcs = ["test_nibbles.c"],
+    args = ["-v"],
+    deps = [
+        "//:config",
+        "//:htslib",
+        "//:internal_hdrs",
+    ],
+)
+
+cc_test(
+    name = "test_str2int",
+    size = "small",
+    srcs = ["test_str2int.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+        "//:internal_hdrs",
+    ],
+)
+
+cc_test(
+    name = "test_time_funcs",
+    size = "small",
+    srcs = ["test_time_funcs.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+        "//:internal_hdrs",
+    ],
+)
+
+cc_test(
+    name = "test-regidx",
+    size = "small",
+    srcs = ["test-regidx.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+        "//:internal_hdrs",
+    ],
+)
+
+# The rest read test/... paths and write beside them, so each runs through staging_launcher.c, from
+# copies of its inputs. The program it runs is the testonly binary beside it, built in the test's
+# own configuration.
+
+cc_test(
+    name = "fieldarith",
+    size = "small",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath :fieldarith_program)",
+        "$(rlocationpath fieldarith.sam)",
+        "test/fieldarith.sam",
+        "--",
+        "test/fieldarith.sam",
+    ],
+    data = [
+        "fieldarith.sam",
+        ":fieldarith_program",
+    ],
+    deps = select({
+        "@rules_cc//cc/compiler:clang-cl": ["//:msvc_posix"],
+        "@rules_cc//cc/compiler:msvc-cl": ["//:msvc_posix"],
+        "//conditions:default": [],
+    }),
+)
+
+cc_binary(
+    name = "fieldarith_program",
+    testonly = True,
+    srcs = ["fieldarith.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_test(
+    name = "hfile",
+    size = "small",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath :hfile_program)",
+        "$(rlocationpath //:vcf.c)",
+        "vcf.c",
+        "$(rlocationpath emptyfile)",
+        "test/emptyfile",
+        "--",
+    ],
+    data = [
+        "emptyfile",
+        ":hfile_program",
+        "//:vcf.c",
+    ],
+    deps = select({
+        "@rules_cc//cc/compiler:clang-cl": ["//:msvc_posix"],
+        "@rules_cc//cc/compiler:msvc-cl": ["//:msvc_posix"],
+        "//conditions:default": [],
+    }),
+)
+
+cc_binary(
+    name = "hfile_program",
+    testonly = True,
+    srcs = ["hfile.c"],
+    # For ssize_t.
+    copts = select({
+        "@rules_cc//cc/compiler:clang-cl": ["/FImsvc_compat.h"],
+        "@rules_cc//cc/compiler:msvc-cl": ["/FImsvc_compat.h"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_test(
+    name = "test_bgzf",
+    size = "small",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath :test_bgzf_program)",
+        "$(rlocationpath bgziptest.txt)",
+        "test/bgziptest.txt",
+        "$(rlocationpath bgziptest.txt.gz)",
+        "test/bgziptest.txt.gz",
+        "$(rlocationpath bgziptest.txt.gz.gzi)",
+        "test/bgziptest.txt.gz.gzi",
+        "--",
+        "test/bgziptest.txt",
+    ],
+    data = [
+        "bgziptest.txt",
+        "bgziptest.txt.gz",
+        "bgziptest.txt.gz.gzi",
+        ":test_bgzf_program",
+    ],
+    deps = select({
+        "@rules_cc//cc/compiler:clang-cl": ["//:msvc_posix"],
+        "@rules_cc//cc/compiler:msvc-cl": ["//:msvc_posix"],
+        "//conditions:default": [],
+    }),
+)
+
+cc_binary(
+    name = "test_bgzf_program",
+    testonly = True,
+    srcs = ["test_bgzf.c"],
+    # test_bgzf.c declares variable-length arrays, which MSVC's C compiler doesn't have.
+    target_compatible_with = select({
+        "@rules_cc//cc/compiler:msvc-cl": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        "//:config",
+        "//:htslib",
+        "//:internal_hdrs",
+    ],
+)
+
+cc_test(
+    name = "test-parse-reg",
+    size = "small",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath :test-parse-reg_program)",
+        "$(rlocationpath colons.bam)",
+        "test/colons.bam",
+        "$(rlocationpath colons.bam.bai)",
+        "test/colons.bam.bai",
+        "--",
+        "-t",
+        "test/colons.bam",
+    ],
+    data = [
+        "colons.bam",
+        "colons.bam.bai",
+        ":test-parse-reg_program",
+    ],
+    deps = select({
+        "@rules_cc//cc/compiler:clang-cl": ["//:msvc_posix"],
+        "@rules_cc//cc/compiler:msvc-cl": ["//:msvc_posix"],
+        "//conditions:default": [],
+    }),
+)
+
+cc_binary(
+    name = "test-parse-reg_program",
+    testonly = True,
+    srcs = ["test-parse-reg.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_test(
+    name = "sam",
+    size = "small",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath :sam_program)",
+        "$(rlocationpath ce.fa)",
+        "test/ce.fa",
+        "$(rlocationpath ce.fa.fai)",
+        "test/ce.fa.fai",
+        "$(rlocationpath emptyfile)",
+        "test/emptyfile",
+        "$(rlocationpath faidx/faidx.fa)",
+        "test/faidx/faidx.fa",
+        "$(rlocationpath faidx/fastqs.fq)",
+        "test/faidx/fastqs.fq",
+        "$(rlocationpath xx#pair.sam)",
+        "test/xx#pair.sam",
+        "$(rlocationpath xx.fa)",
+        "test/xx.fa",
+        "--",
+        "test/ce.fa",
+        "test/faidx/faidx.fa",
+        "test/faidx/fastqs.fq",
+    ],
+    data = [
+        "ce.fa",
+        "ce.fa.fai",
+        "emptyfile",
+        "faidx/faidx.fa",
+        "faidx/fastqs.fq",
+        "xx.fa",
+        "xx#pair.sam",
+        ":sam_program",
+    ],
+    # As the Makefile's check target runs it.
+    env = {"REF_PATH": ":"},
+    deps = select({
+        "@rules_cc//cc/compiler:clang-cl": ["//:msvc_posix"],
+        "@rules_cc//cc/compiler:msvc-cl": ["//:msvc_posix"],
+        "//conditions:default": [],
+    }),
+)
+
+cc_binary(
+    name = "sam_program",
+    testonly = True,
+    srcs = ["sam.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_library(
+    name = "kstring_source",
+    textual_hdrs = ["//:klib_srcs"],
+    visibility = ["//visibility:private"],
+)
+
+# The other test programs upstream builds. Its check target runs them from perl and shell drivers,
+# which would need host tools, so here they only have to compile and link.
+
+cc_binary(
+    name = "test_view",
+    testonly = True,
+    srcs = ["test_view.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+        "//:internal_hdrs",
+        "//cram:internal_hdrs",
+    ],
+)
+
+cc_binary(
+    name = "test_index",
+    testonly = True,
+    srcs = ["test_index.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_binary(
+    name = "test-vcf-api",
+    testonly = True,
+    srcs = ["test-vcf-api.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_binary(
+    name = "test-vcf-sweep",
+    testonly = True,
+    srcs = ["test-vcf-sweep.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_binary(
+    name = "test-bcf-sr",
+    testonly = True,
+    srcs = ["test-bcf-sr.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_binary(
+    name = "test-bcf-translate",
+    testonly = True,
+    srcs = ["test-bcf-translate.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_binary(
+    name = "test_realn",
+    testonly = True,
+    srcs = ["test_realn.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_binary(
+    name = "test_mod",
+    testonly = True,
+    srcs = ["test_mod.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_binary(
+    name = "pileup",
+    testonly = True,
+    srcs = ["pileup.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_binary(
+    name = "pileup_mod",
+    testonly = True,
+    srcs = ["pileup_mod.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_binary(
+    name = "test_faidx",
+    testonly = True,
+    srcs = ["test_faidx.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_binary(
+    name = "test-bcf_set_variant_type",
+    testonly = True,
+    srcs = ["test-bcf_set_variant_type.c"],
+    # vcf.c, included whole, needs what the library's compiles take from it.
+    copts = select({
+        "@rules_cc//cc/compiler:clang-cl": ["/FImsvc_compat.h"],
+        "@rules_cc//cc/compiler:msvc-cl": ["/FImsvc_compat.h"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        ":vcf_source",
+        "//:config",
+        "//:htslib",
+        "//:internal_hdrs",
+    ],
+)
+
+cc_library(
+    name = "vcf_source",
+    textual_hdrs = ["//:vcf.c"],
+    visibility = ["//visibility:private"],
+)
+
+cc_binary(
+    name = "test_introspection",
+    testonly = True,
+    srcs = ["test_introspection.c"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_binary(
+    name = "test_hfile_libcurl",
+    testonly = True,
+    srcs = ["test_hfile_libcurl.c"],
+    # It tests the libcurl backend, which the library has only on that arm.
+    target_compatible_with = select({
+        ":libcurl_off": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        "//:config",
+        "//:htslib",
+        "//:internal_hdrs",
+    ],
+)
+
+config_setting(
+    name = "bz2_off",
+    flag_values = {"//:bz2": "false"},
+    visibility = ["//visibility:private"],
+)
+
+config_setting(
+    name = "libcurl_off",
+    flag_values = {"//:libcurl": "false"},
+    visibility = ["//visibility:private"],
+)
+
+config_setting(
+    name = "libdeflate_off",
+    flag_values = {"//:libdeflate": "false"},
+    visibility = ["//visibility:private"],
+)
+
+config_setting(
+    name = "lzma_off",
+    flag_values = {"//:lzma": "false"},
+    visibility = ["//visibility:private"],
+)
+
+config_setting(
+    name = "ssl_lib_boringssl",
+    flag_values = {"@curl//:ssl_lib": "boringssl"},
+    visibility = ["//visibility:private"],
+)
+
+config_setting(
+    name = "ssl_lib_openssl",
+    flag_values = {"@curl//:ssl_lib": "openssl"},
+    visibility = ["//visibility:private"],
+)

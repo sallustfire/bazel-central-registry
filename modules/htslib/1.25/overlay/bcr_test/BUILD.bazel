@@ -1,0 +1,29 @@
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+cc_test(
+    name = "header_spellings_test",
+    size = "small",
+    srcs = ["header_spellings_test.c"],
+    deps = ["@htslib"],
+)
+
+cc_test(
+    name = "bgzf_round_trip_test",
+    size = "small",
+    srcs = ["bgzf_round_trip_test.c"],
+    deps = ["@htslib"],
+)
+
+cc_test(
+    name = "sam_bam_round_trip_test",
+    size = "small",
+    srcs = ["sam_bam_round_trip_test.c"],
+    deps = ["@htslib"],
+)
+
+cc_test(
+    name = "tabix_query_test",
+    size = "small",
+    srcs = ["tabix_query_test.c"],
+    deps = ["@htslib"],
+)

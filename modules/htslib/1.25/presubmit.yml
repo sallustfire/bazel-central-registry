@@ -1,0 +1,96 @@
+matrix:
+  platform:
+    - debian13
+    - macos
+    - macos_arm64
+    - ubuntu2404
+    - ubuntu2404_arm64
+  bazel:
+    - rolling
+    - 9.x
+    - 8.x
+    - 7.x
+    # The declared floor, which 7.x floats past.
+    - 7.4.0
+tasks:
+  run_tests:
+    name: Run test targets
+    platform: ${{ platform }}
+    bazel: ${{ bazel }}
+    # The default arm builds curl's default TLS library, BoringSSL, which is C++17. On the Bazel 7
+    # rows a consumer that names only htslib compiles C++ as C++14, and the smoke tests' genrules
+    # build the programs, and BoringSSL with them, for the exec configuration too.
+    build_flags: &cxx17
+      - "--cxxopt=-std=c++17"
+      - "--host_cxxopt=-std=c++17"
+    test_flags: *cxx17
+    build_targets:
+      - "@htslib//..."
+    test_targets:
+      - "@htslib//..."
+  # Every flag false, one job: all four default to true.
+  flags_off:
+    name: "Build/test with every flag false"
+    platform: ubuntu2404
+    bazel: 9.x
+    build_flags: &flags_off
+      - "--@htslib//:bz2=false"
+      - "--@htslib//:lzma=false"
+      - "--@htslib//:libdeflate=false"
+      - "--@htslib//:libcurl=false"
+    test_flags: *flags_off
+    build_targets:
+      - "@htslib//..."
+    test_targets:
+      - "@htslib//..."
+  # The registry's Windows workers build with MSVC; this is not MinGW.
+  run_tests_windows:
+    name: Run test targets with MSVC
+    platform: windows
+    bazel: ${{ bazel }}
+    # As on MinGW: curl and BoringSSL under MSVC are untested with this module.
+    build_flags:
+      - "--@htslib//:libcurl=false"
+    test_flags:
+      - "--@htslib//:libcurl=false"
+      # The staging launcher reads its inputs from a runfiles tree, which Windows lacks by default.
+      - "--enable_runfiles"
+    build_targets:
+      - "@htslib//..."
+    test_targets:
+      - "@htslib//..."
+      # tabix writes query results in text mode, so on Windows its lines end in CRLF. Upstream's
+      # harness normalises line endings before comparing; diff_test compares bytes.
+      - "-@htslib//test:tabix_query"
+bcr_test_module:
+  module_path: bcr_test
+  matrix:
+    platform:
+      - debian13
+      - macos
+      - macos_arm64
+      - ubuntu2404
+      - ubuntu2404_arm64
+    bazel:
+      - rolling
+      - 9.x
+      - 8.x
+      - 7.x
+      - 7.4.0
+  tasks:
+    run_tests:
+      name: Run test module
+      platform: ${{ platform }}
+      bazel: ${{ bazel }}
+      test_targets:
+        - "//..."
+    run_tests_windows:
+      name: Run test module with MSVC
+      platform: windows
+      bazel: ${{ bazel }}
+      build_flags:
+        - "--@htslib//:libcurl=false"
+      test_flags:
+        - "--@htslib//:libcurl=false"
+      test_targets:
+        - "//..."
