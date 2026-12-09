@@ -1,0 +1,63 @@
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+
+genrule(
+    name = "round_trip_run",
+    srcs = ["reads.sam"],
+    outs = [
+        "reads.bam",
+        "reads.round_trip.sam",
+    ],
+    cmd = "$(execpath @samtools) view -b --no-PG -o $(execpath reads.bam) $(execpath reads.sam) && $(execpath @samtools) view -h --no-PG -o $(execpath reads.round_trip.sam) $(execpath reads.bam)",
+    tools = ["@samtools"],
+)
+
+diff_test(
+    name = "round_trip_test",
+    size = "small",
+    file1 = "reads.round_trip.sam",
+    file2 = "reads.sam",
+)
+
+genrule(
+    name = "idxstats_run",
+    srcs = ["reads.sam"],
+    outs = [
+        "sorted.bam",
+        "sorted.bam.bai",
+        "sorted.idxstats",
+    ],
+    cmd = "$(execpath @samtools) sort --no-PG -o $(execpath sorted.bam) $(execpath reads.sam) && $(execpath @samtools) index -o $(execpath sorted.bam.bai) $(execpath sorted.bam) && $(execpath @samtools) idxstats $(execpath sorted.bam) > $(execpath sorted.idxstats)",
+    tools = ["@samtools"],
+)
+
+diff_test(
+    name = "idxstats_test",
+    size = "small",
+    file1 = "sorted.idxstats",
+    file2 = "idxstats.expected",
+)
+
+genrule(
+    name = "flagstat_run",
+    srcs = ["reference.fa"],
+    outs = [
+        "simulated.read1.fq",
+        "simulated.read2.fq",
+        "simulated.bam",
+        "simulated.flagstat",
+    ],
+    # wgsim skips a reference sequence shorter than its outer distance plus three standard
+    # deviations, 650 bases by default; -d and -s bring that to 130 for this 400-base one.
+    cmd = "$(execpath @samtools//misc:wgsim) -N 25 -1 40 -2 40 -d 100 -s 10 -S 11 $(execpath reference.fa) $(execpath simulated.read1.fq) $(execpath simulated.read2.fq) > /dev/null && $(execpath @samtools) import --no-PG -1 $(execpath simulated.read1.fq) -2 $(execpath simulated.read2.fq) -o $(execpath simulated.bam) && $(execpath @samtools) flagstat $(execpath simulated.bam) > $(execpath simulated.flagstat)",
+    tools = [
+        "@samtools",
+        "@samtools//misc:wgsim",
+    ],
+)
+
+diff_test(
+    name = "flagstat_test",
+    size = "small",
+    file1 = "simulated.flagstat",
+    file2 = "flagstat.expected",
+)

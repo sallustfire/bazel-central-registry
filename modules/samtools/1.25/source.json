@@ -1,0 +1,27 @@
+{
+    "integrity": "sha256-i70rPLRHlTFJp0qwsA4+xOiKeJonuDc6MfprWy3uArE=",
+    "strip_prefix": "samtools-1.25",
+    "url": "https://github.com/samtools/samtools/releases/download/1.25/samtools-1.25.tar.bz2",
+    "overlay": {
+        ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
+        "BUILD.bazel": "sha256-HWgSkMynhpLmSqm/MWCHmjY4RNcwzY70Lnb8YRSxlNE=",
+        "LICENSE.picard": "sha256-ye6nX620Ec1HsGr+H7WDSvuvw1D8tVg9kkrD6lRkDsI=",
+        "LICENSE.staden": "sha256-nWjKWCGqOvsq7upu6Pv+IT84I71B2Ygv/PJaDRVules=",
+        "MODULE.bazel": "sha256-Eo8NXzcRf+0zGTQQzA89RCkzaWusJi5Ta8hVAQ4B/lU=",
+        "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
+        "bcr_test/BUILD.bazel": "sha256-eAdBjZ8mA8PhdhVFpVxyKiiFEgzY7FEbuSN+EXSUzl0=",
+        "bcr_test/MODULE.bazel": "sha256-uCtrr9TGcYBiZX2mCQj2YxEXbzXYXjg5kec4JBDX1v0=",
+        "bcr_test/flagstat.expected": "sha256-kJd2TliZ25ugOI7g9dehAWfm5nPvABiKL70QDT0Q208=",
+        "bcr_test/idxstats.expected": "sha256-ovp5vYM34cnn6tJXLHY0+rXr5+/7siQSV27AuhQ5UQI=",
+        "bcr_test/reads.sam": "sha256-1W8qiBsU3Xlane3AFN8+l2fVN4A6KTW9GnmW0AMvdLg=",
+        "bcr_test/reference.fa": "sha256-hiyyA1RX3pM7QuL0FxIqEwq8KJBcydVw2C1QmLh6S14=",
+        "lz4/BUILD.bazel": "sha256-4T24X4oUcju6Z21zWYavIu7QeHi/s4KcFejUQ7MzDI4=",
+        "misc/BUILD.bazel": "sha256-KP882OW5hmdhiit4cppe2fXmg7AdxJeC3y19NM7P+4M=",
+        "test/BUILD.bazel": "sha256-xfeibzEQPhI50UZXSwyrTF7O+FuBppLNwCfshloPZvA=",
+        "test/flag_wiring.c": "sha256-uwnvclrmbGwGgPeui1p1dmWinKAJI3WELSPX5m1gyyI=",
+        "test/staging_launcher.c": "sha256-U2srMok4nOFreZU1/H/ONjpmy4vbku3lphfLoUfSXWw=",
+        "test/wgsim/mutations.expected.txt": "sha256-RrktortD/SHHYFnQirK5ZBzBRS5e3oN03PJb0jXLgyk=",
+        "test/wgsim/read1.expected.fq": "sha256-tCDvlfU6g/cZDA81JorzmnMJcKuZg83duu17SfNfQvU=",
+        "test/wgsim/read2.expected.fq": "sha256-ZTCqjaBow+E/NpNlA2q0V3Gs2DaMoeTpF6butE8m7v0="
+    }
+}
