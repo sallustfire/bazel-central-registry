@@ -4,7 +4,7 @@
     "url": "https://github.com/samtools/samtools/releases/download/1.25/samtools-1.25.tar.bz2",
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
-        "BUILD.bazel": "sha256-HWgSkMynhpLmSqm/MWCHmjY4RNcwzY70Lnb8YRSxlNE=",
+        "BUILD.bazel": "sha256-NenQX8pLbjh356I9CJUXFEFhxRRiUnTCSzHb8x51Roo=",
         "LICENSE.picard": "sha256-ye6nX620Ec1HsGr+H7WDSvuvw1D8tVg9kkrD6lRkDsI=",
         "LICENSE.staden": "sha256-nWjKWCGqOvsq7upu6Pv+IT84I71B2Ygv/PJaDRVules=",
         "MODULE.bazel": "sha256-Eo8NXzcRf+0zGTQQzA89RCkzaWusJi5Ta8hVAQ4B/lU=",
@@ -17,7 +17,7 @@
         "bcr_test/reference.fa": "sha256-hiyyA1RX3pM7QuL0FxIqEwq8KJBcydVw2C1QmLh6S14=",
         "lz4/BUILD.bazel": "sha256-4T24X4oUcju6Z21zWYavIu7QeHi/s4KcFejUQ7MzDI4=",
         "misc/BUILD.bazel": "sha256-KP882OW5hmdhiit4cppe2fXmg7AdxJeC3y19NM7P+4M=",
-        "test/BUILD.bazel": "sha256-xfeibzEQPhI50UZXSwyrTF7O+FuBppLNwCfshloPZvA=",
+        "test/BUILD.bazel": "sha256-XROeiQ1+i021T8pAUXHx8tIbPweeZOnZv+mKaGklm0k=",
         "test/flag_wiring.c": "sha256-uwnvclrmbGwGgPeui1p1dmWinKAJI3WELSPX5m1gyyI=",
         "test/staging_launcher.c": "sha256-U2srMok4nOFreZU1/H/ONjpmy4vbku3lphfLoUfSXWw=",
         "test/wgsim/mutations.expected.txt": "sha256-RrktortD/SHHYFnQirK5ZBzBRS5e3oN03PJb0jXLgyk=",

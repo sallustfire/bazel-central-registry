@@ -40,6 +40,18 @@ tasks:
       - "@samtools//..."
     test_targets:
       - "@samtools//..."
+  # Again on rolling, which keeps a target-scoped flag out of the exec configuration, where the
+  # smoke tests' programs are built: exec_flag_wiring checks that configuration.
+  curses_off_rolling:
+    name: "Build/test with every flag false on rolling"
+    platform: ubuntu2404
+    bazel: rolling
+    build_flags: *flags_off
+    test_flags: *flags_off
+    build_targets:
+      - "@samtools//..."
+    test_targets:
+      - "@samtools//..."
 bcr_test_module:
   module_path: bcr_test
   matrix:
