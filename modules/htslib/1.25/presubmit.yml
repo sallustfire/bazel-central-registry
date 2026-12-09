@@ -43,6 +43,18 @@ tasks:
       - "@htslib//..."
     test_targets:
       - "@htslib//..."
+  # Again on rolling, which keeps a target-scoped flag out of the exec configuration, where the
+  # smoke tests' programs are built: flag_wiring checks that configuration too.
+  flags_off_rolling:
+    name: "Build/test with every flag false on rolling"
+    platform: ubuntu2404
+    bazel: rolling
+    build_flags: *flags_off
+    test_flags: *flags_off
+    build_targets:
+      - "@htslib//..."
+    test_targets:
+      - "@htslib//..."
   # The registry's Windows workers build with MSVC; this is not MinGW.
   run_tests_windows:
     name: Run test targets with MSVC

@@ -151,28 +151,35 @@ filegroup(
 )
 
 # A stock ./configure turns on all four when the library is installed, and every one is in the
-# registry, so each flag can only subtract.
+# registry, so each flag can only subtract. Each flag's scope is universal, so a setting also
+# reaches the exec configuration, where genrule tools that link the library are built:
+# bazel_skylib 1.9.1 (1.9.2 in the registry) made target the default scope, and Bazel's rolling
+# release keeps a target-scoped flag out of the exec configuration.
 bool_flag(
     name = "bz2",
     build_setting_default = True,
+    scope = "universal",
     visibility = ["//visibility:public"],
 )
 
 bool_flag(
     name = "libcurl",
     build_setting_default = True,
+    scope = "universal",
     visibility = ["//visibility:public"],
 )
 
 bool_flag(
     name = "libdeflate",
     build_setting_default = True,
+    scope = "universal",
     visibility = ["//visibility:public"],
 )
 
 bool_flag(
     name = "lzma",
     build_setting_default = True,
+    scope = "universal",
     visibility = ["//visibility:public"],
 )
 
