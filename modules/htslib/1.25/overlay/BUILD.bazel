@@ -202,7 +202,8 @@ _LIBS = ["@zlib"] + select({
     ":libcurl_openssl": ["@openssl//:crypto"],
     "//conditions:default": [],
 }) + select({
-    # Windows has no <regex.h>; configure's regcomp probe finds TRE's POSIX API here instead.
+    # Windows has no <regex.h>; TRE's POSIX API stands in for it, so :configure doesn't probe for
+    # regcomp there.
     "@platforms//os:windows": ["@tre//:posix"],
     "//conditions:default": [],
 })
@@ -729,13 +730,19 @@ autoconf(
             ),
         ],
         "//conditions:default": [],
-    }) + [
-        checks.AC_SEARCH_LIBS(
-            "regcomp",
-            ["regex"],
-            subst = "REGCOMP_LIBS",
-        ),
-    ],
+    }) + select({
+        # No probe on Windows: TRE, in _LIBS there, brings regcomp into the build graph and so into
+        # the link, and a probe could only re-prove that. Elsewhere regcomp is the C library's, and
+        # the probe stays, as configure's AC_SEARCH_LIBS([regcomp], [regex]).
+        "@platforms//os:windows": [checks.AC_SUBST("REGCOMP_LIBS", "")],
+        "//conditions:default": [
+            checks.AC_SEARCH_LIBS(
+                "regcomp",
+                ["regex"],
+                subst = "REGCOMP_LIBS",
+            ),
+        ],
+    }),
     # rules_cc_autoconf's MSVC link probes name their object with /Fo beside the archives they link
     # (its checker's compilation.cc). clang-cl takes /Fo<file> with one input only, so under it
     # every link probe fails, and config.h silently loses what they find: without this mark
