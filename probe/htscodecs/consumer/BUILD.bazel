@@ -1,0 +1,33 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+config_setting(
+    name = "bz2_on",
+    flag_values = {"@htscodecs//:bz2": "true"},
+)
+
+# Built for the target configuration and run with `bazel run`; fails if the bzip2 mode
+# disagrees with the flag.
+cc_binary(
+    name = "consumer",
+    srcs = ["main.c"],
+    local_defines = select({
+        ":bz2_on": ["EXPECT_BZ2=1"],
+        "//conditions:default": ["EXPECT_BZ2=0"],
+    }),
+    deps = ["@htscodecs"],
+)
+
+# The same program with no expectation built in, run by a genrule as its tool: the exec
+# configuration. The workflow reads what it says.
+cc_binary(
+    name = "roundtrip",
+    srcs = ["main.c"],
+    deps = ["@htscodecs"],
+)
+
+genrule(
+    name = "exec_roundtrip",
+    outs = ["exec_roundtrip.txt"],
+    cmd = "$(execpath :roundtrip) > $@",
+    tools = [":roundtrip"],
+)

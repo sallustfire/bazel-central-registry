@@ -1,0 +1,8 @@
+module(name = "htscodecs_msvc_probe_consumer")
+
+bazel_dep(name = "htscodecs", version = "1.6.7")
+bazel_dep(name = "rules_cc", version = "0.2.17")
+
+# The first registry version whose bool_flag defaults to target scope, so the exec check below
+# reads the bz2 flag's universal scope, not skylib's old default.
+bazel_dep(name = "bazel_skylib", version = "1.9.2")

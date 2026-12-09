@@ -1,13 +1,15 @@
-# A CI probe, not a module draft: builds and tests the htslib 1.25 module from this fork with
-# Microsoft's own compiler (cl.exe, Bazel's default Windows toolchain) on a GitHub Windows runner.
+# A CI probe, not a module draft: builds and tests two modules from this fork with Microsoft's own
+# compiler (cl.exe, Bazel's default Windows toolchain) on GitHub Windows runners, one job each:
 #
-# The registry under test is the fork's htslib-1.25-flag-scope commit named below, read over HTTPS
-# ahead of the public registry, as a consumer of a registry would. The steps mirror the module's
-# presubmit tasks "Run test targets with MSVC" and "Run test module with MSVC", plus a fresh
-# consumer program that runs.
+# - htslib 1.25 from the fork's htslib-1.25-flag-scope commit named below;
+# - htscodecs 1.6.7 from the fork's htscodecs-1.6.7 commit named below.
+#
+# Each registry is read over HTTPS ahead of the public registry, as a consumer of a registry would.
+# The steps mirror each module's presubmit tasks "Run test targets with MSVC" and "Run test module
+# with MSVC", plus a fresh consumer program that runs.
 #
 # It runs only on a push to its own branch, needs no secret, and its token can only read.
-name: htslib 1.25 MSVC probe
+name: MSVC probe (htslib 1.25, htscodecs 1.6.7)
 
 on:
   push:
@@ -24,13 +26,15 @@ concurrency:
 env:
   # The registry tree under test: the fork's htslib-1.25-flag-scope branch head, pinned.
   HTSLIB_REGISTRY_COMMIT: e3216dc403d84bfe68397a277467250b4f114555
+  # The fork's htscodecs-1.6.7 branch head, pinned.
+  HTSCODECS_REGISTRY_COMMIT: 1feb51e5128b7d22f7b7704862d642015f337464
   # Git Bash must pass Bazel labels such as //... through unchanged.
   MSYS_NO_PATHCONV: "1"
   MSYS2_ARG_CONV_EXCL: "*"
 
 jobs:
   msvc:
-    name: MSVC, Bazel ${{ matrix.bazel }}
+    name: htslib MSVC, Bazel ${{ matrix.bazel }}
     runs-on: windows-latest
     timeout-minutes: 150
     # Rolling is Bazel's pre-release line: a failure there is reported, not counted.
@@ -170,7 +174,7 @@ jobs:
           set -o pipefail
           OB="$(bazelisk $BZL_STARTUP info output_base 2>/dev/null | tr -d '\r')"
           EXT="$(cygpath -u "$OB")/external"
-          SRC="$(ls -d "$EXT/htslib+" "$EXT/htslib~" 2>/dev/null | head -1)"
+          SRC="$(ls -d "$EXT/htslib+" "$EXT/htslib~" 2>/dev/null | head -1 || true)"
           test -n "$SRC" || { echo "::error::fetched htslib tree not found under $EXT"; exit 1; }
           rm -rf "$W/htslib-src"; cp -r "$SRC" "$W/htslib-src"; rm -f "$W/htslib-src/MODULE.bazel.lock"
           cp "$W/consumer/.bazelrc" "$W/htslib-src/bcr_test/.bazelrc"
@@ -179,3 +183,209 @@ jobs:
           bazelisk $BZL_STARTUP build --@htslib//:libcurl=false -- //...
           bazelisk $BZL_STARTUP test --@htslib//:libcurl=false --test_output=errors -- //... 2>&1 | tee "$W/testmodule.txt"
           echo "- Test module: $(grep -E '^Executed .* tests?' "$W/testmodule.txt" | tail -1)" >> "$GITHUB_STEP_SUMMARY"
+
+  # htscodecs 1.6.7 from the fork's htscodecs-1.6.7 commit, on its own: a separate job with its own
+  # registry pin, so neither module's result depends on the other's.
+  htscodecs:
+    name: htscodecs MSVC, Bazel ${{ matrix.bazel }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    # Rolling is Bazel's pre-release line: a failure there is reported, not counted.
+    continue-on-error: ${{ matrix.bazel == 'rolling' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # htscodecs' presubmit matrix: the newest LTS track and the declared floor first.
+        bazel: ["9.x", "7.4.0", "8.x", "7.x", "rolling"]
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+    steps:
+      - name: Fetch this branch's htscodecs consumer (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git -c core.autocrlf=false checkout -q FETCH_HEAD
+          W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/htscodecs "$W/htscodecs"
+          mv "$W/htscodecs/consumer" "$W/consumer"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "Probe commit: $GITHUB_SHA"
+          echo "Registry commit under test: $HTSCODECS_REGISTRY_COMMIT"
+          echo "htscodecs-1.6.7 now (information only):"
+          git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/htscodecs-1.6.7 || true
+
+      - name: Record the toolchain (Visual Studio, cl.exe, bash, Bazel)
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+          VS="$("$VSWHERE" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | tr -d '\r')"
+          VSVER="$("$VSWHERE" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property catalog_productDisplayVersion | tr -d '\r')"
+          test -n "$VS" || { echo "::error::No Visual Studio with the C++ x64 tools found"; exit 1; }
+          echo "Visual Studio: $VS ($VSVER)"
+          echo "BAZEL_VC=$VS\\VC" >> "$GITHUB_ENV"
+          # Bazel's genrules need bash; the registry's Windows workers use MSYS2's.
+          if [ -x /c/msys64/usr/bin/bash.exe ]; then SH='C:\msys64\usr\bin\bash.exe'; else SH='C:\Program Files\Git\usr\bin\bash.exe'; fi
+          echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+          echo "BAZEL_SH: $SH"
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          bazelisk version 2>/dev/null | grep -E "Bazelisk version|Build label" || true
+          {
+            echo "### htscodecs, MSVC, Bazel $USE_BAZEL_VERSION"
+            echo "- Bazel: $(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p')"
+            echo "- Visual Studio: $VSVER"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+            echo "- Registry commit: \`$HTSCODECS_REGISTRY_COMMIT\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Write the consumer's registry settings
+        run: |
+          R="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$HTSCODECS_REGISTRY_COMMIT"
+          {
+            echo "common --registry=$R"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "build --verbose_failures"
+          } | tee "$W/consumer/.bazelrc"
+          # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
+          echo "BZL_STARTUP=--nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+
+      - name: Resolve the module graph
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          bazelisk $BZL_STARTUP mod graph > "$W/graph.txt"
+          grep -oE '(htscodecs|rules_cc|rules_cc_autoconf|platforms|bazel_skylib|bzip2|package_metadata)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+
+      - name: Build the module and the consumer (presubmit build targets)
+        id: build
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          bazelisk $BZL_STARTUP build -- @htscodecs//... //:consumer //:exec_roundtrip
+
+      - name: Check the compiler is cl.exe, for the target and the exec configuration
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          bazelisk $BZL_STARTUP aquery --output=jsonproto \
+            'mnemonic("CppCompile", deps(@htscodecs//...) + deps(//:consumer) + deps(//:exec_roundtrip))' > "$W/aquery-on.json"
+          python -I "$W/htscodecs/compiles.py" "$W/aquery-on.json" on | tee "$W/compiles-on.txt"
+          CL="$(sed -n 's/^  [0-9]* by //p' "$W/compiles-on.txt" | head -1)"
+          "$(cygpath -u "$CL")" 2>&1 | head -1 | tee "$W/cl-banner.txt" || true
+          echo "- Compiler: $(cat "$W/cl-banner.txt"); $(head -1 "$W/compiles-on.txt")" >> "$GITHUB_STEP_SUMMARY"
+          # What the configure checks found under cl.exe; information only.
+          H="$(bazelisk $BZL_STARTUP cquery --output=files @htscodecs//:config_h 2>/dev/null | tr -d '\r' | grep -v -- '-exec-' | head -1 || true)"
+          echo "--- $H"; cat "$H" || true
+
+      - name: Test the module (presubmit test targets)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          bazelisk $BZL_STARTUP test --test_output=errors -- @htscodecs//... 2>&1 | tee "$W/test.txt"
+          { grep -E '^Executed .* tests?' "$W/test.txt" || true; } | tail -1 | tee "$W/test-count.txt"
+          echo "- Module tests: $(cat "$W/test-count.txt")" >> "$GITHUB_STEP_SUMMARY"
+          grep -qE ' out of 1 test: 1 test passes' "$W/test-count.txt" \
+            || { echo "::error::expected 1 test (varint) to pass"; exit 1; }
+
+      - name: Run the consumer, in the target and the exec configuration
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          P="$(bazelisk $BZL_STARTUP cquery --output=files //:consumer 2>/dev/null | tr -d '\r' | grep -v -- '-exec-' | grep -iE '(\.exe|/consumer)$' | head -1 || true)"
+          test -n "$P" || { echo "::error::no output file for //:consumer"; exit 1; }
+          "./$P" | tr -d '\r' | tee "$W/consumer.txt"
+          echo "--- the same program as a genrule's tool (exec configuration):"
+          tr -d '\r' < bazel-bin/exec_roundtrip.txt | tee "$W/exec.txt"
+          for f in consumer exec; do
+            grep -qx 'htscodecs 1.6.7: CONSUMER OK' "$W/$f.txt" || { echo "::error::$f: no round trip"; exit 1; }
+            grep -qx 'bz2 mode on' "$W/$f.txt" || { echo "::error::$f: bzip2 mode not on"; exit 1; }
+          done
+          echo "- Consumer: every codec round trips; bzip2 mode on in the target and exec configurations" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run upstream's test scripts against the cl.exe-built test programs
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          for t in sh cut tr wc cmp cat; do command -v "$t" > /dev/null || { echo "::error::probe setup: $t not found"; exit 1; }; done
+          # Default flags (bzip2 on), so the files below are this configuration's, whatever ran before.
+          bazelisk $BZL_STARTUP build -- @htscodecs//tests/...
+          OB="$(bazelisk $BZL_STARTUP info output_base 2>/dev/null | tr -d '\r')"
+          EXT="$(cygpath -u "$OB")/external"
+          SRC="$(ls -d "$EXT/htscodecs+" "$EXT/htscodecs~" 2>/dev/null | head -1 || true)"
+          test -n "$SRC" || { echo "::error::fetched htscodecs tree not found under $EXT"; exit 1; }
+          T="$W/scripts"; rm -rf "$T"; mkdir -p "$T"; cp -r "$SRC/tests/." "$T/"; rm -f "$T/BUILD.bazel"
+          for p in arith_dynamic entropy fqzcomp_qual rans4x16pr rans4x8 tokenise_name3; do
+            f="$(bazelisk $BZL_STARTUP cquery --output=files "@htscodecs//tests:$p" 2>/dev/null | tr -d '\r' | grep -v -- '-exec-' | grep -iE "(\.exe|/$p)\$" | head -1 || true)"
+            test -n "$f" || { echo "::error::no output file for @htscodecs//tests:$p"; exit 1; }
+            cp "$f" "$T/"
+          done
+          ls "$T"
+          # As `make check` runs them (srcdir=., from the tests folder); compared with the same
+          # scripts against a stock ./configure && make of the release on Linux, bzip2 on.
+          : > "$W/scripts.out"
+          for t in rans4x8 rans4x16 arith tok3 fqzcomp entropy; do
+            rc=0; ( cd "$T" && rm -rf test.out && srcdir=. sh "./$t.test" ) >> "$W/scripts.out" 2>> "$W/scripts.err" || rc=$?
+            echo "SCRIPT $t.test exit $rc" >> "$W/scripts.out"
+          done
+          tr -d '\r' < "$W/scripts.out" > "$W/scripts.lf"
+          grep '^SCRIPT' "$W/scripts.lf"
+          if cmp -s "$W/htscodecs/stock-scripts.out" "$W/scripts.lf"; then
+            echo "- Upstream's test scripts: output equals a stock Linux build's, byte for byte" >> "$GITHUB_STEP_SUMMARY"
+          else
+            diff "$W/htscodecs/stock-scripts.out" "$W/scripts.lf" | head -40 || true
+            echo "--- stderr:"; tail -20 "$W/scripts.err" || true
+            echo "::error::upstream's test scripts differ from a stock build's output"; exit 1
+          fi
+
+      - name: Check htscodecs' registry files came from the pinned commit
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python - "MODULE.bazel.lock" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$HTSCODECS_REGISTRY_COMMIT/" <<'PY'
+          import json, sys
+          lock = json.load(open(sys.argv[1])); want = sys.argv[2]
+          urls = [u for u, v in lock.get("registryFileHashes", {}).items() if v and "/modules/htscodecs/1.6.7/" in u]
+          for u in urls: print(u)
+          bad = [u for u in urls if not u.startswith(want)]
+          if not urls or bad: sys.exit("htscodecs 1.6.7 was not read from the pinned commit: %r" % (bad or "no entries"))
+          print("htscodecs 1.6.7: %d registry files, all from the pinned commit" % len(urls))
+          PY
+
+      - name: Build and run the consumer with bzip2 off (presubmit's flags-off arm)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          bazelisk $BZL_STARTUP build --@htscodecs//:bz2=false -- @htscodecs//... //:consumer //:exec_roundtrip
+          bazelisk $BZL_STARTUP aquery --@htscodecs//:bz2=false --output=jsonproto \
+            'mnemonic("CppCompile", deps(@htscodecs//...) + deps(//:consumer) + deps(//:exec_roundtrip))' > "$W/aquery-off.json"
+          python -I "$W/htscodecs/compiles.py" "$W/aquery-off.json" off
+          P="$(bazelisk $BZL_STARTUP cquery --@htscodecs//:bz2=false --output=files //:consumer 2>/dev/null | tr -d '\r' | grep -v -- '-exec-' | grep -iE '(\.exe|/consumer)$' | head -1 || true)"
+          test -n "$P" || { echo "::error::no output file for //:consumer"; exit 1; }
+          "./$P" | tr -d '\r' | tee "$W/consumer-off.txt"
+          tr -d '\r' < bazel-bin/exec_roundtrip.txt | tee "$W/exec-off.txt"
+          for f in consumer-off exec-off; do
+            grep -qx 'htscodecs 1.6.7: CONSUMER OK' "$W/$f.txt" || { echo "::error::$f: no round trip"; exit 1; }
+            grep -qx 'bz2 mode off' "$W/$f.txt" || { echo "::error::$f: bzip2 mode not off"; exit 1; }
+          done
+          echo "- bzip2 off: cl.exe alone, bzip2 not compiled, consumer round trips in both configurations" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Test module (presubmit bcr_test_module task)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          OB="$(bazelisk $BZL_STARTUP info output_base 2>/dev/null | tr -d '\r')"
+          EXT="$(cygpath -u "$OB")/external"
+          SRC="$(ls -d "$EXT/htscodecs+" "$EXT/htscodecs~" 2>/dev/null | head -1 || true)"
+          test -n "$SRC" || { echo "::error::fetched htscodecs tree not found under $EXT"; exit 1; }
+          rm -rf "$W/htscodecs-src"; cp -r "$SRC" "$W/htscodecs-src"; rm -f "$W/htscodecs-src/MODULE.bazel.lock"
+          cp "$W/consumer/.bazelrc" "$W/htscodecs-src/bcr_test/.bazelrc"
+          cd "$W/htscodecs-src/bcr_test"
+          cat MODULE.bazel
+          bazelisk $BZL_STARTUP test --test_output=errors -- //... 2>&1 | tee "$W/testmodule.txt"
+          { grep -E '^Executed .* tests?' "$W/testmodule.txt" || true; } | tail -1 | tee "$W/testmodule-count.txt"
+          echo "- Test module: $(cat "$W/testmodule-count.txt")" >> "$GITHUB_STEP_SUMMARY"
+          grep -qE ' out of 4 tests: 4 tests pass' "$W/testmodule-count.txt" \
+            || { echo "::error::expected the test module's 4 tests to pass"; exit 1; }

@@ -1,0 +1,380 @@
+Testing rans4x8 -r -o0 on ./dat/q4	11674
+Testing rans4x8 -r -o1 on ./dat/q4	10870
+Testing rans4x8 -r -o0 on ./dat/q40+dir	50258
+Testing rans4x8 -r -o1 on ./dat/q40+dir	50537
+Testing rans4x8 -r -o0 on ./dat/q8	33099
+Testing rans4x8 -r -o1 on ./dat/q8	31428
+Testing rans4x8 -r -o0 on ./dat/qvar	32997
+Testing rans4x8 -r -o1 on ./dat/qvar	32832
+SCRIPT rans4x8.test exit 0
+Testing rans4x16 -r -o0 on ./dat/q4	11660
+Testing rans4x16 -r -o1 on ./dat/q4	10848
+Testing rans4x16 -r -o64 on ./dat/q4	12878
+Testing rans4x16 -r -o65 on ./dat/q4	10672
+Testing rans4x16 -r -o128 on ./dat/q4	10902
+Testing rans4x16 -r -o129 on ./dat/q4	10890
+Testing rans4x16 -r -o192 on ./dat/q4	11225
+Testing rans4x16 -r -o193 on ./dat/q4	10825
+Testing rans4x16 -r -o8 on ./dat/q4	11731
+Testing rans4x16 -r -o9 on ./dat/q4	11111
+Testing rans4x16 -r -o4 on ./dat/q4	11746
+11746
+11746
+11746
+Testing rans4x16 -r -o5 on ./dat/q4	10932
+10932
+10932
+10932
+Testing rans4x16 -r -o0 on ./dat/q40+dir	50247
+Testing rans4x16 -r -o1 on ./dat/q40+dir	49449
+Testing rans4x16 -r -o8 on ./dat/q40+dir	50072
+Testing rans4x16 -r -o9 on ./dat/q40+dir	50072
+Testing rans4x16 -r -o4 on ./dat/q40+dir	50331
+50331
+50331
+50331
+Testing rans4x16 -r -o5 on ./dat/q40+dir	49537
+49537
+49537
+49537
+Testing rans4x16 -r -o0 on ./dat/q8	33088
+Testing rans4x16 -r -o1 on ./dat/q8	31372
+Testing rans4x16 -r -o64 on ./dat/q8	33458
+Testing rans4x16 -r -o65 on ./dat/q8	31025
+Testing rans4x16 -r -o128 on ./dat/q8	32237
+Testing rans4x16 -r -o129 on ./dat/q8	31258
+Testing rans4x16 -r -o192 on ./dat/q8	32024
+Testing rans4x16 -r -o193 on ./dat/q8	31146
+Testing rans4x16 -r -o4 on ./dat/q8	33176
+33176
+33176
+33176
+Testing rans4x16 -r -o5 on ./dat/q8	31458
+31458
+31458
+31458
+Testing rans4x16 -r -o4 on ./dat/q_	123852
+123852
+123852
+123852
+Testing rans4x16 -r -o5 on ./dat/q_	340
+340
+340
+340
+Testing rans4x16 -r -o69 on ./dat/qsimd	35
+Testing rans4x16 -r -o4 on ./dat/qsimd	219
+219
+219
+219
+Testing rans4x16 -r -o5 on ./dat/qsimd	151
+151
+151
+151
+Testing rans4x16 -r -o0 on ./dat/qvar	32987
+Testing rans4x16 -r -o1 on ./dat/qvar	32261
+Testing rans4x16 -r -o32 on ./dat/qvar	62345
+Testing rans4x16 -r -o4 on ./dat/qvar	33073
+33073
+33073
+33073
+Testing rans4x16 -r -o5 on ./dat/qvar	32353
+32353
+32353
+32353
+SCRIPT rans4x16.test exit 0
+Testing arith_dynamic -r -o0 on ./dat/q4	11615
+Testing arith_dynamic -r -o1 on ./dat/q4	10831
+Testing arith_dynamic -r -o64 on ./dat/q4	13360
+Testing arith_dynamic -r -o65 on ./dat/q4	10484
+Testing arith_dynamic -r -o128 on ./dat/q4	10774
+Testing arith_dynamic -r -o129 on ./dat/q4	10329
+Testing arith_dynamic -r -o192 on ./dat/q4	11095
+Testing arith_dynamic -r -o193 on ./dat/q4	10283
+Testing arith_dynamic -r -o8 on ./dat/q4	11448
+Testing arith_dynamic -r -o9 on ./dat/q4	11083
+Testing arith_dynamic -r -o0 on ./dat/q40+dir	49949
+Testing arith_dynamic -r -o1 on ./dat/q40+dir	49034
+Testing arith_dynamic -r -o64 on ./dat/q40+dir	51242
+Testing arith_dynamic -r -o65 on ./dat/q40+dir	49061
+Testing arith_dynamic -r -o8 on ./dat/q40+dir	49820
+Testing arith_dynamic -r -o9 on ./dat/q40+dir	49448
+Testing arith_dynamic -r -o0 on ./dat/q8	32752
+Testing arith_dynamic -r -o1 on ./dat/q8	31331
+Testing arith_dynamic -r -o64 on ./dat/q8	35211
+Testing arith_dynamic -r -o65 on ./dat/q8	30907
+Testing arith_dynamic -r -o128 on ./dat/q8	32063
+Testing arith_dynamic -r -o129 on ./dat/q8	31084
+Testing arith_dynamic -r -o192 on ./dat/q8	32267
+Testing arith_dynamic -r -o193 on ./dat/q8	30931
+Testing arith_dynamic -r -o0 on ./dat/qvar	32597
+Testing arith_dynamic -r -o1 on ./dat/qvar	31982
+Testing arith_dynamic -r -o32 on ./dat/qvar	62345
+Testing arith_dynamic -r -o64 on ./dat/qvar	33237
+Testing arith_dynamic -r -o65 on ./dat/qvar	31993
+Testing arith_dynamic -r -o1 on ./dat/u32	27005
+Testing arith_dynamic -r -o65 on ./dat/u32	23864
+Testing arith_dynamic -r -o9 on ./dat/u32	24811
+Testing arith_dynamic -r -o4 on ./dat/u32	20849
+SCRIPT arith.test exit 0
+Testing tokenise_name3 -r -1 on ./names/01.names	2708
+Testing tokenise_name3 -r -3 on ./names/01.names	2429
+Testing tokenise_name3 -r -5 on ./names/01.names	2264
+Testing tokenise_name3 -r -7 on ./names/01.names	2264
+Testing tokenise_name3 -r -9 on ./names/01.names	2234
+Testing tokenise_name3 -r -11 on ./names/01.names	2449
+Testing tokenise_name3 -r -13 on ./names/01.names	2085
+Testing tokenise_name3 -r -15 on ./names/01.names	2071
+Testing tokenise_name3 -r -17 on ./names/01.names	2070
+Testing tokenise_name3 -r -19 on ./names/01.names	2051
+
+Testing tokenise_name3 -r -1 on ./names/02.names	5390
+Testing tokenise_name3 -r -3 on ./names/02.names	4955
+Testing tokenise_name3 -r -5 on ./names/02.names	4923
+Testing tokenise_name3 -r -7 on ./names/02.names	4923
+Testing tokenise_name3 -r -9 on ./names/02.names	4918
+Testing tokenise_name3 -r -11 on ./names/02.names	4838
+Testing tokenise_name3 -r -13 on ./names/02.names	4757
+Testing tokenise_name3 -r -15 on ./names/02.names	4743
+Testing tokenise_name3 -r -17 on ./names/02.names	4716
+Testing tokenise_name3 -r -19 on ./names/02.names	4700
+
+Testing tokenise_name3 -r -1 on ./names/03.names	8854
+Testing tokenise_name3 -r -3 on ./names/03.names	7782
+Testing tokenise_name3 -r -5 on ./names/03.names	7771
+Testing tokenise_name3 -r -7 on ./names/03.names	7771
+Testing tokenise_name3 -r -9 on ./names/03.names	7521
+Testing tokenise_name3 -r -11 on ./names/03.names	7395
+Testing tokenise_name3 -r -13 on ./names/03.names	7252
+Testing tokenise_name3 -r -15 on ./names/03.names	7252
+Testing tokenise_name3 -r -17 on ./names/03.names	7225
+Testing tokenise_name3 -r -19 on ./names/03.names	7075
+
+Testing tokenise_name3 -r -1 on ./names/05.names	3787
+Testing tokenise_name3 -r -3 on ./names/05.names	3564
+Testing tokenise_name3 -r -5 on ./names/05.names	3536
+Testing tokenise_name3 -r -7 on ./names/05.names	3536
+Testing tokenise_name3 -r -9 on ./names/05.names	3534
+Testing tokenise_name3 -r -11 on ./names/05.names	3411
+Testing tokenise_name3 -r -13 on ./names/05.names	3397
+Testing tokenise_name3 -r -15 on ./names/05.names	3383
+Testing tokenise_name3 -r -17 on ./names/05.names	3383
+Testing tokenise_name3 -r -19 on ./names/05.names	3377
+
+Testing tokenise_name3 -r -1 on ./names/08.names	5579
+Testing tokenise_name3 -r -3 on ./names/08.names	5274
+Testing tokenise_name3 -r -5 on ./names/08.names	5246
+Testing tokenise_name3 -r -7 on ./names/08.names	5213
+Testing tokenise_name3 -r -9 on ./names/08.names	5160
+Testing tokenise_name3 -r -11 on ./names/08.names	4915
+Testing tokenise_name3 -r -13 on ./names/08.names	4901
+Testing tokenise_name3 -r -15 on ./names/08.names	4887
+Testing tokenise_name3 -r -17 on ./names/08.names	4844
+Testing tokenise_name3 -r -19 on ./names/08.names	4805
+
+Testing tokenise_name3 -r -1 on ./names/09.names	3740
+Testing tokenise_name3 -r -3 on ./names/09.names	3539
+Testing tokenise_name3 -r -5 on ./names/09.names	3539
+Testing tokenise_name3 -r -7 on ./names/09.names	3528
+Testing tokenise_name3 -r -9 on ./names/09.names	3493
+Testing tokenise_name3 -r -11 on ./names/09.names	3431
+Testing tokenise_name3 -r -13 on ./names/09.names	3394
+Testing tokenise_name3 -r -15 on ./names/09.names	3394
+Testing tokenise_name3 -r -17 on ./names/09.names	3386
+Testing tokenise_name3 -r -19 on ./names/09.names	3366
+
+Testing tokenise_name3 -r -1 on ./names/10.names	5210
+Testing tokenise_name3 -r -3 on ./names/10.names	4782
+Testing tokenise_name3 -r -5 on ./names/10.names	4752
+Testing tokenise_name3 -r -7 on ./names/10.names	4752
+Testing tokenise_name3 -r -9 on ./names/10.names	4744
+Testing tokenise_name3 -r -11 on ./names/10.names	4566
+Testing tokenise_name3 -r -13 on ./names/10.names	4520
+Testing tokenise_name3 -r -15 on ./names/10.names	4506
+Testing tokenise_name3 -r -17 on ./names/10.names	4494
+Testing tokenise_name3 -r -19 on ./names/10.names	4476
+
+Testing tokenise_name3 -r -1 on ./names/20.names	1783
+Testing tokenise_name3 -r -3 on ./names/20.names	1668
+Testing tokenise_name3 -r -5 on ./names/20.names	1640
+Testing tokenise_name3 -r -7 on ./names/20.names	1640
+Testing tokenise_name3 -r -9 on ./names/20.names	1632
+Testing tokenise_name3 -r -11 on ./names/20.names	1645
+Testing tokenise_name3 -r -13 on ./names/20.names	1625
+Testing tokenise_name3 -r -15 on ./names/20.names	1611
+Testing tokenise_name3 -r -17 on ./names/20.names	1609
+Testing tokenise_name3 -r -19 on ./names/20.names	1600
+
+Testing tokenise_name3 -r -1 on ./names/nv.names	5273
+Testing tokenise_name3 -r -3 on ./names/nv.names	4968
+Testing tokenise_name3 -r -5 on ./names/nv.names	4941
+Testing tokenise_name3 -r -7 on ./names/nv.names	4941
+Testing tokenise_name3 -r -9 on ./names/nv.names	4937
+Testing tokenise_name3 -r -11 on ./names/nv.names	4864
+Testing tokenise_name3 -r -13 on ./names/nv.names	4785
+Testing tokenise_name3 -r -15 on ./names/nv.names	4772
+Testing tokenise_name3 -r -17 on ./names/nv.names	4772
+Testing tokenise_name3 -r -19 on ./names/nv.names	4767
+
+Testing tokenise_name3 -r -1 on ./names/nv2.names	1060
+Testing tokenise_name3 -r -3 on ./names/nv2.names	891
+Testing tokenise_name3 -r -5 on ./names/nv2.names	863
+Testing tokenise_name3 -r -7 on ./names/nv2.names	863
+Testing tokenise_name3 -r -9 on ./names/nv2.names	855
+Testing tokenise_name3 -r -11 on ./names/nv2.names	836
+Testing tokenise_name3 -r -13 on ./names/nv2.names	799
+Testing tokenise_name3 -r -15 on ./names/nv2.names	785
+Testing tokenise_name3 -r -17 on ./names/nv2.names	779
+Testing tokenise_name3 -r -19 on ./names/nv2.names	767
+
+Testing tokenise_name3 -r -1 on ./names/rr.names	6605
+Testing tokenise_name3 -r -3 on ./names/rr.names	6237
+Testing tokenise_name3 -r -5 on ./names/rr.names	6237
+Testing tokenise_name3 -r -7 on ./names/rr.names	6237
+Testing tokenise_name3 -r -9 on ./names/rr.names	6230
+Testing tokenise_name3 -r -11 on ./names/rr.names	6151
+Testing tokenise_name3 -r -13 on ./names/rr.names	6025
+Testing tokenise_name3 -r -15 on ./names/rr.names	6025
+Testing tokenise_name3 -r -17 on ./names/rr.names	6023
+Testing tokenise_name3 -r -19 on ./names/rr.names	5973
+
+SCRIPT tok3.test exit 0
+
+
+
+
+
+
+SCRIPT fqzcomp.test exit 0
+      r4x8-o0      	    152000 uncomp,      12761 comp	pass
+     r4x16-o0      	    152000 uncomp,      12748 comp	pass
+     arith-o0      	    152000 uncomp,      12709 comp	pass
+
+      r4x8-o1      	    152000 uncomp,      11878 comp	pass
+     r4x16-o1      	    152000 uncomp,      11853 comp	pass
+     arith-o1      	    152000 uncomp,      11835 comp	pass
+
+     r4x16-o64      	    152000 uncomp,      14042 comp	pass
+     arith-o64      	    152000 uncomp,      14476 comp	pass
+
+     r4x16-o65      	    152000 uncomp,      11649 comp	pass
+     arith-o65      	    152000 uncomp,      11466 comp	pass
+
+     r4x16-o128      	    152000 uncomp,      12141 comp	pass
+     arith-o128      	    152000 uncomp,      12100 comp	pass
+
+     r4x16-o129      	    152000 uncomp,      11152 comp	pass
+     arith-o129      	    152000 uncomp,      11061 comp	pass
+
+     r4x16-o192      	    152000 uncomp,      12896 comp	pass
+     arith-o192      	    152000 uncomp,      12898 comp	pass
+
+     r4x16-o193      	    152000 uncomp,      11063 comp	pass
+     arith-o193      	    152000 uncomp,      10864 comp	pass
+
+    r32x16-o4-c0004	    152000 uncomp,      12830 comp	pass
+    r32x16-o4-c0102	    152000 uncomp,      12830 comp	pass
+    r32x16-o4-c0201	    152000 uncomp,      12830 comp	pass
+    r32x16-o4-c0400	    152000 uncomp,      12830 comp	pass
+
+    r32x16-o5-c0004	    152000 uncomp,      11940 comp	pass
+    r32x16-o5-c0102	    152000 uncomp,      11940 comp	pass
+    r32x16-o5-c0201	    152000 uncomp,      11940 comp	pass
+    r32x16-o5-c0400	    152000 uncomp,      11940 comp	pass
+
+    r32x16-o68-c0004	    152000 uncomp,      14212 comp	pass
+    r32x16-o68-c0102	    152000 uncomp,      14212 comp	pass
+    r32x16-o68-c0201	    152000 uncomp,      14212 comp	pass
+    r32x16-o68-c0400	    152000 uncomp,      14212 comp	pass
+
+    r32x16-o69-c0004	    152000 uncomp,      11835 comp	pass
+    r32x16-o69-c0102	    152000 uncomp,      11835 comp	pass
+    r32x16-o69-c0201	    152000 uncomp,      11835 comp	pass
+    r32x16-o69-c0400	    152000 uncomp,      11835 comp	pass
+
+    r32x16-o132-c0004	    152000 uncomp,      12227 comp	pass
+    r32x16-o132-c0102	    152000 uncomp,      12227 comp	pass
+    r32x16-o132-c0201	    152000 uncomp,      12227 comp	pass
+    r32x16-o132-c0400	    152000 uncomp,      12227 comp	pass
+
+    r32x16-o133-c0004	    152000 uncomp,      11244 comp	pass
+    r32x16-o133-c0102	    152000 uncomp,      11244 comp	pass
+    r32x16-o133-c0201	    152000 uncomp,      11244 comp	pass
+    r32x16-o133-c0400	    152000 uncomp,      11244 comp	pass
+
+    r32x16-o196-c0004	    152000 uncomp,      13064 comp	pass
+    r32x16-o196-c0102	    152000 uncomp,      13064 comp	pass
+    r32x16-o196-c0201	    152000 uncomp,      13064 comp	pass
+    r32x16-o196-c0400	    152000 uncomp,      13064 comp	pass
+
+    r32x16-o197-c0004	    152000 uncomp,      11238 comp	pass
+    r32x16-o197-c0102	    152000 uncomp,      11238 comp	pass
+    r32x16-o197-c0201	    152000 uncomp,      11238 comp	pass
+    r32x16-o197-c0400	    152000 uncomp,      11238 comp	pass
+
+      r4x8-o0      	    608000 uncomp,      50936 comp	pass
+     r4x16-o0      	    608000 uncomp,      50902 comp	pass
+     arith-o0      	    608000 uncomp,      50781 comp	pass
+
+      r4x8-o1      	    608000 uncomp,      47252 comp	pass
+     r4x16-o1      	    608000 uncomp,      47220 comp	pass
+     arith-o1      	    608000 uncomp,      47225 comp	pass
+
+     r4x16-o64      	    608000 uncomp,      55583 comp	pass
+     arith-o64      	    608000 uncomp,      57817 comp	pass
+
+     r4x16-o65      	    608000 uncomp,      45920 comp	pass
+     arith-o65      	    608000 uncomp,      45709 comp	pass
+
+     r4x16-o128      	    608000 uncomp,      48401 comp	pass
+     arith-o128      	    608000 uncomp,      48314 comp	pass
+
+     r4x16-o129      	    608000 uncomp,      43986 comp	pass
+     arith-o129      	    608000 uncomp,      43897 comp	pass
+
+     r4x16-o192      	    608000 uncomp,      51047 comp	pass
+     arith-o192      	    608000 uncomp,      51439 comp	pass
+
+     r4x16-o193      	    608000 uncomp,      43261 comp	pass
+     arith-o193      	    608000 uncomp,      43053 comp	pass
+
+    r32x16-o4-c0004	    608000 uncomp,      50992 comp	pass
+    r32x16-o4-c0102	    608000 uncomp,      50992 comp	pass
+    r32x16-o4-c0201	    608000 uncomp,      50992 comp	pass
+    r32x16-o4-c0400	    608000 uncomp,      50992 comp	pass
+
+    r32x16-o5-c0004	    608000 uncomp,      47308 comp	pass
+    r32x16-o5-c0102	    608000 uncomp,      47308 comp	pass
+    r32x16-o5-c0201	    608000 uncomp,      47308 comp	pass
+    r32x16-o5-c0400	    608000 uncomp,      47308 comp	pass
+
+    r32x16-o68-c0004	    608000 uncomp,      55751 comp	pass
+    r32x16-o68-c0102	    608000 uncomp,      55751 comp	pass
+    r32x16-o68-c0201	    608000 uncomp,      55751 comp	pass
+    r32x16-o68-c0400	    608000 uncomp,      55751 comp	pass
+
+    r32x16-o69-c0004	    608000 uncomp,      46099 comp	pass
+    r32x16-o69-c0102	    608000 uncomp,      46099 comp	pass
+    r32x16-o69-c0201	    608000 uncomp,      46099 comp	pass
+    r32x16-o69-c0400	    608000 uncomp,      46099 comp	pass
+
+    r32x16-o132-c0004	    608000 uncomp,      48491 comp	pass
+    r32x16-o132-c0102	    608000 uncomp,      48491 comp	pass
+    r32x16-o132-c0201	    608000 uncomp,      48491 comp	pass
+    r32x16-o132-c0400	    608000 uncomp,      48491 comp	pass
+
+    r32x16-o133-c0004	    608000 uncomp,      44074 comp	pass
+    r32x16-o133-c0102	    608000 uncomp,      44074 comp	pass
+    r32x16-o133-c0201	    608000 uncomp,      44074 comp	pass
+    r32x16-o133-c0400	    608000 uncomp,      44074 comp	pass
+
+    r32x16-o196-c0004	    608000 uncomp,      51215 comp	pass
+    r32x16-o196-c0102	    608000 uncomp,      51215 comp	pass
+    r32x16-o196-c0201	    608000 uncomp,      51215 comp	pass
+    r32x16-o196-c0400	    608000 uncomp,      51215 comp	pass
+
+    r32x16-o197-c0004	    608000 uncomp,      43450 comp	pass
+    r32x16-o197-c0102	    608000 uncomp,      43450 comp	pass
+    r32x16-o197-c0201	    608000 uncomp,      43450 comp	pass
+    r32x16-o197-c0400	    608000 uncomp,      43450 comp	pass
+
+SCRIPT entropy.test exit 0
