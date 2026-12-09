@@ -1,0 +1,298 @@
+# A CI probe, not a module draft. It builds and tests the four modules from this fork on GitHub's
+# macOS runners, which no earlier run covered: Apple clang, Apple's linker and archiver, and
+# Darwin's C library, on Apple Silicon (macos-latest) and on Intel (macos-15-intel).
+#
+# Each job is one row of a module's own presubmit.yml on a macOS platform ("macos" is Intel,
+# "macos_arm64" Apple Silicon): its run_tests task, with that task's flags and targets, then its
+# bcr_test_module task. A few extra rows build every flag false on macOS, an arm the presubmits
+# run only on Linux. The registry is the module branch's commit, pinned below, read over HTTPS
+# ahead of the public registry, as the registry's own presubmit and any consumer would read it.
+#
+# It sits on a branch of its own, made from the fork's main with this one file added, so it needs
+# nothing from the MSVC probe and shares no file or branch with it. It runs only on a push to that
+# branch, uses no secret, and its token can only read. No workflow from main runs on such a push.
+name: macOS probe (htscodecs 1.6.7, htslib, samtools, bcftools 1.25)
+
+on:
+  push:
+    branches:
+      - ci-probe/macos-1.25
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The registry commits under test: each module branch's head on this fork, pinned.
+  # htscodecs-1.6.7.
+  HTSCODECS_REGISTRY_COMMIT: 1feb51e5128b7d22f7b7704862d642015f337464
+  # htslib-1.25-htscodecs-msvc: htslib built against the htscodecs module, with the fix for
+  # Microsoft's C compiler on top. Its registry needs htscodecs 1.6.7 too, from the commit above.
+  HTSLIB_REGISTRY_COMMIT: dc9175e514cfb3b14dff38348aff57fbde0238ca
+  # samtools-1.25-flag-scope, which carries its own htslib 1.25 entry.
+  SAMTOOLS_REGISTRY_COMMIT: 2e642e423b0e513f12c4732491e925ed3b46d791
+  # bcftools-1.25-plugins-off-ci, which carries its own htslib 1.25 entry.
+  BCFTOOLS_REGISTRY_COMMIT: 1940a0178c3339d1572f603d6b5afffb9f8eb749
+  # Bazelisk, if the image lacks it: the release binary, checked against these SHA-256 sums.
+  BAZELISK_VERSION: v1.28.1
+  BAZELISK_SHA256_DARWIN_ARM64: dea3f3f5de2dbc5e269e0132cdd369d5efe738f7b973d5d4eb2b4f7055a97b39
+  BAZELISK_SHA256_DARWIN_AMD64: 023225736cea5dc88f2b0807d5b1af4eb0f69a4ed45e3994b2c18c263bc80e48
+
+jobs:
+  macos:
+    name: ${{ matrix.module }} ${{ matrix.runner }}, Bazel ${{ matrix.bazel }}, ${{ matrix.arm }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [htscodecs, htslib, samtools, bcftools]
+        # macos-latest is Apple Silicon; macos-15-intel is GitHub's last Intel image.
+        runner: [macos-latest, macos-15-intel]
+        # The newest LTS track and the modules' declared floor.
+        bazel: ["9.x", "7.4.0"]
+        arm: [defaults]
+        # Every flag false (bzip2 among them), as the presubmits' Linux-only flags_off tasks.
+        include:
+          - { module: htscodecs, runner: macos-latest, bazel: "9.x", arm: flags-off }
+          - { module: htscodecs, runner: macos-15-intel, bazel: "9.x", arm: flags-off }
+          - { module: htslib, runner: macos-latest, bazel: "9.x", arm: flags-off }
+          - { module: htslib, runner: macos-15-intel, bazel: "9.x", arm: flags-off }
+    defaults:
+      run:
+        # macOS's /bin/bash is 3.2: every script here keeps to it and to the BSD tools.
+        shell: bash
+    env:
+      MODULE: ${{ matrix.module }}
+      ARM: ${{ matrix.arm }}
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+    steps:
+      - name: Choose the presubmit row (registries, flags, targets)
+        run: |
+          CXX17="--cxxopt=-std=c++17 --host_cxxopt=-std=c++17"
+          case "$MODULE" in
+            htscodecs)
+              VERSION=1.6.7; PINS="$HTSCODECS_REGISTRY_COMMIT"
+              FLAGS=""; TM_FLAGS=""
+              OFF="--@htscodecs//:bz2=false" ;;
+            htslib)
+              VERSION=1.25; PINS="$HTSLIB_REGISTRY_COMMIT $HTSCODECS_REGISTRY_COMMIT"
+              FLAGS="$CXX17"; TM_FLAGS=""
+              OFF="--@htslib//:bz2=false --@htslib//:lzma=false --@htslib//:libdeflate=false --@htslib//:libcurl=false" ;;
+            samtools)
+              VERSION=1.25; PINS="$SAMTOOLS_REGISTRY_COMMIT"
+              FLAGS="$CXX17"; TM_FLAGS="--host_cxxopt=-std=c++17"
+              OFF="--@samtools//:curses=false" ;;
+            bcftools)
+              VERSION=1.25; PINS="$BCFTOOLS_REGISTRY_COMMIT"
+              FLAGS="$CXX17"; TM_FLAGS="--host_cxxopt=-std=c++17"
+              OFF="--@bcftools//:bcftools-plugins=false" ;;
+            *) echo "::error::unknown module $MODULE"; exit 1 ;;
+          esac
+          # The flags_off tasks set only the module's own flags; htscodecs' test module runs them
+          # too (its flags_off_rolling task), and here every module's does.
+          if [ "$ARM" = flags-off ]; then FLAGS="$OFF"; TM_FLAGS="$OFF"; fi
+          W="$RUNNER_TEMP/w"
+          mkdir -p "$W/consumer" "$W/bin"
+          {
+            echo "VERSION=$VERSION"
+            echo "PINS=$PINS"
+            echo "FLAGS=$FLAGS"
+            echo "TM_FLAGS=$TM_FLAGS"
+            echo "W=$W"
+            # Each Bazel run gets no system or user rc, and an output root of its own.
+            echo "BZL_STARTUP=--nosystem_rc --nohome_rc --output_user_root=$RUNNER_TEMP/b"
+          } | tee -a "$GITHUB_ENV"
+          echo "$W/bin" >> "$GITHUB_PATH"
+
+      - name: Record the toolchain (macOS, Xcode, clang, linker, archiver, Bazel)
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}; machine $(uname -m)"
+          sw_vers || true
+          XC="$(xcode-select -p 2>/dev/null || true)"; echo "Developer dir: $XC"
+          xcodebuild -version 2>/dev/null | tr '\n' ' ' || true; echo
+          echo "SDK: $(xcrun --show-sdk-version 2>/dev/null || echo ?) at $(xcrun --show-sdk-path 2>/dev/null || echo ?)"
+          CLANG="$(clang --version 2>/dev/null | head -1 || true)"; echo "clang: $CLANG"
+          LD="$(ld -v 2>&1 | head -1 || true)"; echo "ld: $LD"
+          echo "libtool: $(libtool -V 2>&1 | head -1 || true)"
+          # Homebrew's prefix holds headers and libraries a build must not pick up by accident.
+          for d in /opt/homebrew /usr/local/include /usr/local/lib; do
+            if [ -d "$d" ]; then echo "present: $d"; fi
+          done
+          if ! command -v bazelisk > /dev/null; then
+            case "$(uname -m)" in
+              arm64) A=darwin-arm64; SUM="$BAZELISK_SHA256_DARWIN_ARM64" ;;
+              x86_64) A=darwin-amd64; SUM="$BAZELISK_SHA256_DARWIN_AMD64" ;;
+              *) echo "::error::unknown machine $(uname -m)"; exit 1 ;;
+            esac
+            curl -fsSL --retry 3 -o "$W/bin/bazelisk" \
+              "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-$A"
+            GOT="$(shasum -a 256 "$W/bin/bazelisk" | cut -d' ' -f1)"
+            [ "$GOT" = "$SUM" ] || { echo "::error::bazelisk-$A has SHA-256 $GOT, expected $SUM"; exit 1; }
+            chmod +x "$W/bin/bazelisk"
+            echo "Installed Bazelisk $BAZELISK_VERSION ($A)"
+          fi
+          echo "bazelisk: $(command -v bazelisk)"
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p')"
+          echo "Bazel: $BL"
+          {
+            echo "### $MODULE $VERSION, $ARM, Bazel $USE_BAZEL_VERSION, $(uname -m)"
+            echo "- Bazel: $BL; runner image ${ImageOS:-?} ${ImageVersion:-?}"
+            echo "- macOS $(sw_vers -productVersion 2>/dev/null || echo ?), $(xcodebuild -version 2>/dev/null | head -1 || echo Xcode ?), SDK $(xcrun --show-sdk-version 2>/dev/null || echo ?)"
+            echo "- $CLANG; linker: $LD"
+            echo "- Registry commits: \`$PINS\`"
+            echo "- Flags: \`${FLAGS:-none}\`; test module flags: \`${TM_FLAGS:-none}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Write a fresh consumer of the module
+        run: |
+          cd "$W/consumer"
+          printf 'bazel_dep(name = "%s", version = "%s")\n' "$MODULE" "$VERSION" > MODULE.bazel
+          : > BUILD.bazel
+          {
+            for c in $PINS; do echo "common --registry=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$c"; done
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "build --verbose_failures"
+          } > .bazelrc
+          cat MODULE.bazel .bazelrc
+
+      - name: Resolve the module graph
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          bazelisk $BZL_STARTUP mod graph > "$W/graph.txt"
+          grep -oE '[a-z_0-9]+@[0-9][^ ]*' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+
+      - name: Build (presubmit run_tests flags and targets, every failure in one pass)
+        id: build
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          bazelisk $BZL_STARTUP build --keep_going $FLAGS -- "@$MODULE//..." 2>&1 | tee "$W/build.txt" || rc=$?
+          { grep -E '^ERROR: ' "$W/build.txt" || true; } > "$W/build-errors.txt"
+          { grep -E '(error|warning): ' "$W/build.txt" | grep -E '\.(c|h|cc|cpp):[0-9]+' || true; } | sort -u > "$W/diagnostics.txt"
+          { grep -E '^ld: |^Undefined symbols|duplicate symbol|clang: error' "$W/build.txt" || true; } | sort -u > "$W/link.txt"
+          echo "Build exit $rc"
+          cat "$W/build-errors.txt" "$W/link.txt"
+          {
+            echo "- Build: exit $rc, $(grep -c . "$W/build-errors.txt" || true) ERROR lines, $(grep -c 'error: ' "$W/diagnostics.txt" || true) compiler errors, $(grep -c 'warning: ' "$W/diagnostics.txt" || true) distinct warnings"
+            head -40 "$W/build-errors.txt" | sed 's/^/  - /'
+            head -20 "$W/link.txt" | sed 's/^/  - /'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Show config.h as the configure checks wrote it on macOS
+        if: ${{ !cancelled() }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          H="$(bazelisk $BZL_STARTUP cquery $FLAGS --output=files "@$MODULE//:config_h" 2>/dev/null | grep -v -- '-exec' | head -1 || true)"
+          if [ -z "$H" ] || [ ! -f "$H" ]; then echo "No config.h: the configure step did not finish."; exit 0; fi
+          echo "--- $H"; tee "$W/config.h" < "$H"
+          { echo "- $MODULE config.h, target configuration:"; echo; echo '```'; grep -E '^#' "$W/config.h" || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record the compiler, archiver and linker Bazel used
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          for m in CppCompile CppArchive CppLink; do
+            bazelisk $BZL_STARTUP aquery $FLAGS --output=text "mnemonic('$m', deps(@$MODULE//...))" 2>/dev/null > "$W/aquery-$m.txt" || true
+            n=$(grep -c 'Command Line: (exec ' "$W/aquery-$m.txt" || true)
+            tools="$({ grep 'Command Line: (exec ' "$W/aquery-$m.txt" || true; } | sed -E 's/^.*Command Line: \(exec //; s/ .*$//' | sort | uniq -c | sed -E 's/^ *//' | tr '\n' ';')"
+            echo "$m: $n actions; tools: $tools"
+            echo "- $m: $n actions; tools: $tools" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Test (presubmit run_tests flags and targets)
+        id: test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          bazelisk $BZL_STARTUP test --keep_going $FLAGS --test_output=errors -- "@$MODULE//..." 2>&1 | tee "$W/test.txt" || rc=$?
+          echo "- Module tests: exit $rc; $({ grep -E '^Executed .* tests?' "$W/test.txt" || echo 'no test summary'; } | tail -1)" >> "$GITHUB_STEP_SUMMARY"
+          { grep -E ' (FAILED|TIMEOUT|NO STATUS)( |$)' "$W/test.txt" || true; } | head -40 | sed 's/^/  - /' >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      # Apple's linker searches /usr/local/lib by default, where Homebrew lives on Intel, so a
+      # probe or a link can quietly take a system or Homebrew library in place of a Bazel dep.
+      # Every build configuration is read: the target one under bazel-bin, and the exec-configuration
+      # copies of the programs that the tests' genrules build and run, beside it under bazel-out.
+      - name: Check what the built programs and libraries link at run time
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          B="$(bazelisk $BZL_STARTUP info $FLAGS bazel-bin 2>/dev/null)"
+          OUT="$(dirname "$(dirname "$B")")"
+          { ls -d "$OUT"/*/bin/external/"$MODULE"+ "$OUT"/*/bin/external/"$MODULE"~ 2>/dev/null || true; } > "$W/macho-dirs.txt"
+          grep -qxF -e "$B/external/$MODULE+" -e "$B/external/$MODULE~" "$W/macho-dirs.txt" \
+            || { echo "::error::no outputs for $MODULE under $B/external"; exit 1; }
+          echo "Configurations read:"; cat "$W/macho-dirs.txt"
+          : > "$W/macho.txt"
+          while IFS= read -r D; do
+            find "$D" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) ! -name '*.sh' ! -name '*.py' \
+              | while IFS= read -r f; do
+                  case "$(file -b "$f")" in Mach-O*) echo "$f" >> "$W/macho.txt" ;; esac
+                done
+          done < "$W/macho-dirs.txt"
+          : > "$W/linked.txt"; : > "$W/rpaths.txt"
+          while IFS= read -r f; do
+            # A dylib lists its own install name first; a program or a bundle has none.
+            id="$(otool -D "$f" | sed -n '2p')"
+            otool -L "$f" | sed -n '2,$p' | sed -E 's/^[[:space:]]+//; s/ \(compatibility.*$//' \
+              | { if [ -n "$id" ]; then grep -vxF -- "$id" || true; else cat; fi; } >> "$W/linked.txt"
+            # The file's run-time search paths (LC_RPATH), through which dyld resolves @rpath/ entries.
+            otool -l "$f" | awk '$1 == "cmd" { r = ($2 == "LC_RPATH") } r && $1 == "path" { print $2 }' >> "$W/rpaths.txt"
+          done < "$W/macho.txt"
+          sort "$W/linked.txt" | uniq -c | sort -rn | tee "$W/linked-counts.txt"
+          echo "Run-time search paths:"; sort "$W/rpaths.txt" | uniq -c | sort -rn
+          { grep -vE '^(/usr/lib/|/System/Library/|@rpath/|@loader_path/|@executable_path/)' "$W/linked.txt" || true; } | sort -u > "$W/foreign.txt"
+          # Each search path must be relative to the file or its program, or a system directory.
+          { grep -vE '^(/usr/lib(/|$)|/System/Library/|@loader_path(/|$)|@executable_path(/|$))' "$W/rpaths.txt" || true; } | sort -u > "$W/foreign-rpaths.txt"
+          {
+            echo "- Mach-O files of $MODULE checked, in $(grep -c . "$W/macho-dirs.txt" || true) build configurations: $(grep -c . "$W/macho.txt" || true); libraries they load:"
+            sed -E 's/^ *([0-9]+) (.*)$/  - \2 (\1)/' "$W/linked-counts.txt" | head -30
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ -s "$W/macho.txt" ] || { echo "::error::no Mach-O file found in:"; cat "$W/macho-dirs.txt"; exit 1; }
+          rc=0
+          if [ -s "$W/foreign.txt" ]; then
+            echo "::error::loads a library from outside the system and the build:"; cat "$W/foreign.txt"; rc=1
+          fi
+          if [ -s "$W/foreign-rpaths.txt" ]; then
+            echo "::error::searches for @rpath libraries outside the system and the build:"; cat "$W/foreign-rpaths.txt"; rc=1
+          fi
+          exit $rc
+
+      - name: Check the module's registry files came from the pinned commit
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          set -- $PINS
+          python3 - "MODULE.bazel.lock" "$MODULE" "$VERSION" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$1/" <<'PY'
+          import json, sys
+          lock, module, version, want = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3], sys.argv[4]
+          urls = [u for u, v in lock.get("registryFileHashes", {}).items()
+                  if v and v != "not found" and "/modules/%s/%s/" % (module, version) in u]
+          for u in urls: print(u)
+          bad = [u for u in urls if not u.startswith(want)]
+          if not urls or bad: sys.exit("%s %s was not read from the pinned commit: %r" % (module, version, bad or "no entries"))
+          print("%s %s: %d registry files, all from the pinned commit" % (module, version, len(urls)))
+          PY
+
+      - name: Test module (presubmit bcr_test_module task)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          OB="$(bazelisk $BZL_STARTUP info output_base 2>/dev/null)"
+          SRC="$(ls -d "$OB/external/$MODULE+" "$OB/external/$MODULE~" 2>/dev/null | head -1 || true)"
+          test -n "$SRC" || { echo "::error::fetched $MODULE tree not found under $OB/external"; exit 1; }
+          rm -rf "$W/src"; cp -R "$SRC" "$W/src"; rm -f "$W/src/MODULE.bazel.lock"
+          cp .bazelrc "$W/src/bcr_test/.bazelrc"
+          cd "$W/src/bcr_test"
+          cat MODULE.bazel
+          rc=0
+          bazelisk $BZL_STARTUP test --keep_going $TM_FLAGS --test_output=errors -- //... 2>&1 | tee "$W/testmodule.txt" || rc=$?
+          echo "- Test module: exit $rc; $({ grep -E '^Executed .* tests?' "$W/testmodule.txt" || echo 'no test summary'; } | tail -1)" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
