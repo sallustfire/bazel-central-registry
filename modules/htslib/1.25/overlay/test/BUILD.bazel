@@ -105,11 +105,23 @@ diff_test(
 )
 
 # The flag arms, from the flags themselves rather than the root package's settings, so a select()
-# there that stops following its flag turns this test red.
+# there that stops following its flag turns this test red. The same arms are checked against the
+# features of test_introspection built for the exec configuration, as the smoke tests' programs
+# are, so a flag that stops reaching that configuration turns it red too.
+genrule(
+    name = "exec_introspection_run",
+    testonly = True,
+    outs = ["exec/introspection.txt"],
+    cmd = "$(execpath :test_introspection) > $@",
+    tools = [":test_introspection"],
+)
+
 cc_test(
     name = "flag_wiring",
     size = "small",
     srcs = ["flag_wiring.c"],
+    args = ["$(rlocationpath :exec_introspection_run)"],
+    data = [":exec_introspection_run"],
     local_defines = select({
         ":bz2_off": ["EXPECT_BZIP2=0"],
         "//conditions:default": ["EXPECT_BZIP2=1"],

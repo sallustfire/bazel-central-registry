@@ -4,7 +4,7 @@
     "url": "https://github.com/samtools/htslib/releases/download/1.25/htslib-1.25.tar.bz2",
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
-        "BUILD.bazel": "sha256-rs146/DkMyjhcbL/RfuAmBvojD1A1P/4/MmYoO8y3LE=",
+        "BUILD.bazel": "sha256-dTbne//Mjv5eKTAW0RVoZ+6IzHgbfpD+97Z3YpSHiZU=",
         "LICENSE.klib": "sha256-6yiuBj/pK0j6JqgbBb++dAy8Cu5Fj+z1B/3Hw5AjuY0=",
         "LICENSE.openwall-md5": "sha256-DrglyuD04aoOqLMChSTa85/47iZECxJI6JAMEqmLWEE=",
         "LICENSE.tz": "sha256-veDCQv0YGbeR7EXalFlwHCSH6f690SkmGfcyj6Vfk3M=",
@@ -33,8 +33,8 @@
         "os/BUILD.bazel": "sha256-uVArL83Hava2jBvRZ7eGbN9+qknAwQQGGQ6XZIzRGNw=",
         "os/LICENSE.rand48": "sha256-LENMLnQRsdHVbVda+g5dKaCMKJuJCClYZprME8UpZVo=",
         "os/LICENSE.xz": "sha256-PtErkrp1wTOLPbpdVaUU0Y9rCRTMsxbCwr0uSZ6ACR8=",
-        "test/BUILD.bazel": "sha256-Q5ox0zhu/+R5cVbcfcR8PDeufFtW4TjxU3NdqWlHOXk=",
-        "test/flag_wiring.c": "sha256-nm1Bt8sO3iPKz9Ms18hWLONwa8PvD5JpWPdTs4Hxruo=",
+        "test/BUILD.bazel": "sha256-Wk1ixR/L+Y067TEOMhXKm4I51Cx9LSMSV/7kEy9SX9s=",
+        "test/flag_wiring.c": "sha256-nrEfaN9qz0UXpZSia81f5vKoVuEB60UyeVeuvsmcCLo=",
         "test/staging_launcher.c": "sha256-Fq0jNBmG4C1LmSM/M+wfikNOH7uHhdTAAQ4L+AYt7w8="
     }
 }
