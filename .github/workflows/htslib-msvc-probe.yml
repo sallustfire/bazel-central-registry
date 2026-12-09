@@ -1,5 +1,6 @@
-# A CI probe, not a module draft: builds and tests two modules from this fork with Microsoft's own
-# compiler (cl.exe, Bazel's default Windows toolchain) on GitHub Windows runners, one job each:
+# A CI probe, not a module draft. Its Windows jobs build and test two modules from this fork with
+# Microsoft's own compiler (cl.exe, Bazel's default Windows toolchain) on GitHub Windows runners,
+# one job each:
 #
 # - htslib 1.25 from the fork's htslib-1.25-flag-scope commit named below;
 # - htscodecs 1.6.7 from the fork's htscodecs-1.6.7 commit named below.
@@ -8,8 +9,12 @@
 # The steps mirror each module's presubmit tasks "Run test targets with MSVC" and "Run test module
 # with MSVC", plus a fresh consumer program that runs.
 #
-# It runs only on a push to its own branch, needs no secret, and its token can only read.
-name: MSVC probe (htslib 1.25, htscodecs 1.6.7)
+# Its Linux job, validator, runs each module branch's own registry validator, unmodified, on the
+# module version that branch adds. The branches are listed once, in that job's matrix.
+#
+# It runs only on a push to its own branch and uses no secret. Its one token is GitHub's default
+# token, which can only read; only the validator step passes it on.
+name: MSVC probe (htslib 1.25, htscodecs 1.6.7) and stock validator
 
 on:
   push:
@@ -389,3 +394,105 @@ jobs:
           echo "- Test module: $(cat "$W/testmodule-count.txt")" >> "$GITHUB_STEP_SUMMARY"
           grep -qE ' out of 4 tests: 4 tests pass' "$W/testmodule-count.txt" \
             || { echo "::error::expected the test module's 4 tests to pass"; exit 1; }
+
+  # The registry's own validator, tools/bcr_validation.py, run unmodified from each module branch's
+  # own copy, on Linux, one job per branch. It needs nothing from the Windows jobs, and they need
+  # nothing from it, so a failure in one never hides the other's result.
+  validator:
+    name: Stock validator, ${{ matrix.module }}@${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # The module branches to validate: one entry per branch. To add one, copy an entry.
+        # head: the branch head this run expects (the job fails if the branch has moved);
+        # base: the registry main commit the branch was built on, which the validator diffs against.
+        include:
+          - branch: htslib-1.25-flag-scope
+            module: htslib
+            version: "1.25"
+            head: e3216dc403d84bfe68397a277467250b4f114555
+            base: 563e930e57a7df84a3882a0319d50d6fe38a298c
+          - branch: samtools-1.25-flag-scope
+            module: samtools
+            version: "1.25"
+            head: 2e642e423b0e513f12c4732491e925ed3b46d791
+            base: 563e930e57a7df84a3882a0319d50d6fe38a298c
+          - branch: bcftools-1.25-plugins-off-ci
+            module: bcftools
+            version: "1.25"
+            head: 1940a0178c3339d1572f603d6b5afffb9f8eb749
+            base: 563e930e57a7df84a3882a0319d50d6fe38a298c
+          - branch: htscodecs-1.6.7
+            module: htscodecs
+            version: "1.6.7"
+            head: 1feb51e5128b7d22f7b7704862d642015f337464
+            base: 563e930e57a7df84a3882a0319d50d6fe38a298c
+    defaults:
+      run:
+        shell: bash
+    env:
+      BRANCH: ${{ matrix.branch }}
+      MODULE: ${{ matrix.module }}
+      VERSION: ${{ matrix.version }}
+      BRANCH_HEAD: ${{ matrix.head }}
+      BASE_COMMIT: ${{ matrix.base }}
+    steps:
+      - name: Fetch the module branch and mark its registry base as main (plain git, no token)
+        run: |
+          R="$RUNNER_TEMP/registry"
+          git -c init.defaultBranch=validate init -q "$R"
+          cd "$R"
+          # The branch and its last commits, enough to reach the registry commit it stacks on.
+          git fetch -q --depth 20 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "+refs/heads/$BRANCH:refs/remotes/fork/$BRANCH"
+          GOT="$(git rev-parse "refs/remotes/fork/$BRANCH")"
+          echo "$BRANCH is at $GOT; this run expects $BRANCH_HEAD"
+          [ "$GOT" = "$BRANCH_HEAD" ] || { echo "::error::$BRANCH has moved to $GOT; update its head in this workflow"; exit 1; }
+          git checkout -q --detach "$BRANCH_HEAD"
+          git merge-base --is-ancestor "$BASE_COMMIT" HEAD \
+            || { echo "::error::$BASE_COMMIT is not within the last 20 commits of $BRANCH"; exit 1; }
+          # The validator diffs against the first of upstream/main, origin/main and main it finds.
+          # This fork's own main is old, so point upstream/main at the branch's registry base.
+          git update-ref refs/remotes/upstream/main "$BASE_COMMIT"
+          echo "Commits on top of the registry base:"
+          git log --format='  %h %an: %s' "$BASE_COMMIT..HEAD"
+          echo "Files changed against the registry base:"
+          git diff --stat=200 "$BASE_COMMIT" HEAD
+          test -f "modules/$MODULE/$VERSION/source.json" \
+            || { echo "::error::modules/$MODULE/$VERSION is not on $BRANCH"; exit 1; }
+          echo "R=$R" >> "$GITHUB_ENV"
+
+      - name: Run the branch's own tools/bcr_validation.py, unmodified
+        working-directory: ${{ env.R }}
+        env:
+          # Read-only and public: the validator looks up each maintainer's GitHub user id, and the
+          # token only keeps that lookup out of the anonymous rate limit shared by runners.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git diff --quiet HEAD -- tools && git diff --quiet --cached HEAD -- tools \
+            || { echo "::error::tools/ differs from the branch's commit"; exit 1; }
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          echo "Bazel from the branch's .bazelversion: $(cat .bazelversion)"
+          rc=0
+          bazelisk run -- //tools:bcr_validation --check="$MODULE@$VERSION" 2>&1 | tee "$RUNNER_TEMP/validation.log" || rc=$?
+          # The validator exits 0 when every check is good, 42 when every check passes but some
+          # need a registry maintainer's review (always so for a new module), and 1 on a failure.
+          L="$RUNNER_TEMP/validation.log"
+          nfail=$(grep -c 'BcrValidationResult\.FAILED' "$L" || true)
+          nreview=$(grep -c 'BcrValidationResult\.NEED_BCR_MAINTAINER_REVIEW' "$L" || true)
+          ngood=$(grep -c 'BcrValidationResult\.GOOD' "$L" || true)
+          echo "Validator exit code: $rc; GOOD $ngood, NEED_BCR_MAINTAINER_REVIEW $nreview, FAILED $nfail"
+          {
+            echo "### Stock validator, $MODULE@$VERSION"
+            echo "- Branch: \`$BRANCH\` at \`$BRANCH_HEAD\`, diffed against registry commit \`$BASE_COMMIT\`"
+            echo "- Exit code $rc: $ngood good, $nreview for maintainer review, $nfail failed"
+            sed 's/\x1b\[[0-9;]*m//g' "$L" | grep -E 'BcrValidationResult\.(NEED_BCR_MAINTAINER_REVIEW|FAILED)' | sed 's/^/- /' || true
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -q "^+++ Validating $MODULE@$VERSION\$" "$L" || { echo "::error::the validator did not validate $MODULE@$VERSION"; exit 1; }
+          case "$rc" in
+            0) [ "$nfail" = 0 ] && [ "$nreview" = 0 ] || { echo "::error::exit 0 but the output shows failures or reviews"; exit 1; } ;;
+            42) [ "$nfail" = 0 ] && [ "$nreview" -gt 0 ] || { echo "::error::exit 42 but the output shows failures or no review"; exit 1; } ;;
+            *) echo "::error::the validator failed (exit $rc) on $MODULE@$VERSION"; exit 1 ;;
+          esac
+          echo "$MODULE@$VERSION passes the stock validator (exit $rc)."

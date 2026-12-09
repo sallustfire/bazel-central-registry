@@ -1,4 +1,4 @@
-# MSVC probe: htslib 1.25 and htscodecs 1.6.7
+# MSVC probe: htslib 1.25 and htscodecs 1.6.7, and the stock validator
 
 A CI probe, not a module draft. This branch holds only a GitHub Actions workflow and two small
 consumers. When this branch is pushed, the workflow builds and tests two modules from this fork with
@@ -25,5 +25,25 @@ with MSVC" and "Run test module with MSVC", and also:
 - runs upstream's six test scripts against the cl.exe-built test programs and compares their output
   with `stock-scripts.out`, from a stock `./configure && make` of the release on Linux.
 
+## Stock registry validator (Linux)
+
+A third job, `validator`, runs on `ubuntu-latest` and needs nothing from the Windows jobs. For each
+module branch listed in its matrix, it fetches that branch from this fork, checks that the branch is
+still at the listed head, and points `upstream/main` at the listed registry commit the branch was
+built on (this fork's own `main` is old, and the validator diffs against it to look for binary
+files). Then it runs the branch's own `tools/bcr_validation.py`, unmodified, the way the registry's
+docs give it: `bazel run -- //tools:bcr_validation --check=<module>@<version>`, with the branch's own
+Bazel version. The whole output is printed.
+
+The job passes when the validator exits 0 with no failure and no review in its output, or exits 42
+(every check passed, but a registry maintainer must review something, as for any new module) with no
+failure in its output. Anything else fails it. The validator looks up each maintainer's GitHub user
+id; GitHub's default read-only token is passed to that step only, to keep the lookup out of the
+anonymous rate limit.
+
+To validate another branch, add an entry to the matrix with its branch, module, version, head and
+registry base.
+
 To test another commit of a module, change `HTSLIB_REGISTRY_COMMIT` or `HTSCODECS_REGISTRY_COMMIT` in
-`.github/workflows/htslib-msvc-probe.yml` and push again. Delete the branch when done.
+`.github/workflows/htslib-msvc-probe.yml` (or a validator entry's `head`) and push again. Delete the
+branch when done.
