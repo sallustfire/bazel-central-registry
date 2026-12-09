@@ -295,6 +295,13 @@ cc_library(
         "@rules_cc//cc/compiler:msvc-cl": [],
         "//conditions:default": ["-lpthread"],
     }),
+    # Microsoft's <math.h> defines M_SQRT2, M_LN2 and M_LN10, which kfunc.c and errmod.c use, only
+    # when this is set before it is included. Local: a dependent's own sources are its own call.
+    local_defines = select({
+        "@rules_cc//cc/compiler:clang-cl": ["_USE_MATH_DEFINES"],
+        "@rules_cc//cc/compiler:msvc-cl": ["_USE_MATH_DEFINES"],
+        "//conditions:default": [],
+    }),
     strip_include_prefix = "htslib",
     visibility = ["//visibility:public"],
 )

@@ -1,0 +1,32 @@
+hts_internal.h: no static in an array parameter's brackets under cl.exe
+
+Microsoft's C compiler rejects static inside an array parameter's
+brackets, a C99 form (errors C2143 and C2059). The keyword only promises
+that at least HTS_MAX_EXT_LEN elements follow, so it is dropped for
+cl.exe alone; every other compiler, clang-cl included, keeps it.
+
+This stays a module patch because upstream declined the change.
+htslib pull request #1374 removed the same static in 2022, and the
+maintainers decided to close it: "we only support POSIX/C99 compatible
+compilers for building the software". The static "makes the interface
+safer to use and should not be removed".
+https://github.com/samtools/htslib/pull/1374
+
+--- a/hts_internal.h
++++ b/hts_internal.h
+@@ -137,7 +137,14 @@
+  */
+ int bgzf_idx_push(BGZF *fp, hts_idx_t *hidx, int tid, hts_pos_t beg, hts_pos_t end, uint64_t offset, int is_mapped);
+ 
+-static inline int find_file_extension(const char *fn, char ext_out[static HTS_MAX_EXT_LEN])
++// Microsoft's C compiler rejects static inside a parameter's array brackets
++// (C2143); it is only a hint that at least that many elements follow.
++#if defined _MSC_VER && !defined __clang__
++#define HTS_ARRAY_PARAM_MIN
++#else
++#define HTS_ARRAY_PARAM_MIN static
++#endif
++static inline int find_file_extension(const char *fn, char ext_out[HTS_ARRAY_PARAM_MIN HTS_MAX_EXT_LEN])
+ {
+     const char *delim = fn ? strstr(fn, HTS_IDX_DELIM) : NULL, *ext;
+     if (!fn) return -1;

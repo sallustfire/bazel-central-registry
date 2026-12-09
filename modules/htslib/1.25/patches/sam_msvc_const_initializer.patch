@@ -1,0 +1,21 @@
+sam.c: write MEXDN's initializer without reading MEX
+
+C requires an object with static storage duration to be initialized by
+a constant expression, and a const-qualified variable is not one.
+MEXDN's initializer reads MEX, so Microsoft's C compiler stops with
+error C2099, "initializer is not a constant". GCC and Clang accept it
+without a warning, even with -pedantic. Writing out MEX's three bits
+gives the same value on every compiler. The line count stays the same,
+so later line numbers, such as those asserts report, don't move.
+
+--- a/sam.c
++++ b/sam.c
+@@ -5424,7 +5424,7 @@
+ // Lookup variables, so we can do "if (MEX & (1<<op))" instead of
+ // "if (op==BAM_CMATCH || op==BAM_CEQUAL || op==BAM_CDIFF)".
+ static const int MEX = (1<<BAM_CMATCH) | (1<<BAM_CEQUAL) | (1<<BAM_CDIFF);
+-static const int MEXDN = MEX | (1<<BAM_CDEL) | (1<<BAM_CREF_SKIP);
++static const int MEXDN = (1<<BAM_CMATCH) | (1<<BAM_CEQUAL) | (1<<BAM_CDIFF) | (1<<BAM_CDEL) | (1<<BAM_CREF_SKIP);
+ static const int IS = (1<<BAM_CINS) | (1<<BAM_CSOFT_CLIP);
+ 
+ /* s->k: the index of the CIGAR operator that has just been processed.
