@@ -1,0 +1,73 @@
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+
+genrule(
+    name = "round_trip_run",
+    srcs = ["calls.vcf"],
+    outs = [
+        "calls.bcf",
+        "calls.round_trip.vcf",
+    ],
+    cmd = "$(execpath @bcftools) view --no-version -Ob -o $(execpath calls.bcf) $(execpath calls.vcf) && $(execpath @bcftools) view --no-version -o $(execpath calls.round_trip.vcf) $(execpath calls.bcf)",
+    tools = ["@bcftools"],
+)
+
+diff_test(
+    name = "round_trip_test",
+    size = "small",
+    file1 = "calls.round_trip.vcf",
+    file2 = "calls.vcf",
+)
+
+genrule(
+    name = "fill_tags_by_path_run",
+    srcs = ["calls.vcf"],
+    outs = ["calls.fill_tags_by_path.vcf"],
+    cmd = "$(execpath @bcftools) +$(execpath @bcftools//plugins:fill-tags.so) --no-version $(execpath calls.vcf) -- -t AN,AC > $@",
+    tools = [
+        "@bcftools",
+        "@bcftools//plugins:fill-tags.so",
+    ],
+)
+
+diff_test(
+    name = "fill_tags_by_path_test",
+    size = "small",
+    file1 = "calls.fill_tags_by_path.vcf",
+    file2 = "fill-tags.expected.vcf",
+)
+
+genrule(
+    name = "fill_tags_by_variable_run",
+    srcs = ["calls.vcf"],
+    outs = ["calls.fill_tags_by_variable.vcf"],
+    cmd = "p=$(execpath @bcftools//plugins:fill-tags.so); BCFTOOLS_PLUGINS=$${p%/*} $(execpath @bcftools) +fill-tags --no-version $(execpath calls.vcf) -- -t AN,AC > $@",
+    tools = [
+        "@bcftools",
+        "@bcftools//plugins:fill-tags.so",
+    ],
+)
+
+diff_test(
+    name = "fill_tags_by_variable_test",
+    size = "small",
+    file1 = "calls.fill_tags_by_variable.vcf",
+    file2 = "fill-tags.expected.vcf",
+)
+
+# plugin -l lists only the plugins it can load, so one that fails to load drops out of the list.
+genrule(
+    name = "plugin_list_run",
+    outs = ["plugin-l.out"],
+    cmd = "set -- $(execpaths @bcftools//plugins:all); BCFTOOLS_PLUGINS=$${1%/*} $(execpath @bcftools) plugin -l > $@",
+    tools = [
+        "@bcftools",
+        "@bcftools//plugins:all",
+    ],
+)
+
+diff_test(
+    name = "plugin_list_test",
+    size = "small",
+    file1 = "plugin-l.out",
+    file2 = "plugin-l.expected",
+)
