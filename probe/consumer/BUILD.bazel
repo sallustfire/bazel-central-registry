@@ -1,0 +1,26 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+# Writes and reads back BGZF, SAM and BAM, then prints the version, off_t's size and the features.
+cc_binary(
+    name = "consumer",
+    srcs = ["main.c"],
+    deps = ["@htslib"],
+)
+
+# Reads 5 bytes at offset 3,000,000,000 through hFILE; writes the sparse file first with -w.
+cc_binary(
+    name = "seek2g",
+    srcs = ["seek2g.c"],
+    deps = ["@htslib"],
+)
+
+# Compile-time checks that a dependent sees a 64-bit off_t, in either include order.
+cc_library(
+    name = "offt",
+    srcs = [
+        "offt.c",
+        "offt_sys_first.c",
+    ],
+    deps = ["@htslib"],
+)
