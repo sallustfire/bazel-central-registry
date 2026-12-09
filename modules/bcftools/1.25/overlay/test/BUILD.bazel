@@ -1,0 +1,227 @@
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# make check's two test programs, run bare as its Makefile runs them. test-rbuf prints the buffer's
+# contents and compares them with nothing, so it goes red only if it crashes or hangs.
+cc_test(
+    name = "test-rbuf",
+    size = "small",
+    srcs = ["test-rbuf.c"],
+    local_defines = select({
+        "@platforms//os:windows": ["_XOPEN_SOURCE=600"],
+        "//conditions:default": [],
+    }),
+    deps = ["//:headers"],
+)
+
+cc_test(
+    name = "test-regidx",
+    size = "small",
+    srcs = [
+        "test-regidx.c",
+        "//:regidx.c",
+    ],
+    local_defines = select({
+        "@platforms//os:windows": ["_XOPEN_SOURCE=600"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        "//:headers",
+        "@htslib",
+    ],
+)
+
+# Smoke tests: each runs one bcftools command or plugin on upstream's test data and compares the
+# output with the file upstream's test.pl expects. The genrules build bcftools and its plugins for
+# the exec configuration, which takes this module's flags but not --dynamic_mode.
+
+genrule(
+    name = "view_run",
+    srcs = ["view.types.vcf"],
+    outs = ["smoke/view.types.out"],
+    cmd = "$(execpath //:bcftools) view --no-version -Hv snps $(execpath view.types.vcf) > $@",
+    tools = ["//:bcftools"],
+)
+
+diff_test(
+    name = "view",
+    size = "small",
+    file1 = "smoke/view.types.out",
+    file2 = "view.types.2.out",
+)
+
+genrule(
+    name = "norm_run",
+    srcs = ["norm.atom-multiallelic.vcf"],
+    outs = ["smoke/norm.atom-multiallelic.out"],
+    cmd = "$(execpath //:bcftools) norm --no-version -a --atom-overlaps . $(execpath norm.atom-multiallelic.vcf) > $@",
+    tools = ["//:bcftools"],
+)
+
+diff_test(
+    name = "norm",
+    size = "small",
+    file1 = "smoke/norm.atom-multiallelic.out",
+    file2 = "norm.atom-multiallelic.out",
+)
+
+genrule(
+    name = "query_run",
+    srcs = ["filter.regex.vcf"],
+    outs = ["smoke/filter.regex.out"],
+    cmd = "$(execpath //:bcftools) query -f '%ID \\t %ANN' -i 'ANN~\"MODIFIER\"' $(execpath filter.regex.vcf) > $@",
+    tools = ["//:bcftools"],
+)
+
+diff_test(
+    name = "query",
+    size = "small",
+    file1 = "smoke/filter.regex.out",
+    file2 = "filter.regex.1.out",
+)
+
+genrule(
+    name = "missing2ref_run",
+    srcs = ["plugin1.vcf"],
+    outs = ["smoke/missing2ref.out"],
+    # Through BCFTOOLS_PLUGINS; the other plugin pairs name their plugin by path.
+    cmd = "p=$(execpath //plugins:missing2ref.so); BCFTOOLS_PLUGINS=$${p%/*} $(execpath //:bcftools) +missing2ref --no-version $(execpath plugin1.vcf) > $@",
+    tools = [
+        "//:bcftools",
+        "//plugins:missing2ref.so",
+    ],
+)
+
+diff_test(
+    name = "missing2ref",
+    size = "small",
+    file1 = "smoke/missing2ref.out",
+    file2 = "missing2ref.out",
+)
+
+genrule(
+    name = "fill-tags_run",
+    srcs = [
+        "fill-tags.smpl.1.txt",
+        "fill-tags.smpl.1.vcf",
+    ],
+    outs = ["smoke/fill-tags.smpl.1.out"],
+    cmd = "$(execpath //:bcftools) +$(execpath //plugins:fill-tags.so) --no-version $(execpath fill-tags.smpl.1.vcf) -- -S $(execpath fill-tags.smpl.1.txt) -t AN,AC > $@",
+    tools = [
+        "//:bcftools",
+        "//plugins:fill-tags.so",
+    ],
+)
+
+diff_test(
+    name = "fill-tags",
+    size = "small",
+    file1 = "smoke/fill-tags.smpl.1.out",
+    file2 = "fill-tags.smpl.1.1.out",
+)
+
+genrule(
+    name = "split-vep_run",
+    srcs = [
+        "split-vep.icase.1.severity",
+        "split-vep.icase.1.vcf",
+    ],
+    outs = ["smoke/split-vep.icase.1.out"],
+    cmd = "$(execpath //:bcftools) +$(execpath //plugins:split-vep.so) $(execpath split-vep.icase.1.vcf) --csq-field Annotation_Impact -S $(execpath split-vep.icase.1.severity) -s :MODERATE+ -f '%Annotation_Impact\\n' > $@",
+    tools = [
+        "//:bcftools",
+        "//plugins:split-vep.so",
+    ],
+)
+
+diff_test(
+    name = "split-vep",
+    size = "small",
+    file1 = "smoke/split-vep.icase.1.out",
+    file2 = "split-vep.icase.1.1.out",
+)
+
+genrule(
+    name = "setGT_run",
+    srcs = ["setGT.2.vcf"],
+    outs = ["smoke/setGT.2.out"],
+    cmd = "$(execpath //:bcftools) +$(execpath //plugins:setGT.so) --no-version $(execpath setGT.2.vcf) -- -t a -n i > $@",
+    tools = [
+        "//:bcftools",
+        "//plugins:setGT.so",
+    ],
+)
+
+diff_test(
+    name = "setGT",
+    size = "small",
+    file1 = "smoke/setGT.2.out",
+    file2 = "setGT.2.1.out",
+)
+
+genrule(
+    name = "fixploidy_run",
+    srcs = [
+        "fixploidy.ploidy",
+        "fixploidy.samples",
+        "fixploidy.vcf",
+    ],
+    outs = ["smoke/fixploidy.out"],
+    cmd = "$(execpath //:bcftools) +$(execpath //plugins:fixploidy.so) --no-version $(execpath fixploidy.vcf) -- -s $(execpath fixploidy.samples) -p $(execpath fixploidy.ploidy) > $@",
+    tools = [
+        "//:bcftools",
+        "//plugins:fixploidy.so",
+    ],
+)
+
+diff_test(
+    name = "fixploidy",
+    size = "small",
+    file1 = "smoke/fixploidy.out",
+    file2 = "fixploidy.out",
+)
+
+# plugin -lv lists only the plugins it can load, so this also fails on a plugin missing from :all
+# and on one that doesn't load, such as one whose imports the program doesn't export.
+genrule(
+    name = "plugin_list_run",
+    outs = ["smoke/plugin-lv.out"],
+    cmd = "set -- $(execpaths //plugins:all); BCFTOOLS_PLUGINS=$${1%/*} $(execpath //:bcftools) plugin -lv > $@",
+    tools = [
+        "//:bcftools",
+        "//plugins:all",
+    ],
+)
+
+diff_test(
+    name = "plugin_list",
+    size = "small",
+    file1 = "smoke/plugin-lv.out",
+    # The output of upstream's configure-built program and plugins.
+    file2 = "plugin-lv.expected",
+)
+
+# Runs bcftools in the target configuration, so it follows --dynamic_mode.
+cc_test(
+    name = "flag_wiring",
+    size = "small",
+    srcs = ["flag_wiring.c"],
+    # The arm from the flag itself rather than the root package's settings, so a select() there
+    # that stops following the flag turns this test red.
+    args = ["$(rlocationpath //:bcftools)"] + select({
+        ":plugins_on": ["true"],
+        "//conditions:default": ["false"],
+    }),
+    data = ["//:bcftools"],
+    target_compatible_with = select({
+        # MinGW-w64 has no fork.
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+config_setting(
+    name = "plugins_on",
+    flag_values = {"//:bcftools-plugins": "true"},
+    visibility = ["//visibility:private"],
+)
