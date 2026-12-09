@@ -8,10 +8,17 @@ commit, so neither result depends on the other.
 
 ## htslib 1.25 (`consumer/`)
 
-From this fork's `htslib-1.25-flag-scope` commit. It mirrors the module's presubmit tasks "Run test
-targets with MSVC" and "Run test module with MSVC", and adds a consumer program that writes and reads
-BGZF, SAM and BAM, checks the feature set and a 64-bit `off_t`, and reads at offset 3,000,000,000
-through hFILE.
+From this fork's `htslib-1.25-msvc-fix` commit: `htslib-1.25-flag-scope` with one commit on top that
+fixes the build with cl.exe. It mirrors the module's presubmit tasks "Run test targets with MSVC" and
+"Run test module with MSVC", and adds a consumer program that writes and reads BGZF, SAM and BAM,
+checks the feature set and a 64-bit `off_t`, and reads at offset 3,000,000,000 through hFILE.
+
+Builds and tests run with `--keep_going`, so one run shows every failing compile, not only the first;
+the step summary lists them. Two more steps always run and only report: one prints `config.h` as
+configure's checks wrote it under cl.exe, and the last rebuilds htslib's own sources with warnings
+C4013 (a function called with no declaration in scope) and C4133 (incompatible pointer types) raised
+to level 1, which Bazel's default warning level hides, and lists every cl.exe warning in htslib's own
+sources.
 
 ## htscodecs 1.6.7 (`htscodecs/`)
 

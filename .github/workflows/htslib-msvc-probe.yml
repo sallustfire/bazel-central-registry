@@ -2,7 +2,7 @@
 # Microsoft's own compiler (cl.exe, Bazel's default Windows toolchain) on GitHub Windows runners,
 # one job each:
 #
-# - htslib 1.25 from the fork's htslib-1.25-flag-scope commit named below;
+# - htslib 1.25 from the fork's htslib-1.25-msvc-fix commit named below;
 # - htscodecs 1.6.7 from the fork's htscodecs-1.6.7 commit named below.
 #
 # Each registry is read over HTTPS ahead of the public registry, as a consumer of a registry would.
@@ -29,8 +29,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The registry tree under test: the fork's htslib-1.25-flag-scope branch head, pinned.
-  HTSLIB_REGISTRY_COMMIT: e3216dc403d84bfe68397a277467250b4f114555
+  # The registry tree under test: the fork's htslib-1.25-msvc-fix branch head, pinned. It is
+  # htslib-1.25-flag-scope with one commit on top that fixes the build with cl.exe.
+  HTSLIB_REGISTRY_COMMIT: b1f496f3d565e1e3da8411913f97905a1b06368d
   # The fork's htscodecs-1.6.7 branch head, pinned.
   HTSCODECS_REGISTRY_COMMIT: 1feb51e5128b7d22f7b7704862d642015f337464
   # Git Bash must pass Bazel labels such as //... through unchanged.
@@ -68,8 +69,8 @@ jobs:
           echo "W=$W" >> "$GITHUB_ENV"
           echo "Probe commit: $GITHUB_SHA"
           echo "Registry commit under test: $HTSLIB_REGISTRY_COMMIT"
-          echo "htslib-1.25-flag-scope now (information only):"
-          git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/htslib-1.25-flag-scope || true
+          echo "htslib-1.25-msvc-fix now (information only):"
+          git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/htslib-1.25-msvc-fix || true
 
       - name: Record the toolchain (Visual Studio, cl.exe, bash, Bazel)
         run: |
@@ -112,10 +113,30 @@ jobs:
           bazelisk $BZL_STARTUP mod graph > "$W/graph.txt"
           grep -oE '(htslib|rules_cc|rules_cc_autoconf|platforms|bazel_skylib|zlib|bzip2|xz|libdeflate|tre)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
 
-      - name: Build the module and the consumer (presubmit build flags)
+      - name: Build the module and the consumer (presubmit build flags, every failure in one pass)
         working-directory: ${{ env.W }}/consumer
         run: |
-          bazelisk $BZL_STARTUP build --@htslib//:libcurl=false -- @htslib//... //:consumer //:seek2g //:offt
+          rc=0
+          bazelisk $BZL_STARTUP build --keep_going --@htslib//:libcurl=false \
+            -- @htslib//... //:consumer //:seek2g //:offt 2>&1 | tee "$W/build.txt" || rc=$?
+          { grep -E '^ERROR: .* failed: ' "$W/build.txt" || true; } | tr -d '\r' > "$W/build-failures.txt"
+          { grep -E '(fatal error|error) [A-Z]+[0-9]+:' "$W/build.txt" || true; } | tr -d '\r' | sort -u > "$W/build-errors.txt"
+          echo "Build exit $rc; failed actions: $(wc -l < "$W/build-failures.txt")"
+          cat "$W/build-failures.txt" "$W/build-errors.txt"
+          {
+            echo "- Build: exit $rc, $(wc -l < "$W/build-failures.txt") failed actions"
+            head -60 "$W/build-errors.txt" | sed 's/^/  - /'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Show htslib's config.h as configure's checks wrote it under cl.exe
+        if: always()
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          H="$(ls bazel-bin/external/htslib+/private/config.h bazel-bin/external/htslib~/private/config.h 2>/dev/null | head -1 || true)"
+          if [ -z "$H" ]; then echo "No config.h under bazel-bin: the configure step did not finish."; exit 0; fi
+          tr -d '\r' < "$H" | tee "$W/config.h"
+          { echo "- htslib config.h, target configuration:"; echo; echo '```'; grep -E '^#' "$W/config.h" || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check the compiler is cl.exe
         working-directory: ${{ env.W }}/consumer
@@ -135,7 +156,7 @@ jobs:
         working-directory: ${{ env.W }}/consumer
         run: |
           set -o pipefail
-          bazelisk $BZL_STARTUP test --@htslib//:libcurl=false --enable_runfiles --test_output=errors \
+          bazelisk $BZL_STARTUP test --keep_going --@htslib//:libcurl=false --enable_runfiles --test_output=errors \
             -- @htslib//... -@htslib//test:tabix_query 2>&1 | tee "$W/test.txt"
           echo "- Module tests: $(grep -E '^Executed .* tests?' "$W/test.txt" | tail -1)" >> "$GITHUB_STEP_SUMMARY"
 
@@ -185,9 +206,32 @@ jobs:
           cp "$W/consumer/.bazelrc" "$W/htslib-src/bcr_test/.bazelrc"
           cd "$W/htslib-src/bcr_test"
           cat MODULE.bazel
-          bazelisk $BZL_STARTUP build --@htslib//:libcurl=false -- //...
-          bazelisk $BZL_STARTUP test --@htslib//:libcurl=false --test_output=errors -- //... 2>&1 | tee "$W/testmodule.txt"
+          bazelisk $BZL_STARTUP build --keep_going --@htslib//:libcurl=false -- //...
+          bazelisk $BZL_STARTUP test --keep_going --@htslib//:libcurl=false --test_output=errors -- //... 2>&1 | tee "$W/testmodule.txt"
           echo "- Test module: $(grep -E '^Executed .* tests?' "$W/testmodule.txt" | tail -1)" >> "$GITHUB_STEP_SUMMARY"
+
+      # Last, as it rebuilds htslib's own sources with other flags. Bazel's MSVC toolchain compiles
+      # at warning level 1, which hides C4013 (a function called with no declaration in scope, which
+      # cl.exe then takes to return int, so a returned pointer loses its upper half) and C4133
+      # (incompatible pointer types). This raises both to level 1 for htslib's own sources only.
+      - name: Report cl.exe warnings in htslib's own sources (report only)
+        if: always()
+        continue-on-error: true
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          bazelisk $BZL_STARTUP build --keep_going --@htslib//:libcurl=false \
+            '--per_file_copt=external/htslib[+~]/.*@/w14013,/w14133' -- @htslib//:htslib 2>&1 | tee "$W/warn-build.txt" || rc=$?
+          { cat "$W/build.txt" "$W/warn-build.txt" 2>/dev/null || true; } | tr -d '\r' \
+            | { grep -E 'htslib[+~][/\\][^ ]*: warning C[0-9]+' || true; } \
+            | sed -E 's|^.*htslib[+~][/\\]||' | sort -u > "$W/warnings.txt"
+          echo "Rebuild of htslib's sources with C4013 and C4133 raised: exit $rc"
+          cat "$W/warnings.txt"
+          {
+            echo "- cl.exe warnings in htslib's own sources: $(wc -l < "$W/warnings.txt") distinct (rebuild with C4013 and C4133 raised: exit $rc)"
+            sed -E 's/^.*warning (C[0-9]+).*$/\1/' "$W/warnings.txt" | sort | uniq -c | sed 's/^ */  - /'
+            { grep -E 'warning C(4013|4133)' "$W/warnings.txt" || true; } | head -40 | sed 's/^/  - /'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # htscodecs 1.6.7 from the fork's htscodecs-1.6.7 commit, on its own: a separate job with its own
   # registry pin, so neither module's result depends on the other's.
@@ -409,10 +453,10 @@ jobs:
         # head: the branch head this run expects (the job fails if the branch has moved);
         # base: the registry main commit the branch was built on, which the validator diffs against.
         include:
-          - branch: htslib-1.25-flag-scope
+          - branch: htslib-1.25-msvc-fix
             module: htslib
             version: "1.25"
-            head: e3216dc403d84bfe68397a277467250b4f114555
+            head: b1f496f3d565e1e3da8411913f97905a1b06368d
             base: 563e930e57a7df84a3882a0319d50d6fe38a298c
           - branch: samtools-1.25-flag-scope
             module: samtools
