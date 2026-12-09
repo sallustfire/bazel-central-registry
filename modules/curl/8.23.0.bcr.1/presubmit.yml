@@ -1,0 +1,136 @@
+matrix:
+  platform:
+    - debian12
+    - debian13
+    - ubuntu2204
+    - ubuntu2404
+    - macos_arm64
+    - windows
+  unix_platform:
+    - debian12
+    - debian13
+    - ubuntu2204
+    - ubuntu2404
+    - macos_arm64
+  bazel:
+    - 7.x
+    - 8.x
+    - 9.x
+    - rolling
+
+tasks:
+  # boringssl (the default SSL backend) requires C++17, also in the exec
+  # configuration, where flag_scope_test builds curl a second time.
+  verify_targets_unix:
+    name: Verify build targets (unix)
+    platform: ${{ unix_platform }}
+    bazel: ${{ bazel }}
+    build_flags:
+      - "--cxxopt=-std=c++17"
+      - "--host_cxxopt=-std=c++17"
+    build_targets:
+      - "@curl//..."
+    test_flags:
+      - "--cxxopt=-std=c++17"
+      - "--host_cxxopt=-std=c++17"
+    test_targets:
+      - "@curl//..."
+
+  verify_targets_windows:
+    name: Verify build targets (windows)
+    platform: windows
+    bazel: ${{ bazel }}
+    build_flags:
+      - "--cxxopt=/std:c++17"
+      - "--host_cxxopt=/std:c++17"
+    build_targets:
+      - "@curl//..."
+    test_flags:
+      - "--cxxopt=/std:c++17"
+      - "--host_cxxopt=/std:c++17"
+    test_targets:
+      - "@curl//..."
+
+  verify_targets_with_http2_unix:
+    name: Verify build targets with HTTP/2 and boringssl (unix)
+    platform: ${{ unix_platform }}
+    bazel: ${{ bazel }}
+    build_targets:
+      - "@curl//..."
+    build_flags:
+      - "--@curl//:http2=true"
+      - "--@curl//:ssl_lib=boringssl"
+      - "--cxxopt=-std=c++17"
+      - "--host_cxxopt=-std=c++17"
+    test_flags:
+      - "--@curl//:http2=true"
+      - "--@curl//:ssl_lib=boringssl"
+      - "--cxxopt=-std=c++17"
+      - "--host_cxxopt=-std=c++17"
+    test_targets:
+      - "@curl//..."
+
+  verify_targets_with_http2_windows:
+    name: Verify build targets with HTTP/2 and boringssl (windows)
+    platform: windows
+    bazel: ${{ bazel }}
+    build_targets:
+      - "@curl//..."
+    build_flags:
+      - "--@curl//:http2=true"
+      - "--@curl//:ssl_lib=boringssl"
+      - "--cxxopt=/std:c++17"
+      - "--host_cxxopt=/std:c++17"
+    test_flags:
+      - "--@curl//:http2=true"
+      - "--@curl//:ssl_lib=boringssl"
+      - "--cxxopt=/std:c++17"
+      - "--host_cxxopt=/std:c++17"
+    test_targets:
+      - "@curl//..."
+
+  verify_targets_with_mbedtls:
+    name: Verify build targets with mbedtls
+    platform: ${{ platform }}
+    bazel: ${{ bazel }}
+    build_targets:
+      - "@curl//..."
+    build_flags:
+      - "--@curl//:ssl_lib=mbedtls"
+    test_flags:
+      - "--@curl//:ssl_lib=mbedtls"
+    test_targets:
+      - "@curl//..."
+
+  verify_targets_with_openssl:
+    name: Verify build targets with openssl
+    # The OpenSSL on BCR does not support Windows.
+    platform: ${{ unix_platform }}
+    bazel: ${{ bazel }}
+    build_targets:
+      - "@curl//..."
+    build_flags:
+      - "--@curl//:ssl_lib=openssl"
+    test_flags:
+      - "--@curl//:ssl_lib=openssl"
+    test_targets:
+      - "@curl//..."
+
+  verify_targets_with_ca_flags_unix:
+    name: Verify build targets with CA bundle and path flags (unix)
+    platform: ${{ unix_platform }}
+    bazel: ${{ bazel }}
+    build_targets:
+      - "@curl//..."
+    build_flags:
+      - "--@curl//:ca_bundle=/flag_scope_test/ca-bundle.crt"
+      - "--@curl//:ca_path=/flag_scope_test/certs"
+      - "--cxxopt=-std=c++17"
+      - "--host_cxxopt=-std=c++17"
+    test_flags:
+      - "--@curl//:ca_bundle=/flag_scope_test/ca-bundle.crt"
+      - "--@curl//:ca_path=/flag_scope_test/certs"
+      - "--cxxopt=-std=c++17"
+      - "--host_cxxopt=-std=c++17"
+    test_targets:
+      - "@curl//..."

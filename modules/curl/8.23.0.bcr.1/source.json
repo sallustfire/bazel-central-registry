@@ -1,0 +1,15 @@
+{
+    "integrity": "sha256-4953z6Y2cIPHdqJmR/yfYztTjAbDuqc9kxolKsj3K0k=",
+    "strip_prefix": "curl-8.23.0",
+    "url": "https://github.com/curl/curl/releases/download/curl-8_23_0/curl-8.23.0.tar.gz",
+    "patch_strip": 1,
+    "overlay": {
+        "BUILD.bazel": "sha256-X0BWI1SmT+00+BMKlZd0lXX0/uOfKjb6gqQMxvNxZbk=",
+        "bazel/flag_scope_report.h": "sha256-Sh0q4yOdXV1o4vm8nDteJMDg/r+zgWHM2ge1r35sg34=",
+        "bazel/flag_scope_test.c": "sha256-15sxcn8xBiUYApAjbpuaCouKAb0i8/mDkwCEq0h61x8=",
+        "bazel/flag_scope_tool.c": "sha256-fc3JGdkELKGA7bWRCWcEUCRGGyR+zpkvOpAumz6U6k4="
+    },
+    "patches": {
+        "drop-config-win32-msvc-error.patch": "sha256-whClt++RG+cAxRSKf4LtNzLsXMCX9ECbISbih7c4DfA="
+    }
+}
