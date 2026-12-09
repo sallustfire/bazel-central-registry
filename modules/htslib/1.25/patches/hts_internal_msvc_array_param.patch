@@ -1,0 +1,18 @@
+--- a/hts_internal.h
++++ b/hts_internal.h
+@@ -137,7 +137,14 @@
+  */
+ int bgzf_idx_push(BGZF *fp, hts_idx_t *hidx, int tid, hts_pos_t beg, hts_pos_t end, uint64_t offset, int is_mapped);
+ 
+-static inline int find_file_extension(const char *fn, char ext_out[static HTS_MAX_EXT_LEN])
++// Microsoft's C compiler rejects static inside a parameter's array brackets
++// (C2143); it is only a hint that at least that many elements follow.
++#if defined _MSC_VER && !defined __clang__
++#define HTS_ARRAY_PARAM_MIN
++#else
++#define HTS_ARRAY_PARAM_MIN static
++#endif
++static inline int find_file_extension(const char *fn, char ext_out[HTS_ARRAY_PARAM_MIN HTS_MAX_EXT_LEN])
+ {
+     const char *delim = fn ? strstr(fn, HTS_IDX_DELIM) : NULL, *ext;
+     if (!fn) return -1;
