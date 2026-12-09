@@ -2,7 +2,7 @@
 # Microsoft's own compiler (cl.exe, Bazel's default Windows toolchain) on GitHub Windows runners,
 # one job each:
 #
-# - htslib 1.25 from the fork's htslib-1.25-htscodecs-msvc commit named below, with htscodecs
+# - htslib 1.25 from the fork's htslib-1.25-test-bgzf-msvc commit named below, with htscodecs
 #   1.6.7, which it depends on, from the fork's htscodecs-1.6.7 commit;
 # - htscodecs 1.6.7 from the fork's htscodecs-1.6.7 commit named below.
 #
@@ -30,10 +30,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The registry tree under test: the fork's htslib-1.25-htscodecs-msvc branch head, pinned. It is
-  # htslib-1.25-htscodecs-v2 (htslib built against the htscodecs module) with one commit on top
-  # that fixes the build with cl.exe.
-  HTSLIB_REGISTRY_COMMIT: dc9175e514cfb3b14dff38348aff57fbde0238ca
+  # The registry tree under test: the fork's htslib-1.25-test-bgzf-msvc branch head, pinned. It is
+  # htslib-1.25-htscodecs-v2 (htslib built against the htscodecs module) with three commits on top:
+  # the build with cl.exe, no regcomp probe on Windows, and test_bgzf built and run under cl.exe.
+  HTSLIB_REGISTRY_COMMIT: 5fc5e1ecfa797cd0f4bafc5c0104399ea2fb7a0c
   # The fork's htscodecs-1.6.7 branch head, pinned. htslib 1.25 depends on htscodecs 1.6.7, which
   # only this commit's registry holds, so the htslib job reads it too.
   HTSCODECS_REGISTRY_COMMIT: 1feb51e5128b7d22f7b7704862d642015f337464
@@ -74,8 +74,8 @@ jobs:
           echo "Probe commit: $GITHUB_SHA"
           echo "Registry commit under test: $HTSLIB_REGISTRY_COMMIT"
           echo "htscodecs registry commit: $HTSCODECS_REGISTRY_COMMIT"
-          echo "htslib-1.25-htscodecs-msvc now (information only):"
-          git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/htslib-1.25-htscodecs-msvc || true
+          echo "htslib-1.25-test-bgzf-msvc now (information only):"
+          git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/htslib-1.25-test-bgzf-msvc || true
 
       - name: Record the toolchain (Visual Studio, cl.exe, bash, Bazel)
         run: |
@@ -165,7 +165,12 @@ jobs:
           set -o pipefail
           bazelisk $BZL_STARTUP test --keep_going --@htslib//:libcurl=false --enable_runfiles --test_output=errors \
             -- @htslib//... -@htslib//test:tabix_query 2>&1 | tee "$W/test.txt"
-          echo "- Module tests: $(grep -E '^Executed .* tests?' "$W/test.txt" | tail -1)" >> "$GITHUB_STEP_SUMMARY"
+          { grep -E '^Executed .* tests?' "$W/test.txt" || true; } | tail -1 | tr -d '\r' | tee "$W/test-count.txt"
+          echo "- Module tests: $(cat "$W/test-count.txt")" >> "$GITHUB_STEP_SUMMARY"
+          # The module's 22 tests less tabix_query, all run, none skipped: test_bgzf, the only test
+          # that starts threads (msvc/pthread.h under cl.exe), is among them.
+          grep -qE ' out of 21 tests: 21 tests pass' "$W/test-count.txt" \
+            || { echo "::error::expected the module's 21 tests to run and pass"; exit 1; }
 
       - name: Run the fresh consumer
         working-directory: ${{ env.W }}/consumer
@@ -219,7 +224,10 @@ jobs:
           cat MODULE.bazel
           bazelisk $BZL_STARTUP build --keep_going --@htslib//:libcurl=false -- //...
           bazelisk $BZL_STARTUP test --keep_going --@htslib//:libcurl=false --test_output=errors -- //... 2>&1 | tee "$W/testmodule.txt"
-          echo "- Test module: $(grep -E '^Executed .* tests?' "$W/testmodule.txt" | tail -1)" >> "$GITHUB_STEP_SUMMARY"
+          { grep -E '^Executed .* tests?' "$W/testmodule.txt" || true; } | tail -1 | tr -d '\r' | tee "$W/testmodule-count.txt"
+          echo "- Test module: $(cat "$W/testmodule-count.txt")" >> "$GITHUB_STEP_SUMMARY"
+          grep -qE ' out of 4 tests: 4 tests pass' "$W/testmodule-count.txt" \
+            || { echo "::error::expected the test module's 4 tests to pass"; exit 1; }
 
       # Last, as it rebuilds htslib's own sources with other flags. Bazel's MSVC toolchain compiles
       # at warning level 1. That hides C4013, a level-3 warning (a function called with no
@@ -465,10 +473,10 @@ jobs:
         # head: the branch head this run expects (the job fails if the branch has moved);
         # base: the registry main commit the branch was built on, which the validator diffs against.
         include:
-          - branch: htslib-1.25-htscodecs-msvc
+          - branch: htslib-1.25-test-bgzf-msvc
             module: htslib
             version: "1.25"
-            head: dc9175e514cfb3b14dff38348aff57fbde0238ca
+            head: 5fc5e1ecfa797cd0f4bafc5c0104399ea2fb7a0c
             base: 563e930e57a7df84a3882a0319d50d6fe38a298c
           - branch: htslib-1.25-htscodecs-v2
             module: htslib
