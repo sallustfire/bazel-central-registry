@@ -71,9 +71,6 @@ tasks:
       - "@htslib//..."
     test_targets:
       - "@htslib//..."
-      # tabix writes query results in text mode, so on Windows its lines end in CRLF. Upstream's
-      # harness normalises line endings before comparing; diff_test compares bytes.
-      - "-@htslib//test:tabix_query"
 bcr_test_module:
   module_path: bcr_test
   matrix:

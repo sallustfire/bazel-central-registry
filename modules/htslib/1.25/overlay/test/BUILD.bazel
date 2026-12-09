@@ -68,11 +68,18 @@ genrule(
         "smoke/vcf_file.1.3000151.out",
     ],
     # tabix writes the index beside the file it indexes, and the query reads it from there.
+    # tabix prints the records it finds with puts(), and Microsoft's C runtime opens stdout in text
+    # mode, so on Windows each line ends in CRLF. Upstream's tabix tests normalise line endings
+    # before they compare (test/simple_test_driver.sh); diff_test compares bytes, so the Windows
+    # arm drops the CRs. bgzip, htsfile and annot-tsv write through htslib in binary mode.
     cmd = " && ".join([
         "$(execpath //:bgzip) -c $(execpath tabix/vcf_file.vcf) > $(execpath smoke/vcf_file.vcf.gz)",
         "$(execpath //:tabix) -f -p vcf $(execpath smoke/vcf_file.vcf.gz)",
-        "$(execpath //:tabix) $(execpath smoke/vcf_file.vcf.gz) 1:3000151-3000151 > $(execpath smoke/vcf_file.1.3000151.out)",
-    ]),
+        "$(execpath //:tabix) $(execpath smoke/vcf_file.vcf.gz) 1:3000151-3000151",
+    ]) + select({
+        "@platforms//os:windows": " | tr -d '\\r'",
+        "//conditions:default": "",
+    }) + " > $(execpath smoke/vcf_file.1.3000151.out)",
     tools = [
         "//:bgzip",
         "//:tabix",
