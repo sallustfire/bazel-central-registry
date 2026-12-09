@@ -1,0 +1,11 @@
+bazel_dep(name = "htscodecs")
+
+# The first registry version whose bool_flag defaults to target scope (bazel_skylib 1.9.1 made the
+# change), so flag_wiring checks the bz2 flag's exec side under it.
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
+bazel_dep(name = "rules_cc", version = "0.2.17")
+
+local_path_override(
+    module_name = "htscodecs",
+    path = "..",
+)

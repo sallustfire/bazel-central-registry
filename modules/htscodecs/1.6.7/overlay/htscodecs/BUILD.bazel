@@ -1,0 +1,164 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//licenses/rules:license_kind.bzl", "license_kind")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
+
+# LICENSE.md lists three headers that come from other projects. htscodecs modified each copy, so
+# each is listed under its own entry and htscodecs' own.
+license(
+    name = "ryg_rans_license",
+    kind = "@package_metadata//licenses/spdx:CC0-1.0",
+    text = "LICENSE.ryg_rans",
+)
+
+package_metadata(
+    name = "ryg_rans_metadata",
+    attributes = [":ryg_rans_license"],
+    purl = "pkg:github/rygorous/ryg_rans",
+)
+
+filegroup(
+    name = "ryg_rans_hdrs",
+    srcs = [
+        "rANS_byte.h",
+        "rANS_word.h",
+    ],
+    applicable_licenses = [
+        ":ryg_rans_metadata",
+        "//:package_metadata",
+    ],
+)
+
+license_kind(
+    name = "public_domain",
+    full_name = "Public Domain",
+    identifier = "LicenseRef-scancode-public-domain",
+)
+
+license(
+    name = "shelwien_rangecoder_license",
+    kind = ":public_domain",
+    text = "LICENSE.shelwien-rangecoder",
+)
+
+package_metadata(
+    name = "shelwien_rangecoder_metadata",
+    attributes = [":shelwien_rangecoder_license"],
+    purl = "pkg:generic/shelwien-rangecoder",
+)
+
+filegroup(
+    name = "shelwien_rangecoder_hdrs",
+    srcs = ["c_range_coder.h"],
+    applicable_licenses = [
+        ":shelwien_rangecoder_metadata",
+        "//:package_metadata",
+    ],
+)
+
+# The root Makefile.am's nobase_include_HEADERS, in its order: the headers upstream installs.
+filegroup(
+    name = "headers",
+    srcs = [
+        # do not sort
+        "arith_dynamic.h",
+        "fqzcomp_qual.h",
+        "rANS_static.h",
+        "rANS_static4x16.h",
+        "tokenise_name3.h",
+        "pack.h",
+        "rle.h",
+        "varint.h",
+        "htscodecs.h",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+# libhtscodecs_base_src (Makefile.am), sources only, in its order.
+filegroup(
+    name = "libhtscodecs_base_src",
+    srcs = [
+        # do not sort
+        "pack.c",
+        "rle.c",
+        "fqzcomp_qual.c",
+        "rANS_static.c",
+        "rANS_static4x16pr.c",
+        "rANS_static32x16pr.c",
+        "rANS_static32x16pr_neon.c",
+        "tokenise_name3.c",
+        "arith_dynamic.c",
+        "htscodecs.c",
+        "utils.c",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+# Every header of htscodecs/, for the library's sources and the SIMD libraries'.
+cc_library(
+    name = "internal_hdrs",
+    hdrs = [
+        "arith_dynamic.h",
+        "c_simple_model.h",
+        "fqzcomp_qual.h",
+        "htscodecs.h",
+        "htscodecs_endian.h",
+        "pack.h",
+        "permute.h",
+        "pooled_alloc.h",
+        "rANS_static.h",
+        "rANS_static16_int.h",
+        "rANS_static32x16pr.h",
+        "rANS_static4x16.h",
+        "rle.h",
+        "tokenise_name3.h",
+        "utils.h",
+        "varint.h",
+        ":ryg_rans_hdrs",
+        ":shelwien_rangecoder_hdrs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+# The Makefile's version.h rule outside a git checkout: HTSCODECS_VERSION_TEXT is
+# PACKAGE_VERSION, taken from MODULE.bazel.
+write_file(
+    name = "version_h_in",
+    out = "private/version.h.in",
+    content = ["#undef HTSCODECS_VERSION_TEXT"],
+)
+
+autoconf_hdr(
+    name = "version_h",
+    out = "private/version.h",
+    template = ":version_h_in",
+    deps = ["//:package_info"],
+)
+
+cc_library(
+    name = "version",
+    hdrs = [":version_h"],
+    strip_include_prefix = "private",
+    visibility = ["//:__pkg__"],
+)
+
+# The sources of the root package's three SIMD libraries.
+filegroup(
+    name = "rANS_static32x16pr_avx2",
+    srcs = ["rANS_static32x16pr_avx2.c"],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "rANS_static32x16pr_avx512",
+    srcs = ["rANS_static32x16pr_avx512.c"],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "rANS_static32x16pr_sse4",
+    srcs = ["rANS_static32x16pr_sse4.c"],
+    visibility = ["//:__pkg__"],
+)

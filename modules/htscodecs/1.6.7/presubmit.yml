@@ -1,0 +1,83 @@
+matrix:
+  platform:
+    - debian13
+    - macos
+    - macos_arm64
+    - ubuntu2404
+    - ubuntu2404_arm64
+  bazel:
+    - rolling
+    - 9.x
+    - 8.x
+    - 7.x
+    # The declared floor, which 7.x floats past.
+    - 7.4.0
+tasks:
+  run_tests:
+    name: Run test targets
+    platform: ${{ platform }}
+    bazel: ${{ bazel }}
+    build_targets:
+      - "@htscodecs//..."
+    test_targets:
+      - "@htscodecs//..."
+  # The one flag false.
+  flags_off:
+    name: "Build/test with every flag false"
+    platform: ubuntu2404
+    bazel: 9.x
+    build_flags:
+      - "--@htscodecs//:bz2=false"
+    test_flags:
+      - "--@htscodecs//:bz2=false"
+    build_targets:
+      - "@htscodecs//..."
+    test_targets:
+      - "@htscodecs//..."
+  # The registry's Windows workers build with MSVC; this is not MinGW.
+  run_tests_windows:
+    name: Run test targets with MSVC
+    platform: windows
+    bazel: ${{ bazel }}
+    build_targets:
+      - "@htscodecs//..."
+    test_targets:
+      - "@htscodecs//..."
+bcr_test_module:
+  module_path: bcr_test
+  matrix:
+    platform:
+      - debian13
+      - macos
+      - macos_arm64
+      - ubuntu2404
+      - ubuntu2404_arm64
+    bazel:
+      - rolling
+      - 9.x
+      - 8.x
+      - 7.x
+      - 7.4.0
+  tasks:
+    run_tests:
+      name: Run test module
+      platform: ${{ platform }}
+      bazel: ${{ bazel }}
+      test_targets:
+        - "//..."
+    # Rolling keeps a target-scoped flag out of the exec configuration, where flag_wiring's
+    # exec_bz2_mode tool is built.
+    flags_off_rolling:
+      name: "Run test module with every flag false on rolling"
+      platform: ubuntu2404
+      bazel: rolling
+      test_flags:
+        - "--@htscodecs//:bz2=false"
+      test_targets:
+        - "//..."
+    run_tests_windows:
+      name: Run test module with MSVC
+      platform: windows
+      bazel: ${{ bazel }}
+      test_targets:
+        - "//..."

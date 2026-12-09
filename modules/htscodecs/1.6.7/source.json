@@ -1,0 +1,26 @@
+{
+    "url": "https://github.com/samtools/htscodecs/releases/download/v1.6.7/htscodecs-1.6.7.tar.gz",
+    "integrity": "sha256-UQDksnZGonBCoAsHyto1zp+jx/xarNDemHTNXRbDX78=",
+    "strip_prefix": "htscodecs-1.6.7",
+    "overlay": {
+        ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
+        "BUILD.bazel": "sha256-MI9cEaEGbMgXUrtIhmU6/+whfMsqnsAeq1asK0aSgRk=",
+        "MODULE.bazel": "sha256-hUhY+cXLVSqbcae44EjuL84zPV9J0ldmsjNf+bs+xsg=",
+        "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
+        "bcr_test/BUILD.bazel": "sha256-Z0vAigxncqgFt4Ig9WignOguO2q65+z0Q4/eSJVZceg=",
+        "bcr_test/MODULE.bazel": "sha256-kYgW9CUAS7LswfCzofub0XiVKqtiIErBwd4ehs0TNJ8=",
+        "bcr_test/arith_round_trip_test.c": "sha256-WIRzrz9P9ITJa2Pu80I+PovQxI9TvQlkVSzLKJjvzZE=",
+        "bcr_test/flag_wiring.c": "sha256-KhORw/dl9I60cOMk58d25G/oQ/aL91wRmShT+orO9qM=",
+        "bcr_test/names_quals_round_trip_test.c": "sha256-K/VMG5Nya91o+xX/PRKkO7OUSdw1eA7dCsHekPoYUB4=",
+        "bcr_test/rans_round_trip_test.c": "sha256-8G010R1R9l6w9GR+0ZJT7p3KnvXiJO7RPVuKXCGF+5s=",
+        "htscodecs/BUILD.bazel": "sha256-ouD37vonA8Z/Bxqpcajpo7QbCNM7b0hzWNnk4xzdvuU=",
+        "htscodecs/LICENSE.ryg_rans": "sha256-S1XBO5duBpBtkEhZW+9/XA6MhXk0qwZQfBcqElutDV8=",
+        "htscodecs/LICENSE.shelwien-rangecoder": "sha256-HTakB/qNH4Hw760F+CstoJy9r4xtqdAYY2VVj6nepEU=",
+        "msvc/getopt.h": "sha256-nmux78cYeS9pK81Q4MSaPWNoA2mQINBU/Bwbh5cG6Ik=",
+        "msvc/msvc_compat.h": "sha256-L0cM/izvZKagaF/VLjtdNmHzPOK8sz68yhbqibNJpow=",
+        "msvc/pthread.h": "sha256-tDaA/o22wyOLBqOaJDHdJIdst7N64YRTkUUio1ghYG8=",
+        "msvc/sys/time.h": "sha256-u4jncjYcRt2FQvybM9atuI1vKlC6C1gXyPuteT/CF3E=",
+        "msvc/unistd.h": "sha256-MLU38xpiB8cpjdEgZ3Pwi6pCEFDu83NTwONXJyNF9qs=",
+        "tests/BUILD.bazel": "sha256-IJMDy+oRq6HGSf7Q/1xTRi5PCj/oOoBtvk1OxGpduhA="
+    }
+}

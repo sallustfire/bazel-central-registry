@@ -1,0 +1,79 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# tests/Makefile.am's noinst_PROGRAMS, each linked against the library as its LDADD has it.
+# They include config.h, which automake's -I$(top_builddir) finds, and the library's headers as
+# "htscodecs/NAME.h", which its -I$(top_srcdir) finds. Upstream's TESTS are six shell scripts
+# and varint. varint is the one program that runs alone, so it is the test here. Each script
+# runs one of the six programs below with sh, cut, tr, wc and cmp, against data that sits beside
+# it in the release tarball; those programs are testonly binaries, which `bazel test //...`
+# builds with the rest of the pattern.
+cc_test(
+    name = "varint",
+    size = "small",
+    srcs = ["varint_test.c"],
+    deps = [
+        "//:config",
+        "//:htscodecs",
+    ],
+)
+
+cc_binary(
+    name = "arith_dynamic",
+    testonly = True,
+    srcs = ["arith_dynamic_test.c"],
+    deps = [
+        "//:config",
+        "//:htscodecs",
+    ],
+)
+
+cc_binary(
+    name = "entropy",
+    testonly = True,
+    srcs = ["entropy.c"],
+    deps = [
+        "//:config",
+        "//:htscodecs",
+    ],
+)
+
+cc_binary(
+    name = "fqzcomp_qual",
+    testonly = True,
+    srcs = ["fqzcomp_qual_test.c"],
+    deps = [
+        "//:config",
+        "//:htscodecs",
+    ],
+)
+
+cc_binary(
+    name = "rans4x16pr",
+    testonly = True,
+    srcs = ["rANS_static4x16pr_test.c"],
+    deps = [
+        "//:config",
+        "//:htscodecs",
+    ],
+)
+
+cc_binary(
+    name = "rans4x8",
+    testonly = True,
+    srcs = ["rANS_static_test.c"],
+    deps = [
+        "//:config",
+        "//:htscodecs",
+    ],
+)
+
+cc_binary(
+    name = "tokenise_name3",
+    testonly = True,
+    srcs = ["tokenise_name3_test.c"],
+    deps = [
+        "//:config",
+        "//:htscodecs",
+    ],
+)

@@ -1,0 +1,417 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//purl:purl.bzl", "purl")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
+load("@rules_cc_autoconf//autoconf:autoconf_linkopts.bzl", "autoconf_linkopts")
+load("@rules_cc_autoconf//autoconf:autoconf_package_info.bzl", "autoconf_package_info")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks", "macros", "utils")
+
+license(
+    name = "license",
+    kind = "@package_metadata//licenses/spdx:BSD-3-Clause",
+    text = "LICENSE.md",
+)
+
+package_metadata(
+    name = "package_metadata",
+    attributes = [":license"],
+    purl = purl.bazel(
+        module_name(),
+        module_version(),
+    ),
+    visibility = ["//visibility:public"],
+)
+
+# configure --disable-bz2: without it, configure fails unless libbz2 is found. Universal scope
+# lets a setting reach the exec configuration (genrule tools) on Bazel's rolling release, which
+# keeps it out under bazel_skylib 1.9.1's default, target (1.9.2 in the registry).
+bool_flag(
+    name = "bz2",
+    build_setting_default = True,
+    scope = "universal",
+    visibility = ["//visibility:public"],
+)
+
+# The library upstream installs: Makefile.am's libhtscodecs_base_src, which includes the NEON
+# codec. That file needs no flags of its own, and off aarch64 it compiles to nothing. The three
+# x86 SIMD codecs are the libraries at the end of this file.
+# HAZARD: no hidden visibility, as upstream's build has none. The three x86 SIMD libraries
+# call back into this one, which calls them, and a fully dynamic link resolves those calls
+# across shared objects.
+cc_library(
+    name = "htscodecs",
+    srcs = ["//htscodecs:libhtscodecs_base_src"],
+    hdrs = ["//htscodecs:headers"],
+    copts = select({
+        # For ssize_t, which fqzcomp_qual.c uses without including <unistd.h>.
+        "@rules_cc//cc/compiler:clang-cl": ["/FImsvc_compat.h"],
+        "@rules_cc//cc/compiler:msvc-cl": ["/FImsvc_compat.h"],
+        # Defensive: undefines a DEBUG macro a toolchain may define.
+        "//conditions:default": ["-UDEBUG"],
+    }),
+    # bzip2 comes with the flag that defines HAVE_LIBBZ2, as configure's -lbz2 comes with its
+    # probe; :linkopts carries the pthread_join search's library.
+    implementation_deps = [
+        ":config",
+        ":linkopts",
+        ":rANS_static32x16pr_avx2",
+        ":rANS_static32x16pr_avx512",
+        ":rANS_static32x16pr_sse4",
+        "//htscodecs:internal_hdrs",
+        "//htscodecs:version",
+    ] + select({
+        ":bz2_on": ["@bzip2//:bz2"],
+        "//conditions:default": [],
+    }),
+    # With strip_include_prefix, the headers resolve as <htscodecs/NAME.h>: the install layout of
+    # nobase_include_HEADERS, which htslib's external build includes them from.
+    include_prefix = "htscodecs",
+    # Makefile.am's libhtscodecs_la_LIBADD += -lm.
+    linkopts = select({
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        "//conditions:default": ["-lm"],
+    }),
+    strip_include_prefix = "htscodecs",
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "bz2_on",
+    flag_values = {":bz2": "true"},
+    visibility = ["//visibility:private"],
+)
+
+# MSVC has no -m flags; every other driver on x86_64 takes the Makefile's.
+config_setting(
+    name = "x86_64_msvc",
+    constraint_values = ["@platforms//cpu:x86_64"],
+    flag_values = {"@rules_cc//cc/compiler:compiler": "msvc-cl"},
+    visibility = ["//visibility:private"],
+)
+
+autoconf_package_info(
+    name = "package_info",
+    aliases = {"HTSCODECS_VERSION_TEXT": "PACKAGE_VERSION"},
+    module_bazel = "MODULE.bazel",
+    strip_bcr_version = True,
+    visibility = ["//htscodecs:__pkg__"],
+)
+
+# Each list is a probe's second try and its source's copts, so a HAVE_ macro and the flags its
+# code needs come together.
+_SSE4_COPTS = [
+    "-msse4.1",
+    "-mssse3",
+    "-mpopcnt",
+]
+
+_AVX2_COPTS = [
+    "-mavx2",
+    "-mpopcnt",
+]
+
+_AVX512_COPTS = [
+    "-mavx512f",
+    "-mpopcnt",
+]
+
+_SSE4_PROGRAM = utils.AC_LANG_PROGRAM(
+    [
+        "#ifdef __x86_64__",
+        "#include \"x86intrin.h\"",
+        "#endif",
+    ],
+    [
+        "#ifdef __x86_64__",
+        "__m128i a = _mm_set_epi32(1, 2, 3, 4), b = _mm_set_epi32(4, 3, 2, 1);",
+        "__m128i c = _mm_shuffle_epi8(_mm_max_epu32(a, b), b);",
+        "return _mm_popcnt_u32(*((char *) &c));",
+        "#endif",
+    ],
+)
+
+_AVX2_PROGRAM = utils.AC_LANG_PROGRAM(
+    [
+        "#ifdef __x86_64__",
+        "#include \"x86intrin.h\"",
+        "#endif",
+    ],
+    [
+        "#ifdef __x86_64__",
+        "__m256i a = _mm256_set_epi32(1, 2, 3, 4, 5, 6, 7, 8);",
+        "__m256i b = _mm256_add_epi32(a, a);",
+        "long long c = _mm256_extract_epi64(b, 0);",
+        "return _mm_popcnt_u32((int)c);",
+        "#endif",
+    ],
+)
+
+_AVX512_PROGRAM = utils.AC_LANG_PROGRAM(
+    [
+        "#ifdef __x86_64__",
+        "#include \"x86intrin.h\"",
+        "#endif",
+    ],
+    [
+        "#ifdef __x86_64__",
+        "__m512i a = _mm512_set1_epi32(1);",
+        "__m512i b = _mm512_add_epi32(a, a);",
+        "__m256i c = _mm512_castsi512_si256(b);",
+        "__m256i d = _mm512_extracti64x4_epi64(a, 1);",
+        "return _mm_popcnt_u32(*((char *) &c)) + (*(char *) &d);",
+        "#endif",
+    ],
+)
+
+# The checks follow configure.ac in order. Header checks (AC_HEADER_SYS_WAIT, AC_CHECK_HEADERS,
+# AC_CHECK_HEADER(zlib.h)) are left out: no htscodecs source reads their macros.
+autoconf(
+    name = "configure",
+    checks = select({
+        # configure's AC_CHECK_LIB([bz2], [BZ2_bzBuffToBuffCompress]) asks whether the host has
+        # libbz2. Here the flag decides: true puts the bzip2 module into the graph, so the
+        # macro is asserted with it and nothing is probed; false gives neither.
+        ":bz2_on": [checks.AC_DEFINE("HAVE_LIBBZ2")],
+        "//conditions:default": [],
+    }) + [
+        # The template ends the body without autoconf's own ";", so the body carries it.
+        checks.AC_TRY_LINK(
+            name = "ax_cv_builtin_prefetch",
+            code = utils.AC_LANG_PROGRAM(
+                [],
+                ["__builtin_prefetch(\"\");"],
+            ),
+            define = "HAVE_BUILTIN_PREFETCH",
+        ),
+    ] + macros.AC_CHECK_DECLS(
+        [
+            "__get_cpuid_max",
+            "__cpuid_count",
+        ],
+        includes = ["#include <cpuid.h>"],
+    ) + [
+        # HTS_CHECK_COMPILE_FLAGS_NEEDED links each program bare first, then, if that fails,
+        # with the flags; either success defines the macros. The bodies are empty off
+        # x86_64, so there the bare try passes and the macros are defined, as by configure.
+        checks.AC_TRY_LINK(
+            name = "hts_cv_check_cflags_needed_sse4_1_bare",
+            code = _SSE4_PROGRAM,
+        ),
+        checks.AC_TRY_LINK(
+            name = "hts_cv_check_cflags_needed_sse4_1",
+            code = _SSE4_PROGRAM,
+            copts = _SSE4_COPTS,
+            requires = ["!hts_cv_check_cflags_needed_sse4_1_bare"],
+        ),
+        checks.AC_DEFINE(
+            "HAVE_SSE4_1",
+            requires = ["hts_cv_check_cflags_needed_sse4_1_bare || hts_cv_check_cflags_needed_sse4_1"],
+        ),
+        checks.AC_DEFINE(
+            "HAVE_SSSE3",
+            requires = ["hts_cv_check_cflags_needed_sse4_1_bare || hts_cv_check_cflags_needed_sse4_1"],
+        ),
+        checks.AC_TRY_LINK(
+            name = "hts_cv_check_cflags_needed_avx2_bare",
+            code = _AVX2_PROGRAM,
+        ),
+        checks.AC_TRY_LINK(
+            name = "hts_cv_check_cflags_needed_avx2",
+            code = _AVX2_PROGRAM,
+            copts = _AVX2_COPTS,
+            requires = ["!hts_cv_check_cflags_needed_avx2_bare"],
+        ),
+        checks.AC_DEFINE(
+            "HAVE_AVX2",
+            requires = ["hts_cv_check_cflags_needed_avx2_bare || hts_cv_check_cflags_needed_avx2"],
+        ),
+        checks.AC_TRY_LINK(
+            name = "hts_cv_check_cflags_needed_avx512f_bare",
+            code = _AVX512_PROGRAM,
+        ),
+        checks.AC_TRY_LINK(
+            name = "hts_cv_check_cflags_needed_avx512f",
+            code = _AVX512_PROGRAM,
+            copts = _AVX512_COPTS,
+            requires = ["!hts_cv_check_cflags_needed_avx512f_bare"],
+        ),
+        checks.AC_DEFINE(
+            "HAVE_AVX512",
+            requires = ["hts_cv_check_cflags_needed_avx512f_bare || hts_cv_check_cflags_needed_avx512f"],
+        ),
+        # configure.ac defines it inside the SSE4.1 and AVX2 branches and again after the
+        # AVX512 probe's closing bracket, so unconditionally.
+        checks.AC_DEFINE("HAVE_POPCNT"),
+    ] + select({
+        # Under MSVC the stand-in <pthread.h> below carries the threads, on Win32, so there is no
+        # library to search for, and configure's error would stop the build.
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        # AX_SEARCH_LIBS_REV([pthread_join], [thr pthread]) links pthread_join with -lthr, then
+        # -lpthread, then no library, and stops configure if none links. Upstream reverses
+        # AC_SEARCH_LIBS's order on purpose: FreeBSD's C library has pthread stubs that don't
+        # work (htscodecs issue #64), so a library that has the function wins over libc. The
+        # three tries keep that order; each found library is one variable for :linkopts. They
+        # are AC_CHECK_LIB, which names the library after the probe's object as configure does
+        # (GNU ld drops an archive named before it); their HAVE_LIBTHR and HAVE_LIBPTHREAD are
+        # not in config.h.in, so config.h gets nothing from the search.
+        "//conditions:default": [
+            checks.AC_CHECK_LIB(
+                "thr",
+                "pthread_join",
+                name = "ax_cv_search_pthread_join_lthr",
+            ),
+            checks.AC_CHECK_LIB(
+                "pthread",
+                "pthread_join",
+                name = "ax_cv_search_pthread_join_lpthread",
+                requires = ["!ax_cv_search_pthread_join_lthr"],
+            ),
+            checks.AC_TRY_LINK(
+                name = "ax_cv_search_pthread_join_none",
+                code = utils.AC_LANG_FUNC_LINK_TRY("pthread_join"),
+                requires = [
+                    "!ax_cv_search_pthread_join_lthr",
+                    "!ax_cv_search_pthread_join_lpthread",
+                ],
+            ),
+            # configure's AC_MSG_ERROR when no try links. rules_cc_autoconf raises a check's error
+            # also when its requires skip it, so this check always runs, and fails only when the
+            # three results it reads are all missing or 0.
+            checks.AC_TRY_COMPILE(
+                name = "ax_cv_search_pthread_join",
+                code = "\n".join([
+                    "#if !(ax_cv_search_pthread_join_lthr || ax_cv_search_pthread_join_lpthread || ax_cv_search_pthread_join_none)",
+                    "#error pthread_join not found",
+                    "#endif",
+                    "int main(void) { return 0; }",
+                    "",
+                ]),
+                compile_defines = [
+                    "ax_cv_search_pthread_join_lthr",
+                    "ax_cv_search_pthread_join_lpthread",
+                    "ax_cv_search_pthread_join_none",
+                ],
+                error = "Function pthread_join not found",
+            ),
+            checks.AC_SUBST(
+                "PTHREAD_JOIN_LTHR",
+                condition = "ax_cv_search_pthread_join_lthr",
+                if_false = "",
+                if_true = "-lthr",
+            ),
+            checks.AC_SUBST(
+                "PTHREAD_JOIN_LPTHREAD",
+                condition = "ax_cv_search_pthread_join_lpthread",
+                if_false = "",
+                if_true = "-lpthread",
+            ),
+        ],
+    }),
+)
+
+autoconf_hdr(
+    name = "config_h",
+    out = "private/config.h",
+    template = "config.h.in",
+    deps = [
+        ":configure",
+        ":package_info",
+    ],
+)
+
+# The test programs include config.h, as upstream builds them inside the source tree.
+cc_library(
+    name = "config",
+    hdrs = [":config_h"],
+    strip_include_prefix = "private",
+    visibility = ["//tests:__pkg__"],
+    # Every compile of upstream's sources names :config, so the stand-ins reach them all.
+    deps = select({
+        "@rules_cc//cc/compiler:clang-cl": [":msvc_posix"],
+        "@rules_cc//cc/compiler:msvc-cl": [":msvc_posix"],
+        "//conditions:default": [],
+    }),
+)
+
+# Stand-ins for the POSIX headers that upstream's sources include unguarded and MSVC's library
+# lacks, copied from htslib's: unistd.h (with the getopt.h it includes), sys/time.h and
+# pthread.h, on Win32 threads. msvc_compat.h, htslib's cut to its ssize_t, is force-included.
+cc_library(
+    name = "msvc_posix",
+    hdrs = [
+        "msvc/getopt.h",
+        "msvc/msvc_compat.h",
+        "msvc/pthread.h",
+        "msvc/sys/time.h",
+        "msvc/unistd.h",
+    ],
+    strip_include_prefix = "msvc",
+    target_compatible_with = select({
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+# The pthread_join search's result, which configure adds to LIBS: at most one of the two is
+# non-empty. Under MSVC, where the search is left out, neither exists and this adds nothing.
+# Makefile.am's -lm is the library's own linkopt.
+autoconf_linkopts(
+    name = "linkopts",
+    vars = [
+        "PTHREAD_JOIN_LPTHREAD",
+        "PTHREAD_JOIN_LTHR",
+    ],
+    deps = [":configure"],
+)
+
+# The Makefile's three SIMD convenience libraries: Bazel has no per-file copts. On x86_64 each
+# takes its probe's flags, which configure passes only when the bare try fails; configure also
+# skips a library whose probe fails, and every toolchain measured passes all three. A source
+# compiles to nothing off x86_64 or without its HAVE_ macro, so all three are built everywhere.
+cc_library(
+    name = "rANS_static32x16pr_avx2",
+    srcs = ["//htscodecs:rANS_static32x16pr_avx2"],
+    copts = select({
+        ":x86_64_msvc": [],
+        "@platforms//cpu:x86_64": _AVX2_COPTS,
+        "//conditions:default": [],
+    }),
+    implementation_deps = [
+        ":config",
+        "//htscodecs:internal_hdrs",
+    ],
+)
+
+cc_library(
+    name = "rANS_static32x16pr_avx512",
+    srcs = ["//htscodecs:rANS_static32x16pr_avx512"],
+    copts = select({
+        ":x86_64_msvc": [],
+        "@platforms//cpu:x86_64": _AVX512_COPTS,
+        "//conditions:default": [],
+    }),
+    implementation_deps = [
+        ":config",
+        "//htscodecs:internal_hdrs",
+    ],
+)
+
+cc_library(
+    name = "rANS_static32x16pr_sse4",
+    srcs = ["//htscodecs:rANS_static32x16pr_sse4"],
+    copts = select({
+        ":x86_64_msvc": [],
+        "@platforms//cpu:x86_64": _SSE4_COPTS,
+        "//conditions:default": [],
+    }),
+    implementation_deps = [
+        ":config",
+        "//htscodecs:internal_hdrs",
+    ],
+)

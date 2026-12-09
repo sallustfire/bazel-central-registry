@@ -1,0 +1,65 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# The consumer contract, through the public headers alone: data each codec compresses comes back
+# byte for byte. No round trip uses the arithmetic coder's bzip2 mode, so all three hold with
+# --@htscodecs//:bz2=false too.
+
+cc_test(
+    name = "rans_round_trip_test",
+    size = "small",
+    srcs = ["rans_round_trip_test.c"],
+    deps = ["@htscodecs"],
+)
+
+cc_test(
+    name = "arith_round_trip_test",
+    size = "small",
+    srcs = ["arith_round_trip_test.c"],
+    deps = ["@htscodecs"],
+)
+
+cc_test(
+    name = "names_quals_round_trip_test",
+    size = "small",
+    srcs = ["names_quals_round_trip_test.c"],
+    deps = ["@htscodecs"],
+)
+
+# The bz2 flag reaches both libraries a build can link: flag_wiring's own, and the one in a
+# genrule's tool, which is built for the exec configuration (exec_bz2_mode).
+config_setting(
+    name = "bz2_on",
+    flag_values = {"@htscodecs//:bz2": "true"},
+    visibility = ["//visibility:private"],
+)
+
+cc_binary(
+    name = "bz2_mode",
+    testonly = True,
+    srcs = ["flag_wiring.c"],
+    local_defines = ["PRINT_SOURCE"],
+    deps = ["@htscodecs"],
+)
+
+genrule(
+    name = "exec_bz2_mode",
+    testonly = True,
+    outs = ["exec_bz2_mode.c"],
+    cmd = "$(execpath :bz2_mode) > $@",
+    tools = [":bz2_mode"],
+)
+
+cc_test(
+    name = "flag_wiring",
+    size = "small",
+    srcs = [
+        "flag_wiring.c",
+        ":exec_bz2_mode",
+    ],
+    local_defines = select({
+        ":bz2_on": ["EXPECT_BZ2=1"],
+        "//conditions:default": ["EXPECT_BZ2=0"],
+    }),
+    deps = ["@htscodecs"],
+)
