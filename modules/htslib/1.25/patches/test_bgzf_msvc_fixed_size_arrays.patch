@@ -1,0 +1,35 @@
+test_bgzf.c: fixed-size arrays in the seek tests, for cl.exe
+
+test_tell_seek_getc() and test_tell_read() size points[] and
+point_vos[] with a local size_t variable, so they are variable-length
+arrays, though the count is always 10. Microsoft's C compiler doesn't
+implement variable-length arrays, which C11 made optional, so without
+this the module can't build test_bgzf under cl.exe. Making num_points
+an enumeration constant gives the same arrays of 10 on every compiler.
+The line count stays the same.
+
+Of this module's tests, test_bgzf alone runs BGZF with threads, so
+under cl.exe it alone starts threads on the module's msvc/pthread.h.
+Drop this patch once an htslib release no longer sizes these arrays
+with a variable.
+
+--- a/test/test_bgzf.c
++++ b/test/test_bgzf.c
+@@ -732,7 +732,7 @@
+ 
+     BGZF* bgz = NULL;
+     ssize_t bg_put;
+-    size_t num_points = 10;
++    enum { num_points = 10 };
+     size_t i, j, k, iskip = f->ltext / num_points;
+     size_t offsets[3] = { 0, 100, 50 };
+     size_t points[num_points];
+@@ -832,7 +832,7 @@
+ 
+     BGZF* bgz = NULL;
+     ssize_t bg_put;
+-    size_t num_points = 10;
++    enum { num_points = 10 };
+     size_t i, iskip = f->ltext / num_points;
+     int64_t point_vos[num_points];
+ 

@@ -28,13 +28,14 @@
         "os/BUILD.bazel": "sha256-uVArL83Hava2jBvRZ7eGbN9+qknAwQQGGQ6XZIzRGNw=",
         "os/LICENSE.rand48": "sha256-LENMLnQRsdHVbVda+g5dKaCMKJuJCClYZprME8UpZVo=",
         "os/LICENSE.xz": "sha256-PtErkrp1wTOLPbpdVaUU0Y9rCRTMsxbCwr0uSZ6ACR8=",
-        "test/BUILD.bazel": "sha256-Wk1ixR/L+Y067TEOMhXKm4I51Cx9LSMSV/7kEy9SX9s=",
+        "test/BUILD.bazel": "sha256-Dx7E5zDAhtndOeHac/RVodD1eX4HkrtjHbZXisPHL1s=",
         "test/flag_wiring.c": "sha256-nrEfaN9qz0UXpZSia81f5vKoVuEB60UyeVeuvsmcCLo=",
         "test/staging_launcher.c": "sha256-Fq0jNBmG4C1LmSM/M+wfikNOH7uHhdTAAQ4L+AYt7w8="
     },
     "patch_strip": 1,
     "patches": {
         "hts_internal_msvc_array_param.patch": "sha256-OVszoTe0Ep2loKSWAb58LGyXzNUn/ivS7bGUTAqPczc=",
-        "sam_msvc_const_initializer.patch": "sha256-sPas7HZQH8BmSsnkvQ1hWnDAEZpsRb6aGptJuCB4K04="
+        "sam_msvc_const_initializer.patch": "sha256-sPas7HZQH8BmSsnkvQ1hWnDAEZpsRb6aGptJuCB4K04=",
+        "test_bgzf_msvc_fixed_size_arrays.patch": "sha256-O12BdqmmbATJ3kvBaKHddNGTIMplqcbcdZ5LemkbW/4="
     }
 }
