@@ -7,13 +7,14 @@ Bazel 9.x, 7.4.0, 8.x, 7.x and rolling. Each module has its own job and its own 
 commit. htslib depends on htscodecs, so the htslib job reads htscodecs' pinned commit too; the
 htscodecs job reads nothing of htslib's.
 
-## htslib 1.25 (`consumer/`)
+## htslib 1.25 (`consumer/`, `htslib/`)
 
 From this fork's `htslib-1.25-htscodecs-msvc` commit: `htslib-1.25-htscodecs-v2`, which builds htslib
 against the htscodecs module, with one commit on top that fixes the build with cl.exe. It mirrors
 the module's presubmit tasks "Run test targets with MSVC" and "Run test module with MSVC", and adds a
 consumer program that writes and reads BGZF, SAM and BAM, checks the feature set and a 64-bit
-`off_t`, and reads at offset 3,000,000,000 through hFILE.
+`off_t`, and reads at offset 3,000,000,000 through hFILE. `htslib/compiles.py` checks, from Bazel's
+JSON action listing, that cl.exe ran every C compile of htslib and its dependencies.
 
 Builds and tests run with `--keep_going`, so one run shows every failing compile, not only the first;
 the step summary lists them. Two more steps always run and only report: one prints `config.h` as

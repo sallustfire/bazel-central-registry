@@ -69,6 +69,7 @@ jobs:
           W="$(cygpath -m "$RUNNER_TEMP")/w"
           mkdir -p "$W"
           cp -r probe/consumer "$W/consumer"
+          cp -r probe/htslib "$W/htslib"
           echo "W=$W" >> "$GITHUB_ENV"
           echo "Probe commit: $GITHUB_SHA"
           echo "Registry commit under test: $HTSLIB_REGISTRY_COMMIT"
@@ -148,16 +149,15 @@ jobs:
       - name: Check the compiler is cl.exe
         working-directory: ${{ env.W }}/consumer
         run: |
-          bazelisk $BZL_STARTUP aquery --@htslib//:libcurl=false 'mnemonic("CppCompile", deps(@htslib//:htslib))' --output=text > "$W/aquery.txt"
-          n=$(grep -c 'Command Line: (exec ' "$W/aquery.txt" || true)
-          ncl=$(grep 'Command Line: (exec ' "$W/aquery.txt" | grep -ci '[/\\]cl\.exe' || true)
-          nclang=$(grep 'Command Line: (exec ' "$W/aquery.txt" | grep -ciE 'clang|gcc' || true)
-          echo "C compile actions for htslib and its dependencies: $n; by cl.exe: $ncl; by clang or gcc: $nclang"
-          CL="$(grep -m1 -oiE '[A-Z]:[/\\][^,()]*[/\\]cl\.exe' "$W/aquery.txt" || true)"
+          # The JSON listing, as the htscodecs job reads it: on Windows the text listing writes
+          # command lines in another form, and counting its `Command Line: (exec ` lines found none.
+          bazelisk $BZL_STARTUP aquery --@htslib//:libcurl=false --output=jsonproto \
+            'mnemonic("CppCompile", deps(@htslib//:htslib))' > "$W/aquery.json"
+          python -I "$W/htslib/compiles.py" "$W/aquery.json" | tr -d '\r' | tee "$W/compiles.txt"
+          CL="$(sed -n 's/^  [0-9]* by //p' "$W/compiles.txt" | head -1)"
           echo "cl.exe: $CL"
-          [ -n "$CL" ] && "$(cygpath -u "$CL")" 2>&1 | head -1 | tee "$W/cl-banner.txt" || true
-          echo "- Compiler: $(cat "$W/cl-banner.txt" 2>/dev/null) ($ncl of $n compiles)" >> "$GITHUB_STEP_SUMMARY"
-          [ "$n" -gt 0 ] && [ "$ncl" = "$n" ] && [ "$nclang" = 0 ] || { echo "::error::htslib and its dependencies were not compiled by cl.exe alone"; exit 1; }
+          "$(cygpath -u "$CL")" 2>&1 | head -1 | tr -d '\r' | tee "$W/cl-banner.txt" || true
+          echo "- Compiler: $(cat "$W/cl-banner.txt"); $(head -1 "$W/compiles.txt")" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Test the module (presubmit test flags and targets)
         working-directory: ${{ env.W }}/consumer
