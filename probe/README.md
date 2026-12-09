@@ -9,17 +9,17 @@ htscodecs job reads nothing of htslib's.
 
 ## htslib 1.25 (`consumer/`, `htslib/`)
 
-From this fork's `htslib-1.25-test-bgzf-msvc` commit: `htslib-1.25-htscodecs-v2`, which builds htslib
-against the htscodecs module, with three commits on top: the build with cl.exe, no regcomp probe on
-Windows, and test_bgzf built and run under cl.exe. It mirrors
+From this fork's `htslib-1.25-tabix-query-windows` commit: `htslib-1.25-htscodecs-v2`, which builds htslib
+against the htscodecs module, with four commits on top: the build with cl.exe, no regcomp probe on
+Windows, test_bgzf built and run under cl.exe, and tabix_query run on Windows. It mirrors
 the module's presubmit tasks "Run test targets with MSVC" and "Run test module with MSVC", and adds a
 consumer program that writes and reads BGZF, SAM and BAM, checks the feature set and a 64-bit
 `off_t`, and reads at offset 3,000,000,000 through hFILE. `htslib/compiles.py` checks, from Bazel's
 JSON action listing, that cl.exe ran every C compile of htslib and its dependencies.
 
 Builds and tests run with `--keep_going`, so one run shows every failing compile, not only the first;
-the step summary lists them. The module test step fails unless all 21 tests it names (the module's
-22 less `tabix_query`) run and pass, so a test that becomes incompatible with cl.exe can't drop out
+the step summary lists them. The module test step fails unless all 22 of the module's tests run
+and pass, so a test that becomes incompatible with cl.exe can't drop out
 unseen; the test module step likewise needs all 4. Two more steps always run and only report: one prints `config.h` as
 configure's checks wrote it under cl.exe, and the last rebuilds htslib's own sources with warnings
 C4013 (a function called with no declaration in scope) and C4133 (incompatible pointer types) raised
