@@ -1,0 +1,28 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+cc_binary(
+    name = "wgsim",
+    srcs = ["wgsim.c"],
+    # wgsim.c includes "../version.h", which the root package generates. This package's output
+    # folder holds the object file, so it exists when wgsim.c compiles, and from it ".." reaches
+    # the generated header.
+    includes = ["."],
+    linkopts = select({
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        # The Makefile links it without a probe.
+        "//conditions:default": ["-lm"],
+    }),
+    local_defines = select({
+        "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:config",
+        "//:linkopts",
+        "//:version",
+        "@htslib",
+        "@zlib",
+    ],
+)

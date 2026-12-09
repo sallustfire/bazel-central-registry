@@ -1,0 +1,452 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//purl:purl.bzl", "purl")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
+load("@rules_cc_autoconf//autoconf:autoconf_linkopts.bzl", "autoconf_linkopts")
+load("@rules_cc_autoconf//autoconf:autoconf_package_info.bzl", "autoconf_package_info")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks", "utils")
+
+license(
+    name = "license",
+    kind = "@package_metadata//licenses/spdx:MIT",
+    text = "LICENSE",
+)
+
+package_metadata(
+    name = "package_metadata",
+    attributes = [":license"],
+    purl = purl.bazel(
+        module_name(),
+        module_version(),
+    ),
+    visibility = ["//visibility:public"],
+)
+
+license(
+    name = "picard_license",
+    kind = "@package_metadata//licenses/spdx:MIT",
+    text = "LICENSE.picard",
+)
+
+package_metadata(
+    name = "picard_metadata",
+    attributes = [":picard_license"],
+    purl = "pkg:github/broadinstitute/picard",
+)
+
+filegroup(
+    name = "picard_srcs",
+    srcs = ["bam_markdup.c"],
+    applicable_licenses = [
+        ":package_metadata",
+        ":picard_metadata",
+    ],
+)
+
+license(
+    name = "staden_license",
+    kind = "@package_metadata//licenses/spdx:BSD-3-Clause",
+    text = "LICENSE.staden",
+)
+
+package_metadata(
+    name = "staden_metadata",
+    attributes = [":staden_license"],
+    purl = "pkg:generic/staden",
+)
+
+filegroup(
+    name = "staden_srcs",
+    srcs = ["bam_consensus.c"],
+    applicable_licenses = [
+        ":package_metadata",
+        ":staden_metadata",
+    ],
+)
+
+# A stock ./configure requires curses unless given --without-curses, and @ncurses is in the
+# registry, so the flag can only subtract. Without curses, tview falls back to its text view.
+bool_flag(
+    name = "curses",
+    build_setting_default = True,
+    visibility = ["//visibility:public"],
+)
+
+cc_binary(
+    name = "samtools",
+    srcs = [
+        # AOBJS (Makefile), in its order.
+        "bam_aux.c",
+        "bam_index.c",
+        "bam_plcmd.c",
+        "sam_view.c",
+        "bam_fastq.c",
+        "bam_cat.c",
+        "bam_md.c",
+        "bam_plbuf.c",
+        "bam_reheader.c",
+        "bam_sort.c",
+        "bam_rmdup.c",
+        "bam_rmdupse.c",
+        "bam_mate.c",
+        "bam_stat.c",
+        "bam_color.c",
+        "bamtk.c",
+        "bam2bcf.c",
+        "sample.c",
+        "cut_target.c",
+        "phase.c",
+        "bam2depth.c",
+        "coverage.c",
+        "padding.c",
+        "bedcov.c",
+        "bamshuf.c",
+        "faidx.c",
+        "dict.c",
+        "stats.c",
+        "stats_isize.c",
+        "bam_flags.c",
+        "bam_split.c",
+        "bam_tview.c",
+        "bam_tview_curses.c",
+        "bam_tview_html.c",
+        "bam_lpileup.c",
+        "bam_quickcheck.c",
+        "bam_addrprg.c",
+        ":picard_srcs",
+        "tmp_file.c",
+        "bam_ampliconclip.c",
+        "amplicon_stats.c",
+        "bam_import.c",
+        "bam_samples.c",
+        ":staden_srcs",
+        "consensus_pileup.c",
+        "reference.c",
+        "reset.c",
+        "cram_size.c",
+        "bam_checksum.c",
+        "bam2bcf.h",
+        "bam_ampliconclip.h",
+        "bam_consensus_tab.h",
+        "bam_lpileup.h",
+        "bam_plbuf.h",
+        "bam_tview.h",
+        "consensus_pileup.h",
+        "sample.h",
+        "splaysort.h",
+        "stats_isize.h",
+        "tmp_file.h",
+    ],
+    linkopts = select({
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        # The Makefile links both without a probe.
+        "//conditions:default": [
+            "-lm",
+            "-lpthread",
+        ],
+    }),
+    # configure adds it to CPPFLAGS on MinGW only after its checks, so config.h defines it too,
+    # with the same value.
+    local_defines = select({
+        "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:public"],
+    deps = [
+        ":config",
+        ":libst",
+        ":linkopts",
+        ":samtools_h_view",
+        ":version",
+        "//lz4",
+        "@htslib",
+        "@zlib",
+    ] + select({
+        ":curses_on": ["@ncurses"],
+        "//conditions:default": [],
+    }) + select({
+        # MinGW has no <regex.h>, which bam_markdup.c, bam_split.c and bam_tview.c include.
+        "@platforms//os:windows": ["@tre//:posix"],
+        "//conditions:default": [],
+    }),
+)
+
+# The Makefile's libst.a, which it links into samtools and never installs.
+cc_library(
+    name = "libst",
+    srcs = [
+        # LIBST_OBJS, in its order.
+        "sam_opts.c",
+        "sam_utils.c",
+        "bedidx.c",
+        "bam.c",
+    ],
+    hdrs = [
+        "bam.h",
+        "bedidx.h",
+        "sam_opts.h",
+        "sam_utils.h",
+        "samtools.h",
+    ],
+    implementation_deps = ["@zlib"],
+    linkstatic = True,
+    local_defines = select({
+        "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//test:__pkg__"],
+    deps = [
+        ":config",
+        "@htslib",
+    ],
+)
+
+config_setting(
+    name = "curses_on",
+    flag_values = {":curses": "true"},
+    visibility = ["//visibility:private"],
+)
+
+autoconf_package_info(
+    name = "package_info",
+    package_name = "Samtools",
+    aliases = {"SAMTOOLS_VERSION": "PACKAGE_VERSION"},
+    module_bazel = "MODULE.bazel",
+    package_bugreport = "samtools-help@lists.sourceforge.net",
+    package_tarname = "samtools",
+    package_url = "http://www.htslib.org/",
+    strip_bcr_version = True,
+)
+
+# AC_SYS_LARGEFILE's test, compiled bare and then under each option configure tries, so every step
+# of its chain asks the same question.
+_LARGEFILE_TEST = """\
+#include <sys/types.h>
+#ifndef FTYPE
+# define FTYPE off_t
+#endif
+#define LARGE_FTYPE (((FTYPE) 1 << 31 << 31) - 1 + ((FTYPE) 1 << 31 << 31))
+int FTYPE_is_large[(LARGE_FTYPE % 2147483629 == 721
+                    && LARGE_FTYPE % 2147483647 == 1)
+                   ? 1 : -1];
+int main(void) { return 0; }
+"""
+
+# In configure.ac's order. Not translated: the HTSlib search (@htslib is a bazel_dep), warning
+# flags, and the ncursesw and ncurses library searches, which choose among -l names: Bazel names
+# the library, as configure's CURSES_LIB variable does, which sends configure straight to its
+# plain-curses branch. Nor, in that branch, the X/Open Enhanced, color and obsolete-function
+# probes, whose macros no source reads, or the cbreak search that adds -ltinfo to CURSES_LIB.
+autoconf(
+    name = "configure",
+    cc_deps = ["@zlib"] + select({
+        ":curses_on": ["@ncurses"],
+        "//conditions:default": [],
+    }) + select({
+        # The regcomp search finds TRE's POSIX API, as configure does when LIBS names it.
+        "@platforms//os:windows": ["@tre//:posix"],
+        "//conditions:default": [],
+    }),
+    checks = [
+        checks.AC_CHECK_DECL("_XOPEN_SOURCE"),
+        checks.AC_DEFINE(
+            "_XOPEN_SOURCE",
+            700,
+            requires = ["!ac_cv_have_decl__xopen_source"],
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_sys_largefile_none_needed",
+            code = _LARGEFILE_TEST,
+        ),
+        # Where off_t is already wide, configure still adds the define if ino_t isn't.
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_sys_largefile_ino_t",
+            code = _LARGEFILE_TEST,
+            copts = ["-DFTYPE=ino_t"],
+            requires = ["ac_cv_sys_largefile_none_needed"],
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_sys_largefile_ino_t_file_offset_bits",
+            code = _LARGEFILE_TEST,
+            copts = [
+                "-DFTYPE=ino_t",
+                "-D_FILE_OFFSET_BITS=64",
+            ],
+            requires = [
+                "ac_cv_sys_largefile_none_needed",
+                "!ac_cv_sys_largefile_ino_t",
+            ],
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_sys_largefile_file_offset_bits",
+            code = _LARGEFILE_TEST,
+            copts = ["-D_FILE_OFFSET_BITS=64"],
+            requires = ["!ac_cv_sys_largefile_none_needed"],
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_sys_largefile_large_files",
+            code = _LARGEFILE_TEST,
+            copts = ["-D_LARGE_FILES=1"],
+            requires = [
+                "!ac_cv_sys_largefile_none_needed",
+                "!ac_cv_sys_largefile_file_offset_bits",
+            ],
+        ),
+        checks.AC_DEFINE(
+            "_FILE_OFFSET_BITS",
+            64,
+            requires = ["ac_cv_sys_largefile_file_offset_bits || ac_cv_sys_largefile_ino_t_file_offset_bits"],
+        ),
+        checks.AC_DEFINE(
+            "_LARGE_FILES",
+            1,
+            requires = ["ac_cv_sys_largefile_large_files"],
+        ),
+    ] + select({
+        ":curses_on": [
+            checks.AC_TRY_LINK(
+                name = "ax_cv_plaincurses",
+                code = utils.AC_LANG_FUNC_LINK_TRY("initscr"),
+            ),
+            checks.AC_TRY_LINK(
+                name = "ax_cv_header_curses_h",
+                code = utils.AC_LANG_PROGRAM(
+                    ["#include <curses.h>"],
+                    [
+                        "chtype a = A_BOLD;",
+                        "int b = KEY_LEFT;",
+                        "initscr();",
+                    ],
+                ),
+                compile_defines = ["_XOPEN_SOURCE"],
+                define = "HAVE_CURSES_H",
+                # Also raised when the initscr link above fails, which skips this check: configure
+                # stops whenever it finds no curses.
+                error = "curses development files not found. Either set --@samtools//:curses=false or resolve this error to build samtools successfully.",
+                requires = ["ax_cv_plaincurses"],
+            ),
+            checks.AC_DEFINE(
+                "HAVE_CURSES",
+                requires = ["HAVE_CURSES_H"],
+            ),
+        ],
+        "//conditions:default": [],
+    }) + [
+        checks.AC_CHECK_HEADER("zlib.h"),
+        checks.AC_TRY_LINK(
+            name = "ac_cv_lib_z_inflate",
+            code = utils.AC_LANG_FUNC_LINK_TRY("inflate"),
+            error = "zlib development files not found. This error must be resolved in order to build samtools successfully.",
+            requires = ["ac_cv_header_zlib_h"],
+        ),
+        checks.AC_SEARCH_LIBS(
+            "regcomp",
+            ["regex"],
+            subst = "REGCOMP_LIBS",
+        ),
+    ],
+    # Upstream isn't written for MSVC's library: most of its sources include <unistd.h>, and
+    # bam_sort.c and bam_consensus.c include <pthread.h>, unguarded. Every compile of them reads
+    # this step's config.h, so under both MSVC compilers they are all skipped with it.
+    target_compatible_with = select({
+        "@rules_cc//cc/compiler:clang-cl": ["@platforms//:incompatible"],
+        "@rules_cc//cc/compiler:msvc-cl": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    deps = [":package_info"],
+)
+
+autoconf_hdr(
+    name = "config_h",
+    # strip_include_prefix = "." in the root package builds no include root on some Bazel versions,
+    # so config.h sits in private/, which :config strips.
+    out = "private/config.h",
+    template = "config.h.in",
+    deps = [":configure"],
+)
+
+cc_library(
+    name = "config",
+    hdrs = [":config_h"],
+    strip_include_prefix = "private",
+    visibility = [
+        "//misc:__pkg__",
+        "//test:__pkg__",
+    ],
+)
+
+# Upstream's Makefile also records its compiler command line here, which only `samtools --version`
+# prints; a Bazel build has no single command line to record.
+write_file(
+    name = "version_h_in",
+    out = "version.h.in",
+    content = [
+        "#undef SAMTOOLS_VERSION",
+        "#define SAMTOOLS_CC \"\"",
+        "#define SAMTOOLS_CPPFLAGS \"\"",
+        "#define SAMTOOLS_CFLAGS \"\"",
+        "#define SAMTOOLS_LDFLAGS \"\"",
+        "#define SAMTOOLS_HTSDIR \"\"",
+        "#define SAMTOOLS_LIBS \"\"",
+        "#define SAMTOOLS_CURSES_LIB \"\"",
+        "",
+    ],
+    # "auto" ends lines with CRLF for Windows, where autoconf_hdr then leaves the #undef line as it is.
+    newline = "unix",
+)
+
+# At the root, where the Makefile writes it: misc/wgsim.c includes "../version.h".
+autoconf_hdr(
+    name = "version_h",
+    out = "version.h",
+    template = ":version_h_in",
+    deps = [":package_info"],
+)
+
+cc_library(
+    name = "version",
+    hdrs = [":version_h"],
+    visibility = ["//misc:__pkg__"],
+)
+
+# configure adds what its regcomp search finds to LIBS.
+autoconf_linkopts(
+    name = "linkopts",
+    vars = ["REGCOMP_LIBS"],
+    visibility = [
+        "//misc:__pkg__",
+        "//test:__pkg__",
+    ],
+    deps = [":configure"],
+)
+
+# bam_samples.c includes <samtools.h>, which the Makefile finds through -I. Bazel refuses
+# includes = ["."] in the main repository's root package, and strip_include_prefix = "." builds no
+# include root there on some Bazel versions, so a copy sits in private/, which this library strips.
+copy_file(
+    name = "samtools_h",
+    src = "samtools.h",
+    out = "private/samtools.h",
+)
+
+cc_library(
+    name = "samtools_h_view",
+    hdrs = [":samtools_h"],
+    strip_include_prefix = "private",
+    deps = [":libst"],
+)
+
+exports_files(
+    [
+        "bam_sort.c",
+        "bam_split.c",
+    ],
+    visibility = ["//test:__pkg__"],
+)
