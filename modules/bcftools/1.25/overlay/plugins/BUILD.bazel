@@ -1,0 +1,1632 @@
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+# GTisec.c's "ADAPTED CODE FROM CORIN LAWSON", from his bankers library.
+license(
+    name = "bankers_license",
+    kind = "@package_metadata//licenses/spdx:MIT",
+    text = "LICENSE.bankers",
+)
+
+package_metadata(
+    name = "bankers_metadata",
+    attributes = [":bankers_license"],
+    purl = "pkg:github/au-phiware/bankers",
+)
+
+filegroup(
+    name = "bankers_srcs",
+    srcs = ["GTisec.c"],
+    applicable_licenses = [
+        ":bankers_metadata",
+        "//:package_metadata",
+    ],
+)
+
+# On Windows a plugin can't leave symbols for the program to resolve: it must be fully linked, which
+# these aren't.
+_COMPATIBLE = select({
+    "@platforms//os:windows": ["@platforms//:incompatible"],
+    "//conditions:default": [],
+}) + select({
+    ":plugins_off": ["@platforms//:incompatible"],
+    "//conditions:default": [],
+})
+
+# Windows plugins, fully linked as upstream's %.dll rule links them.
+_DLL_COMPATIBLE = ["@platforms//os:windows"] + select({
+    ":plugins_off": ["@platforms//:incompatible"],
+    "//conditions:default": [],
+})
+
+_LINKOPTS = select({
+    # So a dylib may leave symbols for the program to resolve, as upstream's macOS rule does.
+    "@platforms//os:macos": ["-Wl,-undefined,dynamic_lookup"],
+    "//conditions:default": [],
+})
+
+filegroup(
+    name = "all",
+    srcs = select({
+        "@platforms//os:windows": [
+            ":GTisec.dll",
+            ":GTsubset.dll",
+            ":ad-bias.dll",
+            ":add-variantkey.dll",
+            ":af-dist.dll",
+            ":allele-length.dll",
+            ":check-ploidy.dll",
+            ":check-sparsity.dll",
+            ":color-chrs.dll",
+            ":contrast.dll",
+            ":counts.dll",
+            ":dosage.dll",
+            ":fill-AN-AC.dll",
+            ":fill-from-fasta.dll",
+            ":fill-tags.dll",
+            ":fixploidy.dll",
+            ":fixref.dll",
+            ":frameshifts.dll",
+            ":guess-ploidy.dll",
+            ":gvcfz.dll",
+            ":impute-info.dll",
+            ":indel-stats.dll",
+            ":isecGT.dll",
+            ":mendelian2.dll",
+            ":missing2ref.dll",
+            ":parental-origin.dll",
+            ":prune.dll",
+            ":remove-overlaps.dll",
+            ":scatter.dll",
+            ":setGT.dll",
+            ":smpl-stats.dll",
+            ":split.dll",
+            ":split-vep.dll",
+            ":tag2tag.dll",
+            ":trio-dnm3.dll",
+            ":trio-stats.dll",
+            ":trio-switch-rate.dll",
+            ":variant-distance.dll",
+            ":variantkey-hex.dll",
+            ":vcf2table.dll",
+            ":vrfs.dll",
+        ],
+        "//conditions:default": [
+            ":GTisec.so",
+            ":GTsubset.so",
+            ":ad-bias.so",
+            ":add-variantkey.so",
+            ":af-dist.so",
+            ":allele-length.so",
+            ":check-ploidy.so",
+            ":check-sparsity.so",
+            ":color-chrs.so",
+            ":contrast.so",
+            ":counts.so",
+            ":dosage.so",
+            ":fill-AN-AC.so",
+            ":fill-from-fasta.so",
+            ":fill-tags.so",
+            ":fixploidy.so",
+            ":fixref.so",
+            ":frameshifts.so",
+            ":guess-ploidy.so",
+            ":gvcfz.so",
+            ":impute-info.so",
+            ":indel-stats.so",
+            ":isecGT.so",
+            ":mendelian2.so",
+            ":missing2ref.so",
+            ":parental-origin.so",
+            ":prune.so",
+            ":remove-overlaps.so",
+            ":scatter.so",
+            ":setGT.so",
+            ":smpl-stats.so",
+            ":split.so",
+            ":split-vep.so",
+            ":tag2tag.so",
+            ":trio-dnm3.so",
+            ":trio-stats.so",
+            ":trio-switch-rate.so",
+            ":variant-distance.so",
+            ":variantkey-hex.so",
+            ":vcf2table.so",
+            ":vrfs.so",
+        ],
+    }),
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "plugins_off",
+    flag_values = {"//:bcftools-plugins": "false"},
+    visibility = ["//visibility:private"],
+)
+
+cc_binary(
+    name = "ad-bias.so",
+    srcs = [
+        "ad-bias.c",
+        "//:convert.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "add-variantkey.so",
+    srcs = [
+        "add-variantkey.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "af-dist.so",
+    srcs = [
+        "af-dist.c",
+        "//:bin.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "allele-length.so",
+    srcs = [
+        "allele-length.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "check-ploidy.so",
+    srcs = [
+        "check-ploidy.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "check-sparsity.so",
+    srcs = [
+        "check-sparsity.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "color-chrs.so",
+    srcs = [
+        "color-chrs.c",
+        "//:HMM.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "contrast.so",
+    srcs = [
+        "contrast.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "counts.so",
+    srcs = [
+        "counts.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "dosage.so",
+    srcs = [
+        "dosage.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "fill-AN-AC.so",
+    srcs = [
+        "fill-AN-AC.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "fill-from-fasta.so",
+    srcs = [
+        "fill-from-fasta.c",
+        "//:filter.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    # filter.c includes config.h.
+    deps = [
+        "//:config",
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "fill-tags.so",
+    srcs = [
+        "fill-tags.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "fixploidy.so",
+    srcs = [
+        "fixploidy.c",
+        "//:ploidy.c",
+        "//:regidx.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "fixref.so",
+    srcs = [
+        "fixref.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "frameshifts.so",
+    srcs = [
+        "frameshifts.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "GTisec.so",
+    srcs = [
+        ":bankers_srcs",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "GTsubset.so",
+    srcs = [
+        "GTsubset.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "guess-ploidy.so",
+    srcs = [
+        "guess-ploidy.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "gvcfz.so",
+    srcs = [
+        "gvcfz.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "impute-info.so",
+    srcs = [
+        "impute-info.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "indel-stats.so",
+    srcs = [
+        "indel-stats.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "isecGT.so",
+    srcs = [
+        "isecGT.c",
+        "//:smpl_ilist.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "mendelian2.so",
+    srcs = [
+        "mendelian2.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "missing2ref.so",
+    srcs = [
+        "missing2ref.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "parental-origin.so",
+    srcs = [
+        "parental-origin.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "prune.so",
+    srcs = [
+        "prune.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "remove-overlaps.so",
+    srcs = [
+        "remove-overlaps.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "scatter.so",
+    srcs = [
+        "scatter.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "setGT.so",
+    srcs = [
+        "setGT.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "smpl-stats.so",
+    srcs = [
+        "smpl-stats.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "split.so",
+    srcs = [
+        "split.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "split-vep.so",
+    srcs = [
+        "split-vep.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "tag2tag.so",
+    srcs = [
+        "tag2tag.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "trio-dnm3.so",
+    srcs = [
+        "trio-dnm3.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "trio-stats.so",
+    srcs = [
+        "trio-stats.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "trio-switch-rate.so",
+    srcs = [
+        "trio-switch-rate.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "variant-distance.so",
+    srcs = [
+        "variant-distance.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "variantkey-hex.so",
+    srcs = [
+        "variantkey-hex.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "vcf2table.so",
+    srcs = [
+        "vcf2table.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "vrfs.so",
+    srcs = [
+        "vrfs.c",
+        "//:version.c",
+    ],
+    linkopts = _LINKOPTS,
+    linkshared = True,
+    target_compatible_with = _COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:htslib_headers",
+        "//:version",
+    ],
+)
+
+cc_binary(
+    name = "ad-bias.dll",
+    srcs = [
+        "ad-bias.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "add-variantkey.dll",
+    srcs = [
+        "add-variantkey.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "af-dist.dll",
+    srcs = [
+        "af-dist.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "allele-length.dll",
+    srcs = [
+        "allele-length.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "check-ploidy.dll",
+    srcs = [
+        "check-ploidy.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "check-sparsity.dll",
+    srcs = [
+        "check-sparsity.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "color-chrs.dll",
+    srcs = [
+        "color-chrs.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "contrast.dll",
+    srcs = [
+        "contrast.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "counts.dll",
+    srcs = [
+        "counts.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "dosage.dll",
+    srcs = [
+        "dosage.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "fill-AN-AC.dll",
+    srcs = [
+        "fill-AN-AC.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "fill-from-fasta.dll",
+    srcs = [
+        "fill-from-fasta.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "fill-tags.dll",
+    srcs = [
+        "fill-tags.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "fixploidy.dll",
+    srcs = [
+        "fixploidy.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "fixref.dll",
+    srcs = [
+        "fixref.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "frameshifts.dll",
+    srcs = [
+        "frameshifts.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "GTisec.dll",
+    srcs = [
+        ":bankers_srcs",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "GTsubset.dll",
+    srcs = [
+        "GTsubset.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "guess-ploidy.dll",
+    srcs = [
+        "guess-ploidy.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "gvcfz.dll",
+    srcs = [
+        "gvcfz.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "impute-info.dll",
+    srcs = [
+        "impute-info.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "indel-stats.dll",
+    srcs = [
+        "indel-stats.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "isecGT.dll",
+    srcs = [
+        "isecGT.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "mendelian2.dll",
+    srcs = [
+        "mendelian2.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "missing2ref.dll",
+    srcs = [
+        "missing2ref.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "parental-origin.dll",
+    srcs = [
+        "parental-origin.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "prune.dll",
+    srcs = [
+        "prune.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "remove-overlaps.dll",
+    srcs = [
+        "remove-overlaps.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "scatter.dll",
+    srcs = [
+        "scatter.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "setGT.dll",
+    srcs = [
+        "setGT.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "smpl-stats.dll",
+    srcs = [
+        "smpl-stats.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "split.dll",
+    srcs = [
+        "split.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "split-vep.dll",
+    srcs = [
+        "split-vep.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+        "@tre//:posix",
+    ],
+)
+
+cc_binary(
+    name = "tag2tag.dll",
+    srcs = [
+        "tag2tag.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "trio-dnm3.dll",
+    srcs = [
+        "trio-dnm3.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "trio-stats.dll",
+    srcs = [
+        "trio-stats.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "trio-switch-rate.dll",
+    srcs = [
+        "trio-switch-rate.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "variant-distance.dll",
+    srcs = [
+        "variant-distance.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "variantkey-hex.dll",
+    srcs = [
+        "variantkey-hex.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "vcf2table.dll",
+    srcs = [
+        "vcf2table.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)
+
+cc_binary(
+    name = "vrfs.dll",
+    srcs = [
+        "vrfs.c",
+        "//:version.c",
+    ],
+    linkopts = ["-Wl,--export-all-symbols"],
+    linkshared = True,
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = _DLL_COMPATIBLE,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:headers",
+        "//:libbcftools",
+        "//:version",
+        "@htslib",
+    ],
+)

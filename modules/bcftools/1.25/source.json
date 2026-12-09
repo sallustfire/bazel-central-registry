@@ -1,0 +1,26 @@
+{
+    "integrity": "sha256-+W5YPSMVmYZFu1Z1bxyPIwxIlRLbJlWw9iMZjryKLZk=",
+    "strip_prefix": "bcftools-1.25",
+    "url": "https://github.com/samtools/bcftools/releases/download/1.25/bcftools-1.25.tar.bz2",
+    "overlay": {
+        ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
+        "BUILD.bazel": "sha256-moxbhnPkHqt3Eemx8p1bSCVUbBTJiQGEuoYEB5WhgCA=",
+        "LICENSE.edlib": "sha256-k9UKQsItzPeXqJM1Pl7sWmkadnptEX6eBG1Elss4ADo=",
+        "LICENSE.klib": "sha256-yskU1CRNUBt82SWk1zigdR09ZaIxPIfOd+H2YNb6TW0=",
+        "LICENSE.uthash": "sha256-83b8Qqc5N3wrUrPg+xWfTibnT+oQvV1aWCx1tEyQxD0=",
+        "LICENSE.variantkey": "sha256-Qkf/Y/ofwsat0jyMJk98bT7z5EmvWivLj77D7wJXXN4=",
+        "MODULE.bazel": "sha256-HbFDf8IwONrQ636k8vCxx52QCwbh+DSEOA+LkRLxGrE=",
+        "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
+        "bcr_test/BUILD.bazel": "sha256-8MPdXbhAsk/zsKy/t7hN/WD01/veGMD+W9OyVob0maY=",
+        "bcr_test/MODULE.bazel": "sha256-WvuMnRFlGoEPuhziked78szW1g5d6pESIE9tHIC7sdQ=",
+        "bcr_test/calls.vcf": "sha256-ahbr2MPVRXrxHzmt5oGzCcV2QBqiIMzy/gfeu5qMpAE=",
+        "bcr_test/fill-tags.expected.vcf": "sha256-MoCrh/cu0zYFVEChskdIECk3GxMLmO4lIQljdq81VsQ=",
+        "bcr_test/plugin-l.expected": "sha256-Q3aBYqocTmH12IQ55vrKO0KBdYdWY/39uUEXHLbGzpA=",
+        "headers_only.bzl": "sha256-n200qMMnjjDyqfGKNW00iDBHqXmUvZz8GJ9G410GRIA=",
+        "plugins/BUILD.bazel": "sha256-lxvZyQUTcjc2wHjfCcAsUPZO6uDi1jaavOTicdXxUfI=",
+        "plugins/LICENSE.bankers": "sha256-otuvoRCRHgdtuJtD4WzEMEHkQsDRg3AsOk7tDhN/tpQ=",
+        "test/BUILD.bazel": "sha256-GAtmq2G5X2VFAUmuZxoqjjy1XT6FBUeu/CwFHXMLTA4=",
+        "test/flag_wiring.c": "sha256-1waXvJ6ZC993n3F1VPxI3NRjDfcESDkfjhyExTqRGfk=",
+        "test/plugin-lv.expected": "sha256-y98UOvQv5lvgKTx3gBVk+ZpXB365M5dNcxeJGkxyRbs="
+    }
+}
