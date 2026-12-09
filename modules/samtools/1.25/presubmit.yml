@@ -1,7 +1,7 @@
 matrix:
   platform:
     - debian13
-    - macos
+    # macos (Intel) has tasks of its own below.
     - macos_arm64
     - ubuntu2404
     - ubuntu2404_arm64
@@ -24,6 +24,26 @@ tasks:
       - "--cxxopt=-std=c++17"
       - "--host_cxxopt=-std=c++17"
     test_flags: *cxx17
+    build_targets:
+      - "@samtools//..."
+    test_targets:
+      - "@samtools//..."
+  # run_tests on Intel macOS, with one more flag. Apple clang adds -I/usr/local/include to every
+  # compile, ahead of the -isystem paths that Bazel 7 and 8 give a library's `includes` (Bazel 9
+  # gives them -I, which comes first). Intel Macs keep Homebrew there, so its headers can stand in
+  # for a dependency's own: with Homebrew's OpenSSL 3 headers in that folder, every compile of
+  # BoringSSL, which htslib's default arm builds, failed on Bazel 7.4.0. The flag hides that one
+  # folder from sandboxed actions, as BoringSSL's own presubmit hides /usr/local
+  # (bazelbuild/bazel#10472).
+  run_tests_macos_intel:
+    name: Run test targets on Intel macOS
+    platform: macos
+    bazel: ${{ bazel }}
+    build_flags: &intel_mac
+      - "--cxxopt=-std=c++17"
+      - "--host_cxxopt=-std=c++17"
+      - "--sandbox_block_path=/usr/local/include"
+    test_flags: *intel_mac
     build_targets:
       - "@samtools//..."
     test_targets:
@@ -57,7 +77,7 @@ bcr_test_module:
   matrix:
     platform:
       - debian13
-      - macos
+      # macos (Intel) has a task of its own below.
       - macos_arm64
       - ubuntu2404
       - ubuntu2404_arm64
@@ -76,5 +96,16 @@ bcr_test_module:
       # only the host one is needed.
       test_flags:
         - "--host_cxxopt=-std=c++17"
+      test_targets:
+        - "//..."
+    # On Intel macOS with run_tests_macos_intel's flag: the genrules build samtools, and BoringSSL
+    # through htslib's default arm, for the exec configuration.
+    run_tests_macos_intel:
+      name: Run test module on Intel macOS
+      platform: macos
+      bazel: ${{ bazel }}
+      test_flags:
+        - "--host_cxxopt=-std=c++17"
+        - "--sandbox_block_path=/usr/local/include"
       test_targets:
         - "//..."
