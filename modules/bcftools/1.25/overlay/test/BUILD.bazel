@@ -220,6 +220,41 @@ cc_test(
     }),
 )
 
+# The same check for the bcftools the genrules run, built for the exec configuration. If the flag
+# stops reaching that configuration, the plugin smoke tests still build and pass with the plugins
+# off, and only this test turns red.
+genrule(
+    name = "flag_wiring_exec_run",
+    outs = ["smoke/flag_wiring_exec.out"],
+    # A plugin folder that doesn't exist keeps the host's plugins out of the run. Both arms exit 1,
+    # so only the output tells them apart.
+    cmd = """
+o=$$(BCFTOOLS_PLUGINS=$(@D)/no-plugins $(execpath //:bcftools) plugin -l 2>&1) || true
+case $$o in
+*"No functional bcftools plugins were found"*) echo true ;;
+*"unrecognized command 'plugin'"*) echo false ;;
+*) printf '%s\\n' "$$o" ;;
+esac > $@
+""",
+    tools = ["//:bcftools"],
+)
+
+genrule(
+    name = "flag_wiring_exec_expected",
+    outs = ["smoke/flag_wiring_exec.expected"],
+    cmd = select({
+        ":plugins_on": "echo true > $@",
+        "//conditions:default": "echo false > $@",
+    }),
+)
+
+diff_test(
+    name = "flag_wiring_exec",
+    size = "small",
+    file1 = "smoke/flag_wiring_exec.out",
+    file2 = "smoke/flag_wiring_exec.expected",
+)
+
 config_setting(
     name = "plugins_on",
     flag_values = {"//:bcftools-plugins": "true"},
