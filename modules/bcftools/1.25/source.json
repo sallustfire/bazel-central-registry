@@ -19,7 +19,7 @@
         "headers_only.bzl": "sha256-n200qMMnjjDyqfGKNW00iDBHqXmUvZz8GJ9G410GRIA=",
         "plugins/BUILD.bazel": "sha256-lxvZyQUTcjc2wHjfCcAsUPZO6uDi1jaavOTicdXxUfI=",
         "plugins/LICENSE.bankers": "sha256-otuvoRCRHgdtuJtD4WzEMEHkQsDRg3AsOk7tDhN/tpQ=",
-        "test/BUILD.bazel": "sha256-GAtmq2G5X2VFAUmuZxoqjjy1XT6FBUeu/CwFHXMLTA4=",
+        "test/BUILD.bazel": "sha256-I3kDEG15v1LYAnsroDJjvxpgk0+QaWRA/fUop+HIAVs=",
         "test/flag_wiring.c": "sha256-1waXvJ6ZC993n3F1VPxI3NRjDfcESDkfjhyExTqRGfk=",
         "test/plugin-lv.expected": "sha256-y98UOvQv5lvgKTx3gBVk+ZpXB365M5dNcxeJGkxyRbs="
     }
