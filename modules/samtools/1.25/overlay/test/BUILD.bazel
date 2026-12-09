@@ -1,0 +1,447 @@
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# The Makefile's test/test.o, linked into every unit test.
+cc_library(
+    name = "test",
+    testonly = True,
+    srcs = ["test.c"],
+    hdrs = ["test.h"],
+    local_defines = select({
+        "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
+        "//conditions:default": [],
+    }),
+    # Six of the seven tests #include the samtools source they test rather than link it.
+    textual_hdrs = [
+        "//:bam_sort.c",
+        "//:bam_split.c",
+    ],
+    deps = [
+        "//:config",
+        "//:libst",
+        "@htslib",
+    ] + select({
+        # MinGW has no <regex.h>, which bam_split.c includes.
+        "@platforms//os:windows": ["@tre//:posix"],
+        "//conditions:default": [],
+    }),
+    # The Makefile links test.o as an object. From an archive, GNU ld leaves it out of a test that
+    # calls nothing in it, and libst's sam_opts.o, linked after it, then lacks samtools_version().
+    alwayslink = True,
+)
+
+cc_test(
+    name = "test_rtrans_build",
+    size = "small",
+    srcs = ["merge/test_rtrans_build.c"],
+    linkopts = select({
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        # The Makefile links every unit test with it, without a probe.
+        "//conditions:default": ["-lpthread"],
+    }),
+    local_defines = select({
+        "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        ":test",
+        "//:config",
+        "//:libst",
+        "//:linkopts",
+        "@htslib",
+    ],
+)
+
+cc_test(
+    name = "test_trans_tbl_init",
+    size = "small",
+    srcs = ["merge/test_trans_tbl_init.c"],
+    linkopts = select({
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        "//conditions:default": ["-lpthread"],
+    }),
+    local_defines = select({
+        "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        ":test",
+        "//:config",
+        "//:libst",
+        "//:linkopts",
+        "@htslib",
+    ] + select({
+        # MinGW has no <regex.h>, which this test includes.
+        "@platforms//os:windows": ["@tre//:posix"],
+        "//conditions:default": [],
+    }),
+)
+
+# The rest write temporaries in their working directory, or into the path upstream's check target
+# passes, so each runs through staging_launcher.c. The program it runs is the testonly binary beside
+# it, built in the test's own configuration.
+
+cc_test(
+    name = "test_bam_translate",
+    size = "small",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath :test_bam_translate_program)",
+        "test/merge",
+        "--",
+        "test/merge/test_bam_translate.tmp",
+    ],
+    data = [":test_bam_translate_program"],
+)
+
+cc_binary(
+    name = "test_bam_translate_program",
+    testonly = True,
+    srcs = ["merge/test_bam_translate.c"],
+    linkopts = select({
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        "//conditions:default": ["-lpthread"],
+    }),
+    local_defines = select({
+        "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        ":test",
+        "//:config",
+        "//:libst",
+        "//:linkopts",
+        "@htslib",
+    ],
+)
+
+cc_test(
+    name = "test_count_rg",
+    size = "small",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath :test_count_rg_program)",
+        "--",
+    ],
+    data = [":test_count_rg_program"],
+)
+
+cc_binary(
+    name = "test_count_rg_program",
+    testonly = True,
+    srcs = ["split/test_count_rg.c"],
+    linkopts = select({
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        "//conditions:default": ["-lpthread"],
+    }),
+    local_defines = select({
+        "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        ":test",
+        "//:config",
+        "//:libst",
+        "//:linkopts",
+        "@htslib",
+    ],
+)
+
+cc_test(
+    name = "test_expand_format_string",
+    size = "small",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath :test_expand_format_string_program)",
+        "--",
+    ],
+    data = [":test_expand_format_string_program"],
+)
+
+cc_binary(
+    name = "test_expand_format_string_program",
+    testonly = True,
+    srcs = ["split/test_expand_format_string.c"],
+    linkopts = select({
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        "//conditions:default": ["-lpthread"],
+    }),
+    local_defines = select({
+        "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        ":test",
+        "//:config",
+        "//:libst",
+        "//:linkopts",
+        "@htslib",
+    ],
+)
+
+cc_test(
+    name = "test_filter_header_rg",
+    size = "small",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath :test_filter_header_rg_program)",
+        "--",
+    ],
+    data = [":test_filter_header_rg_program"],
+)
+
+cc_binary(
+    name = "test_filter_header_rg_program",
+    testonly = True,
+    srcs = ["split/test_filter_header_rg.c"],
+    linkopts = select({
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        "//conditions:default": ["-lpthread"],
+    }),
+    local_defines = select({
+        "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        ":test",
+        "//:config",
+        "//:libst",
+        "//:linkopts",
+        "@htslib",
+    ],
+)
+
+cc_test(
+    name = "test_parse_args",
+    size = "small",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath :test_parse_args_program)",
+        "--",
+    ],
+    data = [":test_parse_args_program"],
+)
+
+cc_binary(
+    name = "test_parse_args_program",
+    testonly = True,
+    srcs = ["split/test_parse_args.c"],
+    linkopts = select({
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        "//conditions:default": ["-lpthread"],
+    }),
+    local_defines = select({
+        "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        ":test",
+        "//:config",
+        "//:libst",
+        "//:linkopts",
+        "@htslib",
+    ],
+)
+
+# Built so that //... proves it compiles; upstream's test.pl runs it.
+cc_binary(
+    name = "vcf-miniview",
+    testonly = True,
+    srcs = ["vcf-miniview.c"],
+    linkopts = select({
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        "//conditions:default": ["-lpthread"],
+    }),
+    local_defines = select({
+        "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        "//:config",
+        "//:linkopts",
+        "@htslib",
+    ],
+)
+
+# Smoke tests of samtools and wgsim, run alone on upstream's test data. Each samtools output is
+# compared with the file upstream's test.pl expects. wgsim's, which upstream doesn't test, are
+# compared with what upstream's configure-built wgsim wrote from the same seed. The genrules build
+# the programs for the exec configuration, which takes this module's flags but not --dynamic_mode.
+
+genrule(
+    name = "dict_run",
+    srcs = ["dat/dict.fa"],
+    outs = ["smoke/dict.out"],
+    cmd = "$(execpath //:samtools) dict -a hf37d5 -s 'Homo floresiensis' -u ftp://example.com/hf37d5.fa.gz $(execpath dat/dict.fa) > $@",
+    tools = ["//:samtools"],
+)
+
+diff_test(
+    name = "dict",
+    size = "small",
+    file1 = "smoke/dict.out",
+    file2 = "dat/dict.out",
+)
+
+genrule(
+    name = "sort_run",
+    srcs = ["large_pos/longref_name.sam"],
+    outs = ["smoke/longref.sorted.sam"],
+    cmd = "$(execpath //:samtools) sort -O sam --no-PG -m 10M $(execpath large_pos/longref_name.sam) > $@",
+    tools = ["//:samtools"],
+)
+
+diff_test(
+    name = "sort",
+    size = "small",
+    file1 = "smoke/longref.sorted.sam",
+    file2 = "large_pos/longref.sam",
+)
+
+genrule(
+    name = "depth_run",
+    srcs = ["large_pos/longref.sam"],
+    outs = ["smoke/longref.depth"],
+    cmd = "$(execpath //:samtools) depth $(execpath large_pos/longref.sam) > $@",
+    tools = ["//:samtools"],
+)
+
+diff_test(
+    name = "depth",
+    size = "small",
+    file1 = "smoke/longref.depth",
+    file2 = "large_pos/depth.expected.out",
+)
+
+genrule(
+    name = "coverage_run",
+    srcs = ["dat/sample.sam"],
+    outs = ["smoke/sample.coverage"],
+    cmd = "$(execpath //:samtools) coverage $(execpath dat/sample.sam) > $@",
+    tools = ["//:samtools"],
+)
+
+diff_test(
+    name = "coverage",
+    size = "small",
+    file1 = "smoke/sample.coverage",
+    file2 = "coverage/1.expected",
+)
+
+genrule(
+    name = "idxstats_run",
+    srcs = ["dat/test_input_1_a.sam"],
+    outs = ["smoke/test_input_1_a.idxstats"],
+    cmd = "$(execpath //:samtools) idxstats $(execpath dat/test_input_1_a.sam) > $@",
+    tools = ["//:samtools"],
+)
+
+diff_test(
+    name = "idxstats",
+    size = "small",
+    file1 = "smoke/test_input_1_a.idxstats",
+    file2 = "idxstats/test_input_1_a.bam.expected",
+)
+
+genrule(
+    name = "merge_run",
+    srcs = [
+        "large_pos/longref.sam",
+        "large_pos/longref2.sam",
+    ],
+    outs = ["smoke/longref.merged.sam"],
+    cmd = "$(execpath //:samtools) merge -O sam --no-PG - $(execpath large_pos/longref.sam) $(execpath large_pos/longref2.sam) > $@",
+    tools = ["//:samtools"],
+)
+
+diff_test(
+    name = "merge",
+    size = "small",
+    file1 = "smoke/longref.merged.sam",
+    file2 = "large_pos/merge.expected.sam",
+)
+
+genrule(
+    name = "view_run",
+    srcs = ["large_pos/longref.sam"],
+    outs = ["smoke/longref.view.sam"],
+    cmd = "$(execpath //:samtools) view -h --no-PG $(execpath large_pos/longref.sam) > $@",
+    tools = ["//:samtools"],
+)
+
+diff_test(
+    name = "view",
+    size = "small",
+    file1 = "smoke/longref.view.sam",
+    file2 = "large_pos/longref.sam",
+)
+
+genrule(
+    name = "wgsim_run",
+    srcs = ["dat/mpileup.ref.fa"],
+    outs = [
+        "smoke/wgsim.read1.fq",
+        "smoke/wgsim.read2.fq",
+        "smoke/wgsim.mutations.txt",
+    ],
+    # wgsim skips reference sequences shorter than its default outer distance plus three standard
+    # deviations, 650 bases; this one has 4,200.
+    cmd = "$(execpath //misc:wgsim) -N 3 -S 7 $(execpath dat/mpileup.ref.fa) $(execpath smoke/wgsim.read1.fq) $(execpath smoke/wgsim.read2.fq) > $(execpath smoke/wgsim.mutations.txt)",
+    tools = ["//misc:wgsim"],
+)
+
+diff_test(
+    name = "wgsim_read1",
+    size = "small",
+    file1 = "smoke/wgsim.read1.fq",
+    file2 = "wgsim/read1.expected.fq",
+)
+
+diff_test(
+    name = "wgsim_read2",
+    size = "small",
+    file1 = "smoke/wgsim.read2.fq",
+    file2 = "wgsim/read2.expected.fq",
+)
+
+diff_test(
+    name = "wgsim_mutations",
+    size = "small",
+    file1 = "smoke/wgsim.mutations.txt",
+    file2 = "wgsim/mutations.expected.txt",
+)
+
+# Runs samtools in the target configuration, so it follows --dynamic_mode.
+cc_test(
+    name = "flag_wiring",
+    size = "small",
+    srcs = ["flag_wiring.c"],
+    # The arm from the flag itself rather than the root package's settings, so a select() there
+    # that stops following the flag turns this test red.
+    args = ["$(rlocationpath //:samtools)"] + select({
+        ":curses_on": ["curses=yes"],
+        "//conditions:default": ["curses=no"],
+    }),
+    data = ["//:samtools"],
+    # MinGW-w64 has neither fork nor <spawn.h>.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
+config_setting(
+    name = "curses_on",
+    flag_values = {"//:curses": "true"},
+    visibility = ["//visibility:private"],
+)
