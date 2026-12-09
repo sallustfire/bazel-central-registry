@@ -29,13 +29,26 @@ tasks:
       - "@bcftools//..."
     test_targets:
       - "@bcftools//..."
-  # bcftools-plugins defaults to true, so no other job builds its false arm.
+  # bcftools-plugins defaults to true, so no job but these two builds its false arm.
   plugins_off:
     name: "Build/test with every flag false"
     platform: ubuntu2404
     bazel: 9.x
     build_flags: &flags_off
       - "--@bcftools//:bcftools-plugins=false"
+    test_flags: *flags_off
+    build_targets:
+      - "@bcftools//..."
+    test_targets:
+      - "@bcftools//..."
+  # The same on rolling, which applies bool_flag's default scope, "target": there the flag reaches
+  # the bcftools that the smoke tests' genrules build for the exec configuration only through its
+  # "universal" scope, and test:flag_wiring_exec checks that it does.
+  plugins_off_rolling:
+    name: "Build/test with every flag false on rolling"
+    platform: ubuntu2404
+    bazel: rolling
+    build_flags: *flags_off
     test_flags: *flags_off
     build_targets:
       - "@bcftools//..."
