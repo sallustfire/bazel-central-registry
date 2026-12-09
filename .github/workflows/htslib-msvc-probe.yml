@@ -2,7 +2,8 @@
 # Microsoft's own compiler (cl.exe, Bazel's default Windows toolchain) on GitHub Windows runners,
 # one job each:
 #
-# - htslib 1.25 from the fork's htslib-1.25-msvc-fix commit named below;
+# - htslib 1.25 from the fork's htslib-1.25-htscodecs-msvc commit named below, with htscodecs
+#   1.6.7, which it depends on, from the fork's htscodecs-1.6.7 commit;
 # - htscodecs 1.6.7 from the fork's htscodecs-1.6.7 commit named below.
 #
 # Each registry is read over HTTPS ahead of the public registry, as a consumer of a registry would.
@@ -29,10 +30,12 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The registry tree under test: the fork's htslib-1.25-msvc-fix branch head, pinned. It is
-  # htslib-1.25-flag-scope with one commit on top that fixes the build with cl.exe.
-  HTSLIB_REGISTRY_COMMIT: b1f496f3d565e1e3da8411913f97905a1b06368d
-  # The fork's htscodecs-1.6.7 branch head, pinned.
+  # The registry tree under test: the fork's htslib-1.25-htscodecs-msvc branch head, pinned. It is
+  # htslib-1.25-htscodecs-v2 (htslib built against the htscodecs module) with one commit on top
+  # that fixes the build with cl.exe.
+  HTSLIB_REGISTRY_COMMIT: dc9175e514cfb3b14dff38348aff57fbde0238ca
+  # The fork's htscodecs-1.6.7 branch head, pinned. htslib 1.25 depends on htscodecs 1.6.7, which
+  # only this commit's registry holds, so the htslib job reads it too.
   HTSCODECS_REGISTRY_COMMIT: 1feb51e5128b7d22f7b7704862d642015f337464
   # Git Bash must pass Bazel labels such as //... through unchanged.
   MSYS_NO_PATHCONV: "1"
@@ -69,8 +72,9 @@ jobs:
           echo "W=$W" >> "$GITHUB_ENV"
           echo "Probe commit: $GITHUB_SHA"
           echo "Registry commit under test: $HTSLIB_REGISTRY_COMMIT"
-          echo "htslib-1.25-msvc-fix now (information only):"
-          git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/htslib-1.25-msvc-fix || true
+          echo "htscodecs registry commit: $HTSCODECS_REGISTRY_COMMIT"
+          echo "htslib-1.25-htscodecs-msvc now (information only):"
+          git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/htslib-1.25-htscodecs-msvc || true
 
       - name: Record the toolchain (Visual Studio, cl.exe, bash, Bazel)
         run: |
@@ -93,13 +97,16 @@ jobs:
             echo "- Visual Studio: $VSVER"
             echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
             echo "- Registry commit: \`$HTSLIB_REGISTRY_COMMIT\`"
+            echo "- htscodecs registry commit: \`$HTSCODECS_REGISTRY_COMMIT\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Write the consumer's registry settings
         run: |
           R="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$HTSLIB_REGISTRY_COMMIT"
+          RC="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$HTSCODECS_REGISTRY_COMMIT"
           {
             echo "common --registry=$R"
+            echo "common --registry=$RC"
             echo "common --registry=https://bcr.bazel.build"
             echo "common --lockfile_mode=update"
             echo "build --verbose_failures"
@@ -181,17 +188,21 @@ jobs:
           echo "- 3 GB seek: exit $rc" >> "$GITHUB_STEP_SUMMARY"
           exit $rc
 
-      - name: Check htslib's registry files came from the pinned commit
+      - name: Check htslib's and htscodecs' registry files came from their pinned commits
         working-directory: ${{ env.W }}/consumer
         run: |
-          python - "MODULE.bazel.lock" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$HTSLIB_REGISTRY_COMMIT/" <<'PY'
+          python - "MODULE.bazel.lock" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/" "$HTSLIB_REGISTRY_COMMIT" "$HTSCODECS_REGISTRY_COMMIT" <<'PY'
           import json, sys
-          lock = json.load(open(sys.argv[1])); want = sys.argv[2]
-          urls = [u for u, v in lock.get("registryFileHashes", {}).items() if v and "/modules/htslib/1.25/" in u]
-          for u in urls: print(u)
-          bad = [u for u in urls if not u.startswith(want)]
-          if not urls or bad: sys.exit("htslib 1.25 was not read from the pinned commit: %r" % (bad or "no entries"))
-          print("htslib 1.25: %d registry files, all from the pinned commit" % len(urls))
+          lock = json.load(open(sys.argv[1])); base = sys.argv[2]
+          for mod, commit in (("htslib/1.25", sys.argv[3]), ("htscodecs/1.6.7", sys.argv[4])):
+              want = base + commit + "/"
+              # A registry that lacks the module records "not found" for it.
+              urls = [u for u, v in lock.get("registryFileHashes", {}).items()
+                      if v and v != "not found" and "/modules/%s/" % mod in u]
+              for u in urls: print(u)
+              bad = [u for u in urls if not u.startswith(want)]
+              if not urls or bad: sys.exit("%s was not read from its pinned commit: %r" % (mod, bad or "no entries"))
+              print("%s: %d registry files, all from the pinned commit" % (mod, len(urls)))
           PY
 
       - name: Test module (presubmit bcr_test_module task)
@@ -211,9 +222,10 @@ jobs:
           echo "- Test module: $(grep -E '^Executed .* tests?' "$W/testmodule.txt" | tail -1)" >> "$GITHUB_STEP_SUMMARY"
 
       # Last, as it rebuilds htslib's own sources with other flags. Bazel's MSVC toolchain compiles
-      # at warning level 1, which hides C4013 (a function called with no declaration in scope, which
-      # cl.exe then takes to return int, so a returned pointer loses its upper half) and C4133
-      # (incompatible pointer types). This raises both to level 1 for htslib's own sources only.
+      # at warning level 1. That hides C4013, a level-3 warning (a function called with no
+      # declaration in scope, which cl.exe then takes to return int, so a returned pointer loses its
+      # upper half). Microsoft lists C4133 (incompatible pointer types) at levels 1 and 3, so level 1
+      # shows only some of its cases. This raises both to level 1 for htslib's own sources only.
       - name: Report cl.exe warnings in htslib's own sources (report only)
         if: always()
         continue-on-error: true
@@ -453,10 +465,15 @@ jobs:
         # head: the branch head this run expects (the job fails if the branch has moved);
         # base: the registry main commit the branch was built on, which the validator diffs against.
         include:
-          - branch: htslib-1.25-msvc-fix
+          - branch: htslib-1.25-htscodecs-msvc
             module: htslib
             version: "1.25"
-            head: b1f496f3d565e1e3da8411913f97905a1b06368d
+            head: dc9175e514cfb3b14dff38348aff57fbde0238ca
+            base: 563e930e57a7df84a3882a0319d50d6fe38a298c
+          - branch: htslib-1.25-htscodecs-v2
+            module: htslib
+            version: "1.25"
+            head: e9acd4c7f0fa06ab20978f5a26324fe3915632ca
             base: 563e930e57a7df84a3882a0319d50d6fe38a298c
           - branch: samtools-1.25-flag-scope
             module: samtools
