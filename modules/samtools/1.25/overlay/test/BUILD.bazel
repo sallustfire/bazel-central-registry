@@ -440,6 +440,37 @@ cc_test(
     }),
 )
 
+# The same check on samtools built for the exec configuration, as the smoke tests' genrules and a
+# consumer's genrule build it, copied out so that a test can run it: a flag that stops reaching
+# that configuration turns this test red.
+genrule(
+    name = "exec_samtools",
+    testonly = True,
+    outs = ["exec/samtools"],
+    cmd = "cp $(execpath //:samtools) $@",
+    executable = True,
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    tools = ["//:samtools"],
+)
+
+cc_test(
+    name = "exec_flag_wiring",
+    size = "small",
+    srcs = ["flag_wiring.c"],
+    args = ["$(rlocationpath :exec_samtools)"] + select({
+        ":curses_on": ["curses=yes"],
+        "//conditions:default": ["curses=no"],
+    }),
+    data = [":exec_samtools"],
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
+
 config_setting(
     name = "curses_on",
     flag_values = {"//:curses": "true"},
