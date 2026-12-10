@@ -1,0 +1,513 @@
+# A CI probe, not a module draft. It builds and tests the four modules from this fork on GitHub's
+# Arm Linux runners (ubuntu-24.04-arm), which no earlier run covered: GCC and GNU binutils for
+# aarch64 and glibc on Arm. The modules' presubmits list ubuntu2404_arm64, and htscodecs and htslib
+# carry Arm code that no other platform of theirs compiles this way: htscodecs' rANS 32x16 NEON
+# codec and its run-time check for it (getauxval on Linux, a fixed answer on macOS), and htslib's
+# NEON nibble2base, which it selects at start-up only where configure found getauxval and
+# constructor attributes. On Apple Silicon both build with Apple clang and take macOS's branch.
+#
+# Each job is one row of a module's own presubmit.yml on ubuntu2404_arm64: its run_tests task, with
+# that task's flags and targets, then its bcr_test_module task. Two extra rows build every flag
+# false, an arm the presubmits run only on x86 Linux, as the macOS probe does. The registry is the
+# module branch's commit, pinned below, read over HTTPS ahead of the public registry, as the
+# registry's own presubmit and any consumer would read it; the htslib, samtools and bcftools rows
+# read the htscodecs branch's commit second, since their htslib takes htscodecs as a module of its
+# own and neither the branch nor the BCR carries it. The pins are the macOS probe's
+# (ci-probe/macos-1.25 at 25ee7657), so both probes test the same four drafts.
+#
+# Bazel is pinned to 9.3.3, the newest release on the 9.x track when this was written, and to
+# 7.4.0, the modules' declared floor. Test timeouts are the modules' own, as the registry runs them;
+# the Test step lists each test's time so the margin to its limit shows. The job limit, 180
+# minutes, leaves room for the slowest row (bcftools: BoringSSL, curl and its test script).
+#
+# It sits on a branch of its own, made from the fork's main with this one file added, so it shares
+# no file or branch with the macOS, MSVC or config.h probes. Its concurrency group is its own and
+# keeps a run that is going: a newer run on this branch waits for it, and a re-run of an older one
+# waits too rather than cancelling the newer. No workflow from main runs on such a push. It uses no
+# secret, and its token can only read (the last job also reads this run's list of jobs).
+name: Linux Arm probe (htscodecs 1.6.7, htslib, samtools, bcftools 1.25)
+
+on:
+  push:
+    branches:
+      - ci-probe/linux-arm-1.25
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-arm-probe-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # The registry commits under test: each module branch's head on this fork, pinned, the same four
+  # that the macOS probe pins.
+  # htscodecs-1.6.7-upstream-drivers: htscodecs 1.6.7 with upstream's six test scripts on top as
+  # sh_tests in @htscodecs//tests. The htslib, samtools and bcftools rows read it too, after their
+  # own commit.
+  HTSCODECS_REGISTRY_COMMIT: 35587cc6474d53f36d42936810f83a84f4c259bf
+  # htslib-1.25-upstream-drivers: htslib built against the htscodecs module, with upstream's eight
+  # script-driven test suites (test.pl and the seven .tst drivers) as sh_tests in @htslib//test.
+  HTSLIB_REGISTRY_COMMIT: ec251cc0efe41f43e68d034c711a62c57b00d46e
+  # samtools-1.25-unbundled-drivers: samtools on the htscodecs-based htslib 1.25, with upstream's
+  # test.pl and six regression runs as tests in @samtools//test.
+  SAMTOOLS_REGISTRY_COMMIT: 6393401636416124b5c50735ae4e14f44e7a4fad
+  # bcftools-1.25-unbundled-drivers: bcftools on the same htslib 1.25, with upstream's test.pl as a
+  # test in @bcftools//test.
+  BCFTOOLS_REGISTRY_COMMIT: 99970f6dde6b85d573104b3885734dd73ce6a1aa
+  # Bazelisk, always this release, checked against these SHA-256 sums (amd64 only for a run of the
+  # step scripts off a runner).
+  BAZELISK_VERSION: v1.28.1
+  BAZELISK_SHA256_LINUX_ARM64: 8ded44b58a0d9425a4178af26cf17693feac3b87bdcfef0a2a0898fcd1afc9f2
+  BAZELISK_SHA256_LINUX_AMD64: 22e7d3a188699982f661cf4687137ee52d1f24fec1ec893d91a6c4d791a75de8
+
+jobs:
+  arm:
+    name: ${{ matrix.module }} ${{ matrix.runner }}, Bazel ${{ matrix.bazel }}, ${{ matrix.flags }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [htscodecs, htslib, samtools, bcftools]
+        runner: [ubuntu-24.04-arm]
+        # The newest release and the modules' declared floor.
+        bazel: ["9.3.3", "7.4.0"]
+        flags: [defaults]
+        # Every flag false (bzip2 among them), as the presubmits' x86-only flags_off tasks.
+        include:
+          - { module: htscodecs, runner: ubuntu-24.04-arm, bazel: "9.3.3", flags: flags-off }
+          - { module: htslib, runner: ubuntu-24.04-arm, bazel: "9.3.3", flags: flags-off }
+    defaults:
+      run:
+        shell: bash
+    env:
+      MODULE: ${{ matrix.module }}
+      FLAG_SET: ${{ matrix.flags }}
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+    steps:
+      # A runner label that ever gave an x86 machine would pass every other step and test nothing
+      # of Arm.
+      - name: Check the runner is Arm Linux
+        run: |
+          echo "uname: $(uname -s) $(uname -m)"
+          if [ "$(uname -s)" != Linux ] || [ "$(uname -m)" != aarch64 ]; then
+            echo "::error::expected Linux on aarch64, got $(uname -s) $(uname -m)"; exit 1
+          fi
+
+      - name: Choose the presubmit row (registries, flags, targets)
+        run: |
+          CXX17="--cxxopt=-std=c++17 --host_cxxopt=-std=c++17"
+          # OFF_SKIPPED: how many of the module's tests are incompatible with every flag false.
+          OFF_SKIPPED=0
+          case "$MODULE" in
+            htscodecs)
+              VERSION=1.6.7; PINS="$HTSCODECS_REGISTRY_COMMIT"; TESTS=7
+              FLAGS=""; TM_FLAGS=""
+              OFF="--@htscodecs//:bz2=false"; OFF_SKIPPED=2 ;;
+            htslib)
+              VERSION=1.25; PINS="$HTSLIB_REGISTRY_COMMIT $HTSCODECS_REGISTRY_COMMIT"; TESTS=30
+              FLAGS="$CXX17"; TM_FLAGS=""
+              OFF="--@htslib//:bz2=false --@htslib//:lzma=false --@htslib//:libdeflate=false --@htslib//:libcurl=false" ;;
+            samtools)
+              VERSION=1.25; PINS="$SAMTOOLS_REGISTRY_COMMIT $HTSCODECS_REGISTRY_COMMIT"; TESTS=26
+              FLAGS="$CXX17"; TM_FLAGS="--host_cxxopt=-std=c++17"
+              OFF="--@samtools//:curses=false" ;;
+            bcftools)
+              VERSION=1.25; PINS="$BCFTOOLS_REGISTRY_COMMIT $HTSCODECS_REGISTRY_COMMIT"; TESTS=14
+              FLAGS="$CXX17"; TM_FLAGS="--host_cxxopt=-std=c++17"
+              OFF="--@bcftools//:bcftools-plugins=false" ;;
+            *) echo "::error::unknown module $MODULE"; exit 1 ;;
+          esac
+          # The flags_off tasks set only the module's own flags; htscodecs' test module runs them
+          # too (its flags_off_rolling task), and here every module's does.
+          SKIPPED=0
+          if [ "$FLAG_SET" = flags-off ]; then FLAGS="$OFF"; TM_FLAGS="$OFF"; SKIPPED="$OFF_SKIPPED"; fi
+          W="$RUNNER_TEMP/w"
+          mkdir -p "$W/consumer" "$W/bin"
+          {
+            echo "VERSION=$VERSION"
+            echo "TESTS=$TESTS"
+            echo "SKIPPED=$SKIPPED"
+            echo "PINS=$PINS"
+            echo "FLAGS=$FLAGS"
+            echo "TM_FLAGS=$TM_FLAGS"
+            echo "W=$W"
+            # Each Bazel run gets no system or user rc, and an output root of its own.
+            echo "BZL_STARTUP=--nosystem_rc --nohome_rc --output_user_root=$RUNNER_TEMP/b"
+          } | tee -a "$GITHUB_ENV"
+          echo "$W/bin" >> "$GITHUB_PATH"
+
+      - name: Record the toolchain (image, CPU, GCC, binutils, glibc, Bazel)
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}; machine $(uname -m); kernel $(uname -r)"
+          OS="$(sed -n 's/^PRETTY_NAME=//p' /etc/os-release | tr -d '"')"; echo "OS: $OS"
+          echo "CPUs: $(nproc); memory: $(free -m | awk '/^Mem:/ { print $2 " MB" }')"
+          df -h "$RUNNER_TEMP" | tail -1
+          lscpu 2>/dev/null | grep -E '^(Vendor ID|Model name|Model|Stepping|Flags):' || true
+          FEAT="$(grep -m1 -E '^Features' /proc/cpuinfo | sed 's/^Features[[:space:]]*:[[:space:]]*//' || true)"
+          echo "CPU features: $FEAT"
+          # Bazel's automatic C toolchain takes gcc from PATH unless CC is set.
+          echo "CC=${CC:-unset}; gcc: $(command -v gcc || echo none); clang: $(command -v clang || echo none)"
+          GCC="$(gcc --version | sed -n 1p)"; echo "gcc: $GCC"
+          gcc -Q --help=target 2>/dev/null | grep -E '^[[:space:]]+-m(arch|cpu|tune)=' || true
+          # The predefined macros that pick the Arm code paths: __ARM_NEON gates htscodecs' NEON codec
+          # and htslib's NEON nibble2base.
+          echo | gcc -dM -E - | grep -E '#define (__aarch64__|__ARM_NEON|__ARM_ARCH|__ARM_FEATURE_[A-Z0-9_]+) ' | sort || true
+          LD="$(ld --version | sed -n 1p)"; echo "ld: $LD"
+          echo "ar: $(ar --version | sed -n 1p)"
+          LIBC="$(ldd --version 2>&1 | sed -n 1p)"; echo "libc: $LIBC"
+          case "$(uname -m)" in
+            aarch64) A=linux-arm64; SUM="$BAZELISK_SHA256_LINUX_ARM64" ;;
+            x86_64) A=linux-amd64; SUM="$BAZELISK_SHA256_LINUX_AMD64" ;;
+            *) echo "::error::unknown machine $(uname -m)"; exit 1 ;;
+          esac
+          curl -fsSL --retry 3 -o "$W/bin/bazelisk" \
+            "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-$A"
+          GOT="$(sha256sum "$W/bin/bazelisk" | cut -d' ' -f1)"
+          [ "$GOT" = "$SUM" ] || { echo "::error::bazelisk-$A has SHA-256 $GOT, expected $SUM"; exit 1; }
+          chmod +x "$W/bin/bazelisk"
+          echo "Installed Bazelisk $BAZELISK_VERSION ($A) at $W/bin, ahead of any on the image"
+          BL="$("$W/bin/bazelisk" version 2>/dev/null | sed -n 's/^Build label: //p')"
+          echo "Bazel: $BL"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel $BL, expected $USE_BAZEL_VERSION"; exit 1; }
+          {
+            echo "### $MODULE $VERSION, $FLAG_SET, Bazel $USE_BAZEL_VERSION, $(uname -m)"
+            echo "- Bazel: $BL; runner image ${ImageOS:-?} ${ImageVersion:-?}; $OS; $(nproc) CPUs"
+            echo "- $GCC; $LD; $LIBC"
+            echo "- CPU features: $FEAT"
+            echo "- Registry commits: \`$PINS\`"
+            echo "- Flags: \`${FLAGS:-none}\`; test module flags: \`${TM_FLAGS:-none}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Write a fresh consumer of the module
+        run: |
+          cd "$W/consumer"
+          printf 'bazel_dep(name = "%s", version = "%s")\n' "$MODULE" "$VERSION" > MODULE.bazel
+          : > BUILD.bazel
+          {
+            for c in $PINS; do echo "common --registry=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$c"; done
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "build --verbose_failures"
+          } > .bazelrc
+          cat MODULE.bazel .bazelrc
+
+      - name: Resolve the module graph
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          # shellcheck disable=SC2086 # the startup options and flags are word lists.
+          bazelisk $BZL_STARTUP mod graph > "$W/graph.txt"
+          grep -oE '[a-z_0-9]+@[0-9][^ ]*' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+
+      - name: Build (presubmit run_tests flags and targets, every failure in one pass)
+        id: build
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          # shellcheck disable=SC2086 # the startup options and flags are word lists.
+          bazelisk $BZL_STARTUP build --keep_going $FLAGS -- "@$MODULE//..." 2>&1 | tee "$W/build.txt" || rc=$?
+          { grep -E '^ERROR: ' "$W/build.txt" || true; } > "$W/build-errors.txt"
+          { grep -E '(error|warning): ' "$W/build.txt" | grep -E '\.(c|h|cc|cpp|S):[0-9]+' || true; } | sort -u > "$W/diagnostics.txt"
+          { grep -E 'undefined reference|multiple definition|relocation .* against|collect2: error|/ld: ' "$W/build.txt" || true; } | sort -u > "$W/link.txt"
+          echo "Build exit $rc"
+          cat "$W/build-errors.txt" "$W/link.txt"
+          {
+            echo "- Build: exit $rc, $(grep -c . "$W/build-errors.txt" || true) ERROR lines, $(grep -c 'error: ' "$W/diagnostics.txt" || true) compiler errors, $(grep -c 'warning: ' "$W/diagnostics.txt" || true) distinct warnings"
+            head -40 "$W/build-errors.txt" | sed 's/^/  - /'
+            head -20 "$W/link.txt" | sed 's/^/  - /'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      # Also after a failed build, as far as the configure step got; not when the build never ran.
+      - name: Show config.h as the configure checks wrote it on Arm Linux
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          # shellcheck disable=SC2086 # the startup options and flags are word lists.
+          H="$(bazelisk $BZL_STARTUP cquery $FLAGS --output=files "@$MODULE//:config_h" 2>/dev/null | grep -v -- '-exec' | sed -n 1p || true)"
+          if [ -z "$H" ] || [ ! -f "$H" ]; then echo "No config.h: the configure step did not finish."; exit 0; fi
+          echo "--- $H"; tee "$W/config.h" < "$H"
+          { echo "- $MODULE config.h, target configuration:"; echo; echo '```'; grep -E '^#' "$W/config.h" || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      # The Arm code is easy to lose without a test failing: htscodecs' NEON codec falls back to the
+      # plain 32x16 one, and htslib's nibble2base to the plain loop, wherever a macro or a probe
+      # result is missing. So the objects Bazel built for the target configuration are read for
+      # the code itself and for the run-time checks that select it.
+      - name: Check the Arm SIMD code is built and selectable
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          # shellcheck disable=SC2086 # the startup options and flags are word lists.
+          B="$(bazelisk $BZL_STARTUP info $FLAGS bazel-bin 2>/dev/null)"
+          # shellcheck disable=SC2012 # ls -d of two fixed names, of which one exists.
+          ext() { ls -d "$B/external/$1+" "$B/external/$1~" 2>/dev/null | sed -n 1p || true; }
+          rc=0
+          fail() { echo "::error::$*"; rc=1; }
+          # Every row builds htscodecs.
+          HC="$(ext htscodecs)"
+          [ -n "$HC" ] || { echo "::error::no htscodecs outputs under $B/external"; exit 1; }
+          find "$HC" -name '*.o' \( -name 'rANS_static32x16pr_neon.*' -o -name 'rANS_static4x16pr.*' \) | sort > "$W/hc-objs.txt"
+          grep -q '/rANS_static32x16pr_neon\.' "$W/hc-objs.txt" || fail "no object of rANS_static32x16pr_neon.c under $HC"
+          grep -q '/rANS_static4x16pr\.' "$W/hc-objs.txt" || fail "no object of rANS_static4x16pr.c under $HC"
+          NEON_FNS="rans_compress_O0_32x16_neon rans_compress_O1_32x16_neon rans_uncompress_O0_32x16_neon rans_uncompress_O1_32x16_neon"
+          while IFS= read -r o; do
+            case "$o" in
+              */rANS_static32x16pr_neon.*)
+                # The four NEON entry points are defined (an empty object means __ARM_NEON was off).
+                # Each listing goes to a file first: grep -q on a pipe can stop its writer early.
+                nm --defined-only "$o" | awk '$2 == "T" { print $3 }' > "$W/syms.txt"
+                for s in $NEON_FNS; do
+                  grep -qxF "$s" "$W/syms.txt" || fail "$o does not define $s"
+                done ;;
+              */rANS_static4x16pr.*)
+                # The dispatcher calls them, behind have_neon(), which on Linux reads getauxval.
+                nm -u "$o" | awk '{ print $2 }' > "$W/syms.txt"
+                for s in $NEON_FNS getauxval; do
+                  grep -qxF "$s" "$W/syms.txt" || fail "$o does not call $s"
+                done ;;
+            esac
+          done < "$W/hc-objs.txt"
+          echo "htscodecs objects read:"; sed "s|^$B/||" "$W/hc-objs.txt"
+          if [ "$MODULE" != htscodecs ]; then
+            HL="$(ext htslib)"
+            [ -n "$HL" ] || { echo "::error::no htslib outputs under $B/external"; exit 1; }
+            # nibble2base_neon is built only under BUILDING_SIMD_NIBBLE2BASE, which wants
+            # HAVE_ATTRIBUTE_CONSTRUCTOR, and selected at start-up only with HAVE_GETAUXVAL.
+            find "$HL" -name config.h -path '*private*' | sort > "$W/hl-config.txt"
+            [ -s "$W/hl-config.txt" ] || fail "no htslib config.h under $HL"
+            while IFS= read -r h; do
+              for d in HAVE_GETAUXVAL HAVE_ATTRIBUTE_CONSTRUCTOR; do
+                grep -qxE "#define $d 1" "$h" || fail "$h does not define $d 1"
+              done
+            done < "$W/hl-config.txt"
+            find "$HL" -name 'simd.*o' | sort > "$W/hl-objs.txt"
+            [ -s "$W/hl-objs.txt" ] || fail "no object of simd.c under $HL"
+            while IFS= read -r o; do
+              nm "$o" | awk '{ print $NF }' > "$W/syms.txt"
+              nm -u "$o" | awk '{ print $2 }' > "$W/undef.txt"
+              strings -a "$o" > "$W/strings.txt"
+              grep -qxF nibble2base_neon "$W/syms.txt" || fail "$o has no nibble2base_neon"
+              grep -qxF getauxval "$W/undef.txt" || fail "$o does not call getauxval"
+              grep -qF 'SIMD functions present: nibble2base.' "$W/strings.txt" || fail "$o does not list nibble2base"
+            done < "$W/hl-objs.txt"
+            echo "htslib config.h and objects read:"; sed "s|^$B/||" "$W/hl-config.txt" "$W/hl-objs.txt"
+          fi
+          if [ "$rc" = 0 ]; then V="NEON codec and its getauxval check present"; else V="FAILED"; fi
+          echo "- Arm SIMD code: $V ($(grep -c . "$W/hc-objs.txt" || true) htscodecs objects$( [ "$MODULE" = htscodecs ] || echo ", $(grep -c . "$W/hl-objs.txt" || true) htslib simd objects"))" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Record the compiler, archiver and linker Bazel used
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          for m in CppCompile CppArchive CppLink; do
+            # shellcheck disable=SC2086 # the startup options and flags are word lists.
+            bazelisk $BZL_STARTUP aquery $FLAGS --output=text "mnemonic('$m', deps(@$MODULE//...))" 2>/dev/null > "$W/aquery-$m.txt" || true
+            n=$(grep -c 'Command Line: (exec ' "$W/aquery-$m.txt" || true)
+            tools="$({ grep 'Command Line: (exec ' "$W/aquery-$m.txt" || true; } | sed -E 's/^.*Command Line: \(exec //; s/ .*$//' | sort | uniq -c | sed -E 's/^ *//' | tr '\n' ';')"
+            echo "$m: $n actions; tools: $tools"
+            echo "- $m: $n actions; tools: $tools" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Test (presubmit run_tests flags and targets)
+        id: test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          # shellcheck disable=SC2086 # the startup options and flags are word lists.
+          bazelisk $BZL_STARTUP test --keep_going $FLAGS --test_output=errors -- "@$MODULE//..." 2>&1 | tee "$W/test.txt" || rc=$?
+          { grep -E '^Executed .* tests?' "$W/test.txt" || true; } | tail -1 | tr -d '\r' > "$W/test-count.txt"
+          echo "- Module tests: exit $rc; $(grep . "$W/test-count.txt" || echo 'no test summary')" >> "$GITHUB_STEP_SUMMARY"
+          { grep -E ' (FAILED|TIMEOUT|NO STATUS)( |$)' "$W/test.txt" || true; } | sed -n "1,40p" | sed 's/^/  - /' >> "$GITHUB_STEP_SUMMARY"
+          # Each test's time, slowest first, so the margin to its timeout shows (Arm runners are
+          # slower than the x86 machines the limits were set on).
+          { grep -E ' (PASSED|FAILED|TIMEOUT) in [0-9.]+s$' "$W/test.txt" || true; } \
+            | sed -E 's/^(.*[^ ]) +(PASSED|FAILED|TIMEOUT) in ([0-9.]+)s$/\3 \2 \1/' | sort -rn > "$W/test-times.txt"
+          echo "Test times, slowest first:"; cat "$W/test-times.txt"
+          { echo "- Slowest tests:"; head -5 "$W/test-times.txt" | sed -E 's/^([0-9.]+) ([A-Z]+) (.*)$/  - \3: \1 s, \2/'; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] || exit $rc
+          # Every one of the module's tests runs and passes, none skipped or served from a cache:
+          # a test that became incompatible on Arm would otherwise drop out with the job green.
+          # htslib's 30 are its 22 and upstream's eight script-driven suites; samtools' 26 its 19,
+          # upstream's test.pl and six regression runs; bcftools' 14 its 13 and upstream's test.pl;
+          # htscodecs' 7 its varint and upstream's six test scripts. With every flag false, the
+          # two of those scripts that need bzip2, arith.test and tok3.test, are the only skipped.
+          RUN=$((TESTS - SKIPPED))
+          if [ "$SKIPPED" = 0 ]; then WANT="Executed $TESTS out of $TESTS tests: $TESTS tests pass."
+          else WANT="Executed $RUN out of $TESTS tests: $RUN tests pass and $SKIPPED were skipped."; fi
+          grep -qxF "$WANT" "$W/test-count.txt" \
+            || { echo "::error::expected \"$WANT\", got \"$(cat "$W/test-count.txt")\""; exit 1; }
+
+      # A program or library can load a system library in place of a Bazel dep (the runner image
+      # has zlib, bzip2, xz, curl, OpenSSL and ncurses), or search for one outside the build. Every
+      # build configuration is read: the target one under bazel-bin, and the exec-configuration
+      # copies of the programs that the tests' genrules build and run, beside it under bazel-out.
+      # Each file's needed libraries must load from the build's own output tree, or be the C and C++
+      # run-time libraries from the system; its run-time search paths must be relative ($ORIGIN).
+      - name: Check what the built programs and libraries link at run time
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          # shellcheck disable=SC2086 # the startup options and flags are word lists.
+          B="$(bazelisk $BZL_STARTUP info $FLAGS bazel-bin 2>/dev/null)"
+          OUT="$(dirname "$(dirname "$B")")"
+          OUTREAL="$(realpath "$OUT")"
+          { ls -d "$OUT"/*/bin/external/"$MODULE"+ "$OUT"/*/bin/external/"$MODULE"~ 2>/dev/null || true; } > "$W/elf-dirs.txt"
+          grep -qxF -e "$B/external/$MODULE+" -e "$B/external/$MODULE~" "$W/elf-dirs.txt" \
+            || { echo "::error::no outputs for $MODULE under $B/external"; exit 1; }
+          echo "Configurations read:"; cat "$W/elf-dirs.txt"
+          : > "$W/elf.txt"
+          while IFS= read -r D; do
+            find "$D" -type f \( -perm -u+x -o -name '*.so' -o -name '*.so.*' \) ! -name '*.sh' ! -name '*.py' \
+              | while IFS= read -r f; do
+                  case "$(file -b "$f")" in ELF*executable*|ELF*shared\ object*) echo "$f" >> "$W/elf.txt" ;; esac
+                done
+          done < "$W/elf-dirs.txt"
+          # The C and C++ run-time libraries, and the dynamic loader, which only the system provides.
+          SYSTEM_OK='^(libc\.so\.6|libm\.so\.6|libpthread\.so\.0|libdl\.so\.2|librt\.so\.1|libstdc\+\+\.so\.6|libgcc_s\.so\.1|ld-linux-[a-z0-9_-]+\.so\.[0-9]+)$'
+          : > "$W/needed.txt"; : > "$W/runpaths.txt"; : > "$W/foreign.txt"
+          while IFS= read -r f; do
+            readelf -d "$f" | sed -n 's/^.*(NEEDED).*\[\(.*\)\]$/\1/p' > "$W/n.txt"
+            readelf -d "$f" | sed -n 's/^.*(R[UN]*PATH).*\[\(.*\)\]$/\1/p' | tr ':' '\n' | sed '/^$/d' >> "$W/runpaths.txt"
+            ldd "$f" > "$W/l.txt" 2>&1 || true
+            while IFS= read -r n; do
+              # The loader itself, which a library may name, has no "=>" line in ldd's list.
+              case "$n" in ld-linux-*) echo "system: $n (loader)" >> "$W/needed.txt"; continue ;; esac
+              p="$(awk -v n="$n" '$1 == n && $2 == "=>" { print $3; exit }' "$W/l.txt")"
+              case "$p" in
+                ""|"not") echo "$f: $n not found" >> "$W/foreign.txt"; continue ;;
+              esac
+              r="$(realpath "$p")"
+              case "$r" in
+                "$OUTREAL"/*) echo "build: $n" >> "$W/needed.txt" ;;
+                *)
+                  echo "system: $n ($p)" >> "$W/needed.txt"
+                  [[ "$n" =~ $SYSTEM_OK ]] || echo "$f: $n from $p" >> "$W/foreign.txt" ;;
+              esac
+            done < "$W/n.txt"
+          done < "$W/elf.txt"
+          sort "$W/needed.txt" | uniq -c | sort -rn | tee "$W/needed-counts.txt"
+          echo "Run-time search paths:"; sort "$W/runpaths.txt" | uniq -c | sort -rn
+          # shellcheck disable=SC2016 # $ORIGIN is the loader's token, matched literally.
+          { grep -vE '^\$ORIGIN(/|$)' "$W/runpaths.txt" || true; } | sort -u > "$W/foreign-runpaths.txt"
+          {
+            echo "- ELF files of $MODULE checked, in $(grep -c . "$W/elf-dirs.txt" || true) build configurations: $(grep -c . "$W/elf.txt" || true); libraries they load:"
+            { grep -v ' build: ' "$W/needed-counts.txt" || true; } | sed -n "1,30p" | sed -E 's/^ *([0-9]+) (.*)$/  - \2 (\1)/'
+            echo "  - and $(grep -c '^build: ' "$W/needed.txt" || true) loads of libraries from the build"
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ -s "$W/elf.txt" ] || { echo "::error::no ELF file found in:"; cat "$W/elf-dirs.txt"; exit 1; }
+          rc=0
+          if [ -s "$W/foreign.txt" ]; then
+            echo "::error::loads a library from outside the build that is not the C or C++ run time, or finds none:"
+            sort -u "$W/foreign.txt"; rc=1
+          fi
+          if [ -s "$W/foreign-runpaths.txt" ]; then
+            echo "::error::searches for libraries outside the build:"; cat "$W/foreign-runpaths.txt"; rc=1
+          fi
+          exit $rc
+
+      # The module comes from its own commit; so does the htslib that samtools and bcftools build
+      # on, and, for every row but htscodecs' own, htscodecs from its commit: a tool row that built
+      # an htslib with the bundled codecs would read no htscodecs entry at all.
+      - name: Check the registry files came from the pinned commits
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          # shellcheck disable=SC2086 # the pins are a word list.
+          set -- $PINS
+          CHECKS="$MODULE/$VERSION=$1"
+          case "$MODULE" in samtools|bcftools) CHECKS="$CHECKS htslib/1.25=$1" ;; esac
+          case "$MODULE" in htscodecs) ;; *) CHECKS="$CHECKS htscodecs/1.6.7=$HTSCODECS_REGISTRY_COMMIT" ;; esac
+          # shellcheck disable=SC2086 # the checks are a word list.
+          python3 - "MODULE.bazel.lock" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/" $CHECKS <<'PY'
+          import json, sys
+          hashes = json.load(open(sys.argv[1])).get("registryFileHashes", {})
+          bad = []
+          for check in sys.argv[3:]:
+              entry, pin = check.split("=")
+              want = sys.argv[2] + pin + "/"
+              urls = [u for u, v in hashes.items() if v and v != "not found" and "/modules/%s/" % entry in u]
+              for u in urls: print(u)
+              wrong = [u for u in urls if not u.startswith(want)]
+              if not urls or wrong:
+                  bad.append("%s was not read from %s: %r" % (entry, pin, wrong or "no entries"))
+              else:
+                  print("%s: %d registry files, all from %s" % (entry, len(urls), pin))
+          if bad: sys.exit("; ".join(bad))
+          PY
+
+      - name: Test module (presubmit bcr_test_module task)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          # shellcheck disable=SC2086 # the startup options and flags are word lists.
+          OB="$(bazelisk $BZL_STARTUP info output_base 2>/dev/null)"
+          # shellcheck disable=SC2012 # ls -d of two fixed names, of which one exists.
+          SRC="$(ls -d "$OB/external/$MODULE+" "$OB/external/$MODULE~" 2>/dev/null | sed -n 1p || true)"
+          test -n "$SRC" || { echo "::error::fetched $MODULE tree not found under $OB/external"; exit 1; }
+          rm -rf "$W/src"; cp -R "$SRC" "$W/src"; rm -f "$W/src/MODULE.bazel.lock"
+          cp .bazelrc "$W/src/bcr_test/.bazelrc"
+          cd "$W/src/bcr_test"
+          cat MODULE.bazel
+          rc=0
+          # shellcheck disable=SC2086 # the startup options and flags are word lists.
+          bazelisk $BZL_STARTUP test --keep_going $TM_FLAGS --test_output=errors -- //... 2>&1 | tee "$W/testmodule.txt" || rc=$?
+          echo "- Test module: exit $rc; $({ grep -E '^Executed .* tests?' "$W/testmodule.txt" || echo 'no test summary'; } | tail -1)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Disk left: $(df -h "$RUNNER_TEMP" | awk 'NR == 2 { print $4 " of " $2 }')" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+  # Every row's result in one table. A row that GitHub never gave a runner has no steps and no
+  # runner; it is named as such, apart from rows that ran and failed.
+  report:
+    name: Result of every row
+    needs: [arm]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: List each row's result
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          python3 - "$RUNNER_TEMP/jobs.json" <<'PY'
+          import json, os, sys
+          jobs = json.load(open(sys.argv[1]))["jobs"]
+          rows = []
+          for j in jobs:
+              if j["name"] == "Result of every row":
+                  continue
+              steps = j.get("steps") or []
+              c = j.get("conclusion")
+              if j.get("status") != "completed":
+                  verdict = "not finished (%s)" % j.get("status")
+              elif c == "success":
+                  verdict = "passed"
+              elif c == "failure":
+                  failed = [s["name"] for s in steps if s.get("conclusion") == "failure"]
+                  verdict = "failed at: %s" % (failed[0] if failed else "no step recorded")
+              elif c == "cancelled" and not j.get("runner_name") and not steps:
+                  verdict = "never ran: GitHub gave it no runner"
+              elif c == "cancelled":
+                  verdict = "cancelled while running"
+              else:
+                  verdict = c or "unknown"
+              rows.append((j["name"], verdict, j.get("runner_name") or "none"))
+          rows.sort()
+          unplaced = [r[0] for r in rows if r[1].startswith("never ran")]
+          table = ["### Every row of this run", "", "| Row | Result | Runner |", "|---|---|---|"]
+          table += ["| %s | %s | %s |" % r for r in rows]
+          table += ["", "%d rows; %d passed; %d never got a runner." % (
+              len(rows), sum(1 for r in rows if r[1] == "passed"), len(unplaced))]
+          print("\n".join(table))
+          if os.environ.get("GITHUB_STEP_SUMMARY"):
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+                  f.write("\n".join(table) + "\n")
+          for name in unplaced:
+              print("::warning::%s never got a runner: GitHub dropped it unrun." % name)
+          PY
