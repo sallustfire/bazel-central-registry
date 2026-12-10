@@ -13,7 +13,7 @@
         "LICENSE.klib": "sha256-yskU1CRNUBt82SWk1zigdR09ZaIxPIfOd+H2YNb6TW0=",
         "LICENSE.uthash": "sha256-83b8Qqc5N3wrUrPg+xWfTibnT+oQvV1aWCx1tEyQxD0=",
         "LICENSE.variantkey": "sha256-Qkf/Y/ofwsat0jyMJk98bT7z5EmvWivLj77D7wJXXN4=",
-        "MODULE.bazel": "sha256-u1b4BJaLalr22+4GvlTPX2cNRyzVZG/w9VcsS7tj9tY=",
+        "MODULE.bazel": "sha256-G1wnP4MEtbQgZZxe1ksZRWkoLxWWz+D+HDuGSppb5Yw=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
         "bcr_test/BUILD.bazel": "sha256-8MPdXbhAsk/zsKy/t7hN/WD01/veGMD+W9OyVob0maY=",
         "bcr_test/MODULE.bazel": "sha256-WvuMnRFlGoEPuhziked78szW1g5d6pESIE9tHIC7sdQ=",
