@@ -33,13 +33,14 @@ concurrency:
 
 env:
   # The registry tree under test: the fork's htslib-1.25-upstream-drivers branch head, pinned. It is
-  # htslib-1.25-htscodecs-v2 (htslib built against the htscodecs module) with eight commits on top:
+  # htslib-1.25-htscodecs-v2 (htslib built against the htscodecs module) with nine commits on top:
   # the build with cl.exe, no regcomp probe on Windows, test_bgzf built and run under cl.exe,
   # tabix_query run on Windows, the Intel macOS checks' flag (presubmit only), upstream's eight
   # script-driven test suites as sh_tests, their driver finding its files through the runfiles
-  # manifest, with the module's own cmp and diff, so they run on Windows too, and the moderate
-  # timeout (300 seconds) for the seven .tst suites.
-  HTSLIB_REGISTRY_COMMIT: ec251cc0efe41f43e68d034c711a62c57b00d46e
+  # manifest, with the module's own cmp and diff, so they run on Windows too, the moderate
+  # timeout (300 seconds) for the seven .tst suites, and the registry test module asking for
+  # rules_cc 0.2.22, the version its graph resolves.
+  HTSLIB_REGISTRY_COMMIT: c7acbd313541e7ff6963fe68fe17666a6dc55579
   # The fork's htscodecs-1.6.7 branch head, pinned. htslib 1.25 depends on htscodecs 1.6.7, which
   # only this commit's registry holds, so the htslib job reads it too.
   HTSCODECS_REGISTRY_COMMIT: 1feb51e5128b7d22f7b7704862d642015f337464
@@ -606,7 +607,7 @@ jobs:
           - branch: htslib-1.25-upstream-drivers
             module: htslib
             version: "1.25"
-            head: ec251cc0efe41f43e68d034c711a62c57b00d46e
+            head: c7acbd313541e7ff6963fe68fe17666a6dc55579
             base: 563e930e57a7df84a3882a0319d50d6fe38a298c
           - branch: samtools-1.25-intel-mac
             module: samtools
