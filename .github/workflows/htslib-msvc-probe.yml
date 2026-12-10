@@ -2,7 +2,7 @@
 # Microsoft's own compiler (cl.exe, Bazel's default Windows toolchain) on GitHub Windows runners,
 # one job each:
 #
-# - htslib 1.25 from the fork's htslib-1.25-tabix-query-windows commit named below, with htscodecs
+# - htslib 1.25 from the fork's htslib-1.25-upstream-drivers commit named below, with htscodecs
 #   1.6.7, which it depends on, from the fork's htscodecs-1.6.7 commit;
 # - htscodecs 1.6.7 from the fork's htscodecs-1.6.7 commit named below.
 #
@@ -30,11 +30,12 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The registry tree under test: the fork's htslib-1.25-tabix-query-windows branch head, pinned. It is
-  # htslib-1.25-htscodecs-v2 (htslib built against the htscodecs module) with four commits on top:
-  # the build with cl.exe, no regcomp probe on Windows, test_bgzf built and run under cl.exe, and
-  # tabix_query run on Windows.
-  HTSLIB_REGISTRY_COMMIT: 6510794620d5bf1e38c997281beb676a21577584
+  # The registry tree under test: the fork's htslib-1.25-upstream-drivers branch head, pinned. It is
+  # htslib-1.25-htscodecs-v2 (htslib built against the htscodecs module) with six commits on top:
+  # the build with cl.exe, no regcomp probe on Windows, test_bgzf built and run under cl.exe,
+  # tabix_query run on Windows, the Intel macOS checks' flag (presubmit only), and upstream's eight
+  # script-driven test suites as sh_tests, which are incompatible with Windows.
+  HTSLIB_REGISTRY_COMMIT: 636714e08b2a56b895944da78145a52bc72f71b0
   # The fork's htscodecs-1.6.7 branch head, pinned. htslib 1.25 depends on htscodecs 1.6.7, which
   # only this commit's registry holds, so the htslib job reads it too.
   HTSCODECS_REGISTRY_COMMIT: 1feb51e5128b7d22f7b7704862d642015f337464
@@ -75,8 +76,8 @@ jobs:
           echo "Probe commit: $GITHUB_SHA"
           echo "Registry commit under test: $HTSLIB_REGISTRY_COMMIT"
           echo "htscodecs registry commit: $HTSCODECS_REGISTRY_COMMIT"
-          echo "htslib-1.25-tabix-query-windows now (information only):"
-          git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/htslib-1.25-tabix-query-windows || true
+          echo "htslib-1.25-upstream-drivers now (information only):"
+          git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/htslib-1.25-upstream-drivers || true
 
       - name: Record the toolchain (Visual Studio, cl.exe, bash, Bazel)
         run: |
@@ -160,19 +161,52 @@ jobs:
           "$(cygpath -u "$CL")" 2>&1 | head -1 | tr -d '\r' | tee "$W/cl-banner.txt" || true
           echo "- Compiler: $(cat "$W/cl-banner.txt"); $(head -1 "$W/compiles.txt")" >> "$GITHUB_STEP_SUMMARY"
 
+      # The build above takes in the script tests' two helper targets, which carry no Windows
+      # constraint: the copy of upstream_driver.sh (bazel_skylib's copy_file, a cmd.exe copy on
+      # Windows) and the filegroup of upstream's test tree. This shows the copy's output is there.
+      - name: Check the script tests' helper targets built under Windows
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          F="$(ls bazel-bin/external/htslib+/test/upstream_driver_exe.sh bazel-bin/external/htslib~/test/upstream_driver_exe.sh 2>/dev/null | head -1 || true)"
+          test -s "$F" || { echo "::error::the build left no upstream_driver_exe.sh under bazel-bin"; exit 1; }
+          OB="$(bazelisk $BZL_STARTUP info output_base 2>/dev/null | tr -d '\r')"
+          S="$(cygpath -u "$OB")/external/$(basename "$(dirname "$(dirname "$F")")")/test/upstream_driver.sh"
+          # Information only: whether the copy kept the script's bytes.
+          if cmp -s "$S" "$F"; then SAME="the same bytes as upstream_driver.sh"; else SAME="differs from $S"; fi
+          echo "$F: $(wc -c < "$F") bytes, $SAME"
+          echo "- Script tests' helper: $F built, $SAME" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Test the module (presubmit test flags and targets)
         working-directory: ${{ env.W }}/consumer
         run: |
           set -o pipefail
           bazelisk $BZL_STARTUP test --keep_going --@htslib//:libcurl=false --enable_runfiles --test_output=errors \
             -- @htslib//... 2>&1 | tee "$W/test.txt"
-          { grep -E '^Executed .* tests?' "$W/test.txt" || true; } | tail -1 | tr -d '\r' | tee "$W/test-count.txt"
+          tr -d '\r' < "$W/test.txt" > "$W/test.lf"
+          { grep -E '^Executed .* tests?' "$W/test.lf" || true; } | tail -1 | tee "$W/test-count.txt"
           echo "- Module tests: $(cat "$W/test-count.txt")" >> "$GITHUB_STEP_SUMMARY"
-          # All of the module's 22 tests, run, none skipped: test_bgzf, the only test that starts
-          # threads (msvc/pthread.h under cl.exe), and tabix_query, whose output loses its CRs on
-          # Windows before the compare, are among them.
-          grep -qE ' out of 22 tests: 22 tests pass' "$W/test-count.txt" \
-            || { echo "::error::expected the module's 22 tests to run and pass"; exit 1; }
+          # Each of the module's 30 tests by name, with the result Windows must give it. The 22
+          # run and pass: test_bgzf, the only one that starts threads (msvc/pthread.h under cl.exe),
+          # and tabix_query, whose output loses its CRs on Windows before the compare, among them.
+          # Upstream's eight script-driven suites (test.pl and the seven .tst drivers) are marked
+          # incompatible with Windows, so Bazel skips them. Any other result, a missing or extra
+          # test, or a result served from Bazel's cache fails the step.
+          {
+            for t in annot_tsv_overlap bgzip_decompress bgzip_round_trip fieldarith flag_wiring hfile \
+                     hts_endian htsfile_copy sam tabix_query test-parse-reg test-regidx test_alloc test_bgzf \
+                     test_expr test_kfunc test_khash test_ksort test_kstring test_nibbles test_str2int \
+                     test_time_funcs; do echo "$t PASSED"; done
+            for t in base_mods_tst faidx_tst fastq_tst filter_tst mpileup_tst tabix_tst test_pl tlen_tst; do
+              echo "$t SKIPPED"
+            done
+          } | LC_ALL=C sort > "$W/test-expected.txt"
+          # Bazel's line per test: the label, then (cached) if it was, then the result.
+          awk '$1 ~ /^@+htslib[+~]*\/\/test:/ { n = $1; sub(/^.*:/, "", n); print n, $2 }' "$W/test.lf" \
+            | LC_ALL=C sort > "$W/test-results.txt"
+          diff "$W/test-expected.txt" "$W/test-results.txt" \
+            || { echo "::error::the module's tests differ from the 22 passed and 8 skipped expected on Windows (< expected, > got)"; exit 1; }
+          grep -qx 'Executed 22 out of 30 tests: 22 tests pass and 8 were skipped\.' "$W/test-count.txt" \
+            || { echo "::error::expected 22 of the module's 30 tests to run and pass and its 8 script tests to be skipped"; exit 1; }
 
       - name: Run the fresh consumer
         working-directory: ${{ env.W }}/consumer
