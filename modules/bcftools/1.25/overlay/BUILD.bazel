@@ -391,6 +391,12 @@ headers_only(
     visibility = ["//:__subpackages__"],
 )
 
+# The script test.pl runs to merge stats files (test/BUILD.bazel's test_pl).
+exports_files(
+    ["misc/plot-vcfstats"],
+    visibility = ["//test:__pkg__"],
+)
+
 # Program sources that plugins/*.mk also compile into plugins.
 exports_files(
     [
