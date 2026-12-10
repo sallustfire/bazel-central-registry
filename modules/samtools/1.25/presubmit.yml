@@ -9,26 +9,18 @@ matrix:
     - rolling
     - 9.x
     - 8.x
-    - 7.x
-    # The declared floor, which 7.x floats past.
-    - 7.4.0
+    # The declared floor, which 8.x floats past.
+    - 8.0.0
 tasks:
   run_tests:
     name: Run test targets
     platform: ${{ platform }}
     bazel: ${{ bazel }}
-    # htslib's default arm builds curl's default TLS library, BoringSSL, which is C++17. On the
-    # Bazel 7 rows a consumer that names only samtools compiles C++ as C++14, and the smoke tests'
-    # genrules build the programs, and BoringSSL with them, for the exec configuration too.
-    build_flags: &cxx17
-      - "--cxxopt=-std=c++17"
-      - "--host_cxxopt=-std=c++17"
-    test_flags: *cxx17
     build_targets:
       - "@samtools//..."
     test_targets:
       - "@samtools//..."
-  # run_tests on Intel macOS, with one more flag. Apple clang adds -I/usr/local/include to every
+  # run_tests on Intel macOS, with one flag. Apple clang adds -I/usr/local/include to every
   # compile, ahead of the -isystem paths that Bazel 7 and 8 give a library's `includes` (Bazel 9
   # gives them -I, which comes first). Intel Macs keep Homebrew there, so its headers can stand in
   # for a dependency's own: with Homebrew's OpenSSL 3 headers in that folder, every compile of
@@ -40,8 +32,6 @@ tasks:
     platform: macos
     bazel: ${{ bazel }}
     build_flags: &intel_mac
-      - "--cxxopt=-std=c++17"
-      - "--host_cxxopt=-std=c++17"
       - "--sandbox_block_path=/usr/local/include"
     test_flags: *intel_mac
     build_targets:
@@ -85,17 +75,12 @@ bcr_test_module:
       - rolling
       - 9.x
       - 8.x
-      - 7.x
-      - 7.4.0
+      - 8.0.0
   tasks:
     run_tests:
       name: Run test module
       platform: ${{ platform }}
       bazel: ${{ bazel }}
-      # The genrules build samtools only for the exec configuration, so of run_tests' two flags
-      # only the host one is needed.
-      test_flags:
-        - "--host_cxxopt=-std=c++17"
       test_targets:
         - "//..."
     # On Intel macOS with run_tests_macos_intel's flag: the genrules build samtools, and BoringSSL
@@ -105,7 +90,6 @@ bcr_test_module:
       platform: macos
       bazel: ${{ bazel }}
       test_flags:
-        - "--host_cxxopt=-std=c++17"
         - "--sandbox_block_path=/usr/local/include"
       test_targets:
         - "//..."
