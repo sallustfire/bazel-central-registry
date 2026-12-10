@@ -728,10 +728,16 @@ copy_file(
 
 # Each test's args: the test tree, the cmp, then each program and the path it takes under the
 # source root, then "--", the directory the Makefile runs the command in, and the command.
+#
+# The .tst suites take the moderate timeout, 300 seconds, in place of their size's 60. On GitHub's
+# Windows runners they took 9 to 34 seconds with a runfiles tree and 32 to 58 without one, where
+# the driver copies the test directory file by file from the manifest. Their size, which also sets
+# the resources Bazel reserves for them, stays as it was.
 
 sh_test(
     name = "faidx_tst",
     size = "small",
+    timeout = "moderate",
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath simple_test_driver.sh)",
@@ -758,6 +764,7 @@ sh_test(
 sh_test(
     name = "filter_tst",
     size = "small",
+    timeout = "moderate",
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath simple_test_driver.sh)",
@@ -781,6 +788,7 @@ sh_test(
 sh_test(
     name = "tabix_tst",
     size = "small",
+    timeout = "moderate",
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath simple_test_driver.sh)",
@@ -807,6 +815,7 @@ sh_test(
 sh_test(
     name = "mpileup_tst",
     size = "small",
+    timeout = "moderate",
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath simple_test_driver.sh)",
@@ -830,6 +839,7 @@ sh_test(
 sh_test(
     name = "fastq_tst",
     size = "small",
+    timeout = "moderate",
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath simple_test_driver.sh)",
@@ -852,6 +862,7 @@ sh_test(
 sh_test(
     name = "base_mods_tst",
     size = "small",
+    timeout = "moderate",
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath simple_test_driver.sh)",
@@ -878,6 +889,7 @@ sh_test(
 sh_test(
     name = "tlen_tst",
     size = "small",
+    timeout = "moderate",
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath simple_test_driver.sh)",
@@ -901,8 +913,8 @@ sh_test(
 sh_test(
     name = "test_pl",
     size = "medium",
-    # On Windows each of its several hundred commands starts through MSYS2's emulated fork; the
-    # long timeout leaves room for that. It is not a measured need.
+    # On GitHub's Windows runners it took 88 to 163 seconds, where each of its several hundred
+    # commands starts through MSYS2's emulated fork: more than half the moderate timeout's 300.
     timeout = "long",
     srcs = [":upstream_driver"],
     # Without --ref-cache-bin: the module doesn't build the ref-cache server, so test_ref_cache is
