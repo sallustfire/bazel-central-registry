@@ -688,7 +688,18 @@ config_setting(
 # Upstream's script-driven tests, each as its Makefile's check target runs it, from the directory it
 # runs in. upstream_driver.sh copies the test tree into TEST_TMPDIR and links the module's programs
 # where the scripts look for them: the source root for bgzip, tabix, htsfile and annot-tsv, test/
-# for the test programs.
+# for the test programs. It finds these files with or without a runfiles tree, so the tests also
+# run on Windows, where Bazel makes none by default. bash, perl for test.pl, and the POSIX tools
+# come from the host, as for make check: on Windows, from the bash that Bazel runs shell tests with
+# (BAZEL_SH). cmp and diff are the exception: MSYS2's /usr/bin has them only with its diffutils
+# package, so the scripts get the cmp below under both names, on every platform.
+
+cc_binary(
+    name = "cmp",
+    testonly = True,
+    srcs = ["cmp.c"],
+    visibility = ["//visibility:private"],
+)
 
 filegroup(
     name = "upstream_test_tree",
@@ -697,6 +708,7 @@ filegroup(
         ["**"],
         exclude = [
             "BUILD.bazel",
+            "cmp.c",
             "flag_wiring.c",
             "staging_launcher.c",
             "upstream_driver.sh",
@@ -705,7 +717,7 @@ filegroup(
     visibility = ["//visibility:private"],
 )
 
-# Overlay files arrive without the executable bit, which Bazel 7's test rules require of the script.
+# On Bazel 7 overlay files lack the executable bit, which its test rules require of the script.
 copy_file(
     name = "upstream_driver",
     src = "upstream_driver.sh",
@@ -714,16 +726,8 @@ copy_file(
     visibility = ["//visibility:private"],
 )
 
-# bash and the POSIX tools come from the host, as does perl for test.pl. Windows is left out: no
-# Windows machine has run these tests here, and upstream runs its scripts on Windows only with
-# MinGW under MSYS2, while the registry's Windows workers build with MSVC.
-UPSTREAM_DRIVER_COMPATIBLE = select({
-    "@platforms//os:windows": ["@platforms//:incompatible"],
-    "//conditions:default": [],
-})
-
-# Each test's args: the test tree, then each program and the path it takes under the source root,
-# then "--", the directory the Makefile runs the command in, and the command.
+# Each test's args: the test tree, the cmp, then each program and the path it takes under the
+# source root, then "--", the directory the Makefile runs the command in, and the command.
 
 sh_test(
     name = "faidx_tst",
@@ -731,6 +735,7 @@ sh_test(
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath simple_test_driver.sh)",
+        "$(rlocationpath :cmp)",
         "$(rlocationpath //:bgzip)",
         "bgzip",
         "$(rlocationpath :test_faidx)",
@@ -743,11 +748,11 @@ sh_test(
     ],
     data = [
         "simple_test_driver.sh",
+        ":cmp",
         ":test_faidx",
         ":upstream_test_tree",
         "//:bgzip",
     ],
-    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
 )
 
 sh_test(
@@ -756,6 +761,7 @@ sh_test(
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath simple_test_driver.sh)",
+        "$(rlocationpath :cmp)",
         "$(rlocationpath :test_view)",
         "test/test_view",
         "--",
@@ -766,10 +772,10 @@ sh_test(
     ],
     data = [
         "simple_test_driver.sh",
+        ":cmp",
         ":test_view",
         ":upstream_test_tree",
     ],
-    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
 )
 
 sh_test(
@@ -778,6 +784,7 @@ sh_test(
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath simple_test_driver.sh)",
+        "$(rlocationpath :cmp)",
         "$(rlocationpath //:bgzip)",
         "bgzip",
         "$(rlocationpath //:tabix)",
@@ -790,11 +797,11 @@ sh_test(
     ],
     data = [
         "simple_test_driver.sh",
+        ":cmp",
         ":upstream_test_tree",
         "//:bgzip",
         "//:tabix",
     ],
-    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
 )
 
 sh_test(
@@ -803,6 +810,7 @@ sh_test(
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath simple_test_driver.sh)",
+        "$(rlocationpath :cmp)",
         "$(rlocationpath :pileup)",
         "test/pileup",
         "--",
@@ -813,10 +821,10 @@ sh_test(
     ],
     data = [
         "simple_test_driver.sh",
+        ":cmp",
         ":pileup",
         ":upstream_test_tree",
     ],
-    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
 )
 
 sh_test(
@@ -825,6 +833,7 @@ sh_test(
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath simple_test_driver.sh)",
+        "$(rlocationpath :cmp)",
         "$(rlocationpath :test_view)",
         "test/test_view",
         "--",
@@ -834,10 +843,10 @@ sh_test(
     ],
     data = [
         "simple_test_driver.sh",
+        ":cmp",
         ":test_view",
         ":upstream_test_tree",
     ],
-    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
 )
 
 sh_test(
@@ -846,6 +855,7 @@ sh_test(
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath simple_test_driver.sh)",
+        "$(rlocationpath :cmp)",
         "$(rlocationpath :pileup_mod)",
         "test/pileup_mod",
         "$(rlocationpath :test_mod)",
@@ -858,11 +868,11 @@ sh_test(
     ],
     data = [
         "simple_test_driver.sh",
+        ":cmp",
         ":pileup_mod",
         ":test_mod",
         ":upstream_test_tree",
     ],
-    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
 )
 
 sh_test(
@@ -871,6 +881,7 @@ sh_test(
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath simple_test_driver.sh)",
+        "$(rlocationpath :cmp)",
         "$(rlocationpath :test_view)",
         "test/test_view",
         "--",
@@ -881,20 +892,24 @@ sh_test(
     ],
     data = [
         "simple_test_driver.sh",
+        ":cmp",
         ":test_view",
         ":upstream_test_tree",
     ],
-    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
 )
 
 sh_test(
     name = "test_pl",
     size = "medium",
+    # On Windows each of its several hundred commands starts through MSYS2's emulated fork; the
+    # long timeout leaves room for that. It is not a measured need.
+    timeout = "long",
     srcs = [":upstream_driver"],
     # Without --ref-cache-bin: the module doesn't build the ref-cache server, so test_ref_cache is
     # the one case of upstream's that doesn't run.
     args = [
         "$(rlocationpath simple_test_driver.sh)",
+        "$(rlocationpath :cmp)",
         "$(rlocationpath //:annot-tsv)",
         "annot-tsv",
         "$(rlocationpath //:bgzip)",
@@ -925,6 +940,7 @@ sh_test(
     ],
     data = [
         "simple_test_driver.sh",
+        ":cmp",
         ":test-bcf-sr",
         ":test-bcf-translate",
         ":test-bcf_set_variant_type",
@@ -941,5 +957,4 @@ sh_test(
     ],
     # As the Makefile's check target runs test.pl.
     env = {"REF_PATH": ":"},
-    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
 )

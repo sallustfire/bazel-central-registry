@@ -28,10 +28,11 @@
         "os/BUILD.bazel": "sha256-uVArL83Hava2jBvRZ7eGbN9+qknAwQQGGQ6XZIzRGNw=",
         "os/LICENSE.rand48": "sha256-LENMLnQRsdHVbVda+g5dKaCMKJuJCClYZprME8UpZVo=",
         "os/LICENSE.xz": "sha256-PtErkrp1wTOLPbpdVaUU0Y9rCRTMsxbCwr0uSZ6ACR8=",
-        "test/BUILD.bazel": "sha256-JxGvFx2GvPtFcTgSSJI8S0XZE9ImAXuWouU1Nr2KCA4=",
+        "test/BUILD.bazel": "sha256-rVGTKdNGGa6vGkuND/lBh8dTj/e11DslTETr6hEWFDg=",
+        "test/cmp.c": "sha256-eEWxk80pho3ifdhnAusqO0kYpDolAMrWgwh8Gj9MISc=",
         "test/flag_wiring.c": "sha256-nrEfaN9qz0UXpZSia81f5vKoVuEB60UyeVeuvsmcCLo=",
         "test/staging_launcher.c": "sha256-Fq0jNBmG4C1LmSM/M+wfikNOH7uHhdTAAQ4L+AYt7w8=",
-        "test/upstream_driver.sh": "sha256-EyKsH8Tu7rvh0eG3MUN/ziTTcaGWqEc9TX+xHSZqaAc="
+        "test/upstream_driver.sh": "sha256-fd5OvsJkf223ucqIkiN6AV4qdFcU8W2zieqvRXs/2vw="
     },
     "patch_strip": 1,
     "patches": {
