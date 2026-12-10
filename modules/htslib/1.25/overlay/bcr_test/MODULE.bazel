@@ -1,5 +1,8 @@
 bazel_dep(name = "htslib")
-bazel_dep(name = "rules_cc", version = "0.2.22")
+
+# Above the module's floor, 0.2.22: Bazel's rolling release itself brings 0.2.25 into the graph,
+# and --check_direct_dependencies=error fails a root module that asks for less.
+bazel_dep(name = "rules_cc", version = "0.2.25")
 
 local_path_override(
     module_name = "htslib",

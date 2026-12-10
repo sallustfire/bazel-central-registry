@@ -11,7 +11,7 @@
         "MODULE.bazel": "sha256-Ip399e44Y7E4MH6grkfd6eQJpj3op7A0m4XluyYc2NI=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
         "bcr_test/BUILD.bazel": "sha256-cWybQx1jUQQjxn/R7Z0ImJ3mgs1ka3zf80gE3sqexvk=",
-        "bcr_test/MODULE.bazel": "sha256-qDSTYJxSTl+1WV2KBpOsu5ONd5Yb28uSC/Qg8okITAM=",
+        "bcr_test/MODULE.bazel": "sha256-LYPPE2UybLACtIHfcTsCj0xpWAv+EtzdyyJO3l8WbL4=",
         "bcr_test/bgzf_round_trip_test.c": "sha256-34D3xd5jiEB2it35RAnQ0RZOPFXreFVe3eyPKaw6AtE=",
         "bcr_test/flag_surface_test.c": "sha256-hTIU6DkhY7rdFukqk4VMAml8/P4P2YtJemDvEnylOys=",
         "bcr_test/flags.bzl": "sha256-O1JPfvj8r8YgsYF7sOa6haa9ONohJNkessu7dAxv6tM=",
