@@ -16,6 +16,13 @@ of its .d file too; the rest of the record is not compared. A compile that read 
 declare fails with Bazel's "undeclared inclusion" error, which names the header; the control row
 reads those.
 
+Which source each compile was, and its include search list, come from `bazel aquery`. Under
+cl.exe the query gives a compile's command line only as [compiler, "@<object>.params"], as
+rules_cc's MSVC toolchain turns compiler_param_file on; the probe then reads that params file from
+the execution root, where Bazel wrote it for the compile. A compile of a checked module whose
+params file is not there fails the module. The query as Bazel printed it, and each params file
+read, are shown in folded groups of the log.
+
 Environment, set by the workflow:
   PROBE_WORK        a short work folder (Windows paths are short-lived things)
   PROBE_REGISTRIES  registry URLs, first first, space-separated
@@ -292,8 +299,98 @@ def parse_action_cache(text):
     return recs
 
 
-def parse_aquery(path):
-    """{primary output exec path: (source exec path, [argument])} of every C/C++ compile."""
+# What Bazel's params-file writer escapes with a backslash (GccParamFileEscaper). It writes a
+# compile's params file that way on every platform, Windows too, one argument a line.
+GCC_ESCAPED = "'\"\\ \t\r\n\f\v"
+
+
+def gcc_params(text):
+    """The arguments of TEXT read as Bazel writes a compile's params file, or None if TEXT is not
+    in that form: one argument a line; each of ' " \\ space, tab, CR, LF, FF and VT behind a
+    backslash, and no other backslash; '' alone on its line for an empty argument."""
+    raws, cur, i = [], [], 0
+    while i < len(text):
+        c = text[i]
+        if c == "\\":
+            if i + 1 == len(text) or text[i + 1] not in GCC_ESCAPED:
+                return None
+            cur.append(text[i:i + 2])
+            i += 2
+        elif c == "\n":
+            raws.append("".join(cur))
+            cur = []
+            i += 1
+        else:
+            cur.append(c)
+            i += 1
+    if cur:
+        raws.append("".join(cur))
+    args = []
+    for r in raws:
+        if r == "''":
+            args.append("")
+        elif not r or re.search(r"(?<!\\)['\" \t\r\f\v]", r.replace("\\\\", "")):
+            return None
+        else:
+            args.append(re.sub(r"\\(.)", r"\1", r, flags=re.S))
+    return args
+
+
+def msvc_params(text):
+    """The arguments of TEXT read as cl.exe reads a command line or response file: blanks part
+    arguments outside double quotes; 2n backslashes before a " give n and the " quotes, 2n+1 give
+    n and a literal "; other backslashes are literal; "" inside quotes is a literal "."""
+    args, cur, have, inq, i = [], [], False, False, 0
+    while i < len(text):
+        c = text[i]
+        if c == "\\":
+            j = i
+            while j < len(text) and text[j] == "\\":
+                j += 1
+            if j < len(text) and text[j] == '"':
+                cur.append("\\" * ((j - i) // 2))
+                if (j - i) % 2:
+                    cur.append('"')
+                    j += 1
+            else:
+                cur.append("\\" * (j - i))
+            have, i = True, j
+        elif c == '"':
+            if inq and text[i + 1:i + 2] == '"':
+                cur.append('"')
+                i += 1
+            else:
+                inq = not inq
+            have, i = True, i + 1
+        elif c in " \t\r\n" and not inq:
+            if have:
+                args.append("".join(cur))
+            cur, have, i = [], False, i + 1
+        else:
+            cur.append(c)
+            have, i = True, i + 1
+    if have:
+        args.append("".join(cur))
+    return args
+
+
+def read_params(path):
+    """(arguments, form) of the params file at PATH: Bazel's form if it reads as one, else cl.exe's."""
+    text = open(path, "rb").read().decode("utf-8", "replace")
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    args = gcc_params(text)
+    return (args, "Bazel's") if args is not None else (msvc_params(text), "cl.exe's")
+
+
+def parse_aquery(path, execroot=""):
+    """{primary output exec path: (source exec path, [argument], params)} of every C/C++ compile.
+
+    Where the query gives a compile's command line as [compiler, "@<object>.params"] and no
+    paramFiles (rules_cc's MSVC toolchain turns compiler_param_file on, so every cl.exe compile is
+    so), the arguments are read from that params file in EXECROOT, where Bazel wrote it before the
+    compile ran. PARAMS is None for a command line the query gave whole, else (params file exec
+    path, form), with form None if the file is not there."""
     d = json.load(open(path, encoding="utf-8"))
     frags = {f["id"]: f for f in d.get("pathFragments", [])}
 
@@ -310,10 +407,28 @@ def parse_aquery(path):
     for a in d.get("actions", []):
         if a.get("mnemonic") != "CppCompile":
             continue
-        args = [posix(x) for x in a.get("arguments", [])]
-        # A compile whose command line goes in a params file (cl.exe's may): its contents too.
-        for pf in a.get("paramFiles", []):
-            args += [posix(x) for x in pf.get("arguments", [])]
+        args = list(a.get("arguments", []))
+        params = None
+        if a.get("paramFiles"):
+            # A compile whose params file the query printed: its contents too.
+            for pf in a["paramFiles"]:
+                args += pf.get("arguments", [])
+        else:
+            whole = []
+            for k, x in enumerate(args):
+                if k and x.startswith("@") and len(x) > 1 and params is None:
+                    f = os.path.join(execroot, x[1:]) if execroot else ""
+                    if f and os.path.isfile(f):
+                        got, form = read_params(f)
+                        whole += got
+                    else:
+                        whole.append(x)
+                        form = None
+                    params = (posix(x[1:]), form)
+                else:
+                    whole.append(x)
+            args = whole
+        args = [posix(x) for x in args]
         outs = [arts[i] for i in a.get("outputIds", [])]
         prim = arts.get(a.get("primaryOutputId")) or next((o for o in outs if re.search(r"\.(o|obj)$", o)), None)
         src = None
@@ -321,7 +436,7 @@ def parse_aquery(path):
             if x in ("-c", "/c"):
                 src = args[i + 1]
         if prim:
-            out[prim] = (src, args)
+            out[prim] = (src, args, params)
     return out
 
 
@@ -330,11 +445,11 @@ def search_list(args):
     out, i = [], 0
     while i < len(args):
         x = args[i]
-        if x in ("-iquote", "-I", "-isystem") and i + 1 < len(args):
+        if x in ("-iquote", "-I", "-isystem", "/I", "/external:I") and i + 1 < len(args):
             out.append((x, args[i + 1]))
             i += 2
             continue
-        for p in ("/I", "-I", "-isystem", "-iquote"):
+        for p in ("/external:I", "/I", "-I", "-isystem", "-iquote"):
             if x.startswith(p) and len(x) > len(p):
                 out.append((p, x[len(p):]))
                 break
@@ -385,6 +500,41 @@ def search_line(mod, src, sl):
     return "%s: search list of %s, %d entries: %s" % (mod, src, len(sl), "; ".join(keys[:8]) or "none of those folders")
 
 
+def params_line(aq, recs):
+    """One line: how many compiles' command lines came from params files, and in which form."""
+    pf = [(o, v[2]) for o, v in aq.items() if v[2]]
+    if not pf:
+        return "command lines: all %d given whole by the query" % len(aq)
+    forms = {}
+    for _, (_, form) in pf:
+        forms[form or "not found"] = forms.get(form or "not found", 0) + 1
+    ran = [form for o, (_, form) in pf if o in recs]
+    return ("command lines: %d of %d in params files (%s); of the %d compiles Bazel recorded, %d params files read, %d not found"
+            % (len(pf), len(aq), ", ".join("%s %d" % kv for kv in sorted(forms.items())),
+               len(ran), sum(1 for f in ran if f), sum(1 for f in ran if not f)))
+
+
+def show_query(d, aq, execroot):
+    """Shows the compile query as Bazel printed it, and each params file it points to as found on
+    disk, in folded groups of the log."""
+    path = os.path.join(d, "aquery.json")
+    if os.path.isfile(path):
+        text = open(path, encoding="utf-8", errors="replace").read()
+        log("::group::compile query as Bazel printed it (aquery.json, %d bytes)" % len(text))
+        log(text)
+        log("::endgroup::")
+    pf = sorted({v[2] for v in aq.values() if v[2]})
+    if pf:
+        log("::group::params files of the compile query (%d)" % len(pf))
+        for rel, form in pf:
+            if form:
+                text = open(os.path.join(execroot, rel), "rb").read().decode("utf-8", "replace")
+                log("--- %s (read in %s form):\n%s" % (rel, form, text.rstrip("\n")))
+            else:
+                log("--- %s: not found" % rel)
+        log("::endgroup::")
+
+
 def check_module(mod, tree, recs, aq, execroot, decoy, root=""):
     """Checks every compile of MOD that Bazel ran; returns (ok, lines).
 
@@ -396,13 +546,13 @@ def check_module(mod, tree, recs, aq, execroot, decoy, root=""):
     planned = {nopic(o) for o in aq if pat.match(o)}
     bad = []
     own = none = direct = direct_bad = 0
-    foreign, named, dmismatch, nodecoy, unfound, elsewhere = {}, {}, [], [], [], []
+    foreign, named, dmismatch, nodecoy, unfound, elsewhere, noparams = {}, {}, [], [], [], [], []
     gen = re.compile(r"^bazel-out/[^/]+/bin/external/%s[+~]/" % re.escape(mod))
     sample = None
     for o in sorted(compiles):
         reads = sorted({p for p in compiles[o] if p.rsplit("/", 1)[-1] in TRACKED})
         cfg = [p for p in reads if p.rsplit("/", 1)[-1] == "config.h"]
-        src, args = aq.get(o, (None, []))
+        src, args, params = aq.get(o, (None, [], None))
         sl = search_list(args)
         roots = {posixnorm(d) for _, d in sl}
         for p in reads:
@@ -418,8 +568,14 @@ def check_module(mod, tree, recs, aq, execroot, decoy, root=""):
             none += 1
         if len(cfg) > 1:
             bad.append("%s read %d config.h files: %s" % (o, len(cfg), ", ".join(cfg)))
-        if src is None:
+        if o not in aq:
             bad.append("%s: no compile action for it in the query" % o)
+        elif params and params[1] is None:
+            # Its command line is in a params file that is not on disk: source and search list
+            # unknown, so nothing of this compile is checked.
+            noparams.append(params[0])
+        elif src is None:
+            bad.append("%s: its command line%s names no source" % (o, " (read from %s)" % params[0] if params else ""))
         elif re.match(r"^external/%s[+~]/" % re.escape(mod), src) or gen.match(src):
             # A source of the module's tree is read from the copy the row overrides it with; one
             # the build generated (a copy, say) from the execution root.
@@ -453,6 +609,9 @@ def check_module(mod, tree, recs, aq, execroot, decoy, root=""):
             sample = (src, sl)
     if not compiles:
         bad.append("Bazel's action cache holds no compile of %s" % mod)
+    if noparams:
+        bad.append("%d compiles' command lines are in params files not found in the execution root, so their sources and search lists are unknown: %s"
+                   % (len(noparams), ", ".join(noparams[:5])))
     if unfound:
         bad.append("%d compiled sources not found in the module's tree or the execution root, so not checked: %s" % (len(unfound), ", ".join(unfound[:5])))
     # The floor: a module whose compiles show no source that includes config.h has had nothing
@@ -573,18 +732,22 @@ def cmd_row(argv):
     for l in errs[:15]:
         log("  " + l)
     recs = parse_action_cache(ac)
-    aq = parse_aquery(os.path.join(d, "aquery.json")) if rcq == 0 else {}
+    aq = parse_aquery(os.path.join(d, "aquery.json"), execroot) if rcq == 0 else {}
+    show_query(d, aq, execroot)
     # A compile's .d file sits beside its object: GCC and clang write one, cl.exe does not.
     has_d = bool(execroot) and any(os.path.isfile(os.path.join(execroot, re.sub(r"\.(o|obj)$", ".d", o)))
                                    for o in recs if re.search(r"/_objs/.+\.(o|obj)$", o))
     log("Bazel's action cache: %d records; compile query: %d actions (exit %d); .d files: %s"
         % (len(recs), len(aq), rcq, "yes" if has_d else "none (cl.exe writes none)"))
-    compilers = sorted({os.path.basename(args[0]) for _, args in aq.values() if args})
+    compilers = sorted({os.path.basename(args[0]) for _, args, _ in aq.values() if args})
     log("compilers: %s" % ", ".join(compilers))
+    pline = params_line(aq, recs)
+    log(pline)
     ok = True
     out = ["### Row %s, Bazel %s" % (a.name, os.environ.get("USE_BAZEL_VERSION", "?")),
            "- Trees: %s%s" % (a.trees, "; decoys planted first in deps" if a.decoy else ""),
-           "- Build: %s first (exit %d), then %s (exit %d); compilers: %s" % (a.first, rc1, a.build, rc, ", ".join(compilers))]
+           "- Build: %s first (exit %d), then %s (exit %d); compilers: %s" % (a.first, rc1, a.build, rc, ", ".join(compilers)),
+           "- " + pline]
     if a.control:
         und = undeclared(text)
         hit = {k: hs for k, hs in und.items() if k[0] == "htslib" and any(h.endswith("config.h") and module_of(h) not in (None, "htslib") for h in hs)}
@@ -598,9 +761,13 @@ def cmd_row(argv):
         reproduced = rc != 0 and (len(hit) + oth) > 0
         # The search list of one htslib compile, from the compile query (a compile that failed
         # has no record in the action cache, but the query plans it).
-        sample = next(((src, search_list(args)) for o, (src, args) in sorted(aq.items())
+        sample = next(((src, search_list(args)) for o, (src, args, _) in sorted(aq.items())
                        if hpat.match(o) and src and src.rsplit("/", 1)[-1] in SAMPLES), None)
-        out.append("- " + (search_line("htslib", *sample) if sample else "htslib: no compile of hts.c in the query, so no search list"))
+        lost = sorted(pf[0] for o, (_, _, pf) in aq.items()
+                      if hpat.match(o) and pf and pf[1] is None and re.search(r"/hts(\.pic)?\.(o|obj)$", o))
+        out.append("- " + (search_line("htslib", *sample) if sample else
+                           "htslib: no compile of hts.c in the query with a readable command line, so no search list"
+                           + ("; its params files are not in the execution root: %s" % ", ".join(lost) if lost else "")))
         out.append("- Control: %s" % ("the failure reproduced: own header only loses here" if reproduced
                                        else "NOT reproduced: own header only held, or failed otherwise"))
         ok = ok and reproduced
