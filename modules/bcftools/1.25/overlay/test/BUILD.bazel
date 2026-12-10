@@ -299,6 +299,9 @@ copy_file(
 sh_test(
     name = "test_pl",
     size = "medium",
+    # On a GitHub macOS Intel runner with Bazel 7.4.0 it has taken 278 seconds, near the moderate
+    # timeout's 300.
+    timeout = "long",
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath test.pl)",
