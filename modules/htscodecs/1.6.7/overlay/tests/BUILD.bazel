@@ -87,6 +87,9 @@ cc_binary(
 # sh, cut, tr, wc and the other POSIX tools come from the host, as for make check: on Windows,
 # from the bash that Bazel runs shell tests with (BAZEL_SH). cmp is the exception: MSYS2's /usr/bin
 # has one only with its diffutils package, so the scripts get the one below, on every platform.
+#
+# Each script test is small, but has the moderate timeout, 300 seconds, not small's 60: on the
+# fork's Windows CI, built with MSVC and run without a runfiles tree, they took up to 38 seconds.
 
 cc_binary(
     name = "cmp",
@@ -132,6 +135,7 @@ config_setting(
 sh_test(
     name = "entropy_test",
     size = "small",
+    timeout = "moderate",
     srcs = [":upstream_driver"],
     # entropy prints no "Testing" lines: each case ends in a tab and "pass", or "FAIL". The script
     # runs entropy twice and exits with the second run's status, so the count also catches a
@@ -154,6 +158,7 @@ sh_test(
 sh_test(
     name = "rans4x8_test",
     size = "small",
+    timeout = "moderate",
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath rans4x8.test)",
@@ -173,6 +178,7 @@ sh_test(
 sh_test(
     name = "rans4x16_test",
     size = "small",
+    timeout = "moderate",
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath rans4x16.test)",
@@ -192,6 +198,7 @@ sh_test(
 sh_test(
     name = "arith_test",
     size = "small",
+    timeout = "moderate",
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath arith.test)",
@@ -212,6 +219,7 @@ sh_test(
 sh_test(
     name = "tok3_test",
     size = "small",
+    timeout = "moderate",
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath tok3.test)",
@@ -234,6 +242,7 @@ sh_test(
 sh_test(
     name = "fqzcomp_test",
     size = "small",
+    timeout = "moderate",
     srcs = [":upstream_driver"],
     args = [
         "$(rlocationpath fqzcomp.test)",
