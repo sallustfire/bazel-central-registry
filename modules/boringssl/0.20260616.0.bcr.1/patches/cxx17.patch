@@ -1,0 +1,21 @@
+--- util/util.bzl
++++ util/util.bzl
+@@ -69,12 +69,13 @@
+     "//conditions:default": [],
+ })
+ 
+-# We do not specify the C++ version here because Bazel expects C++ version
+-# to come from the top-level toolchain. The concern is that different C++
+-# versions may cause ABIs, notably Abseil's, to change.
++# BoringSSL requires C++17. Not every toolchain defaults to it (Bazel 7's
++# auto-configured toolchain passes -std=c++14, and MSVC defaults to C++14), so
++# set it for BoringSSL's own sources, as CMakeLists.txt does. Code that includes
++# BoringSSL's headers keeps its own C++ version.
+ boringssl_cxxopts = select({
+-    "@platforms//os:windows": [],
+-    "//conditions:default": gcc_cxxopts,
++    "@platforms//os:windows": ["/std:c++17"],
++    "//conditions:default": ["-std=c++17"] + gcc_cxxopts,
+ })
+ 
+ # We specify the C version because Bazel projects often do not remember to
