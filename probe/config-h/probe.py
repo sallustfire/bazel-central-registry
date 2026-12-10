@@ -78,6 +78,27 @@ def bazelisk():
     return b
 
 
+def cmd_safe(prog, args):
+    """Stops the row if cmd.exe could rewrite an argument on its way to Bazel.
+
+    On the Windows image bazelisk is npm's bazelisk.cmd, which Windows runs through cmd.exe.
+    Python writes the command line by its own rules (subprocess.list2cmdline): it puts an
+    argument that holds a space or tab, or is empty, in double quotes, writes a " inside an
+    argument as \\", and leaves the rest bare. cmd.exe reads that line by its own rules: it
+    expands % anywhere, quoted or not (and ! where delayed expansion is on); outside quotes it
+    takes & | < > as operators and ^ as an escape; each " switches its quoting on or off, as
+    it doesn't honour the backslash before one; and a line feed ends the command.
+
+    So the row stops if an argument holds % ! " a line feed or a carriage return anywhere, or
+    holds & | < > or ^ and no space or tab. With no " in any argument, the only quotes on the
+    line are the pairs Python writes, and each & | < > ^ that is left sits inside one."""
+    if os.name != "nt" or not prog.lower().endswith((".cmd", ".bat")):
+        return
+    for x in args:
+        if re.search(r'[%!"\n\r]', x) or (x and not re.search(r"[ \t]", x) and re.search(r"[&|<>^]", x)):
+            sys.exit("::error::bazelisk is the batch file %s, and cmd.exe could rewrite the argument %r" % (prog, x))
+
+
 def startup(name):
     return ["--nosystem_rc", "--nohome_rc",
             "--output_user_root=" + posix(os.path.join(WORK, "b")),
@@ -89,6 +110,7 @@ def bazel(name, cwd, args, out, show=True, split=False):
 
     With split, OUT holds standard output alone and OUT.err the rest (a query's JSON, say)."""
     cmd = [bazelisk()] + startup(name) + args
+    cmd_safe(cmd[0], cmd[1:])
     t0 = time.time()
     with open(out, "wb") as f:
         if split:
@@ -526,11 +548,13 @@ def cmd_row(argv):
         shutil.rmtree(d, ignore_errors=True)
         write_consumer(d, overrides, a.decoy)
     # A define of this row's own on the modules' compiles, so none is served from a cache and
-    # each runs, and is recorded, here.
+    # each runs, and is recorded, here. One flag per module: an alternation's | would reach
+    # cmd.exe unquoted on Windows, where bazelisk is a batch file.
     tok = "-DCFG_PROBE_%s_%d" % (re.sub(r"\W", "_", a.name), int(time.time()))
-    rx = "external/(%s)[+~]/.*@%s" % ("|".join(overrides), tok)
-    fl += ["--per_file_copt=" + rx, "--host_per_file_copt=" + rx,
-           "--disk_cache=" + posix(os.path.join(WORK, "dc")), "--remote_download_outputs=all"]
+    for m in overrides:
+        rx = "external/%s[+~]/.*@%s" % (re.escape(m), tok)
+        fl += ["--per_file_copt=" + rx, "--host_per_file_copt=" + rx]
+    fl += ["--disk_cache=" + posix(os.path.join(WORK, "dc")), "--remote_download_outputs=all"]
     log("== row %s: %s%s; Bazel %s" % (a.name, a.trees, ", decoys planted" if a.decoy else "", os.environ.get("USE_BAZEL_VERSION", "?")))
     for f in ("MODULE.bazel", ".bazelrc", "BUILD.bazel"):
         log("--- %s\n%s" % (f, open(os.path.join(d, f), encoding="utf-8").read()))
