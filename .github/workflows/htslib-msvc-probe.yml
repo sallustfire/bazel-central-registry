@@ -41,9 +41,10 @@ env:
   # only this commit's registry holds, so the htslib job reads it too.
   HTSCODECS_REGISTRY_COMMIT: 1feb51e5128b7d22f7b7704862d642015f337464
   # The htscodecs job's registry tree: the fork's htscodecs-1.6.7-upstream-drivers branch head,
-  # pinned. It is htscodecs-1.6.7 with two commits on top: upstream's six test scripts as sh_tests,
-  # and their driver finding its files through the runfiles manifest, so they run on Windows too.
-  HTSCODECS_DRIVERS_REGISTRY_COMMIT: 3651faeb5c1aa3a7a5268283aff22bdd5fc4c4db
+  # pinned. It is htscodecs-1.6.7 with three commits on top: upstream's six test scripts as
+  # sh_tests; their driver finding its files through the runfiles manifest, so they run on Windows
+  # too; and their own cmp, with the driver copying only the scripts and their data.
+  HTSCODECS_DRIVERS_REGISTRY_COMMIT: 53b1b67e5bb77e8b0c38bcdfe06fd5ce911e913a
   # Git Bash must pass Bazel labels such as //... through unchanged.
   MSYS_NO_PATHCONV: "1"
   MSYS2_ARG_CONV_EXCL: "*"
@@ -567,11 +568,11 @@ jobs:
             version: "1.6.7"
             head: 1feb51e5128b7d22f7b7704862d642015f337464
             base: 563e930e57a7df84a3882a0319d50d6fe38a298c
-          # htscodecs' script-tests branch, two commits above htscodecs-1.6.7.
+          # htscodecs' script-tests branch, three commits above htscodecs-1.6.7.
           - branch: htscodecs-1.6.7-upstream-drivers
             module: htscodecs
             version: "1.6.7"
-            head: 3651faeb5c1aa3a7a5268283aff22bdd5fc4c4db
+            head: 53b1b67e5bb77e8b0c38bcdfe06fd5ce911e913a
             base: 563e930e57a7df84a3882a0319d50d6fe38a298c
     defaults:
       run:
