@@ -50,17 +50,19 @@ env:
   # tabix_query run on Windows), the Intel macOS checks' flag (htslib-1.25-intel-mac), and on
   # top upstream's eight script-driven test suites (test.pl and the seven .tst drivers) as
   # sh_tests in @htslib//test, which also run on Windows, with the module's own cmp, the moderate
-  # timeout for the .tst suites and the long one for test.pl. Its registry needs htscodecs 1.6.7
-  # too, from the commit above.
-  HTSLIB_REGISTRY_COMMIT: ec251cc0efe41f43e68d034c711a62c57b00d46e
+  # timeout for the .tst suites and the long one for test.pl, and its registry test module asking
+  # for rules_cc 0.2.22, the version its graph resolves. Its registry needs htscodecs 1.6.7 too,
+  # from the commit above.
+  HTSLIB_REGISTRY_COMMIT: c7acbd313541e7ff6963fe68fe17666a6dc55579
   # samtools-1.25-unbundled-drivers: samtools-1.25-unbundled, whose htslib 1.25 entry is that of
   # htslib-1.25-tabix-query-windows (the htscodecs module in place of the bundled codecs, the fix
   # for Microsoft's C compiler and the Windows fixes), with upstream's test.pl and six regression
   # runs on top as tests in @samtools//test. Its registry needs htscodecs 1.6.7 too, as above.
   SAMTOOLS_REGISTRY_COMMIT: 6393401636416124b5c50735ae4e14f44e7a4fad
   # bcftools-1.25-unbundled-drivers: bcftools-1.25-unbundled, with the same htslib 1.25 entry, and
-  # upstream's test.pl on top as a test in @bcftools//test. It needs htscodecs 1.6.7 as above.
-  BCFTOOLS_REGISTRY_COMMIT: 99970f6dde6b85d573104b3885734dd73ce6a1aa
+  # upstream's test.pl on top as a test in @bcftools//test, with the long timeout (900 seconds, in
+  # place of 300). It needs htscodecs 1.6.7 as above.
+  BCFTOOLS_REGISTRY_COMMIT: d433fe4efccf5c3e4c798dae16d0c01da6e24991
   # Bazelisk, if the image lacks it: the release binary, checked against these SHA-256 sums.
   BAZELISK_VERSION: v1.28.1
   BAZELISK_SHA256_DARWIN_ARM64: dea3f3f5de2dbc5e269e0132cdd369d5efe738f7b973d5d4eb2b4f7055a97b39
