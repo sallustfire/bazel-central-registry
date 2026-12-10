@@ -91,19 +91,19 @@ jobs:
           CXX17="--cxxopt=-std=c++17 --host_cxxopt=-std=c++17"
           case "$MODULE" in
             htscodecs)
-              VERSION=1.6.7; PINS="$HTSCODECS_REGISTRY_COMMIT"
+              VERSION=1.6.7; PINS="$HTSCODECS_REGISTRY_COMMIT"; TESTS=1
               FLAGS=""; TM_FLAGS=""
               OFF="--@htscodecs//:bz2=false" ;;
             htslib)
-              VERSION=1.25; PINS="$HTSLIB_REGISTRY_COMMIT $HTSCODECS_REGISTRY_COMMIT"
+              VERSION=1.25; PINS="$HTSLIB_REGISTRY_COMMIT $HTSCODECS_REGISTRY_COMMIT"; TESTS=30
               FLAGS="$CXX17"; TM_FLAGS=""
               OFF="--@htslib//:bz2=false --@htslib//:lzma=false --@htslib//:libdeflate=false --@htslib//:libcurl=false" ;;
             samtools)
-              VERSION=1.25; PINS="$SAMTOOLS_REGISTRY_COMMIT"
+              VERSION=1.25; PINS="$SAMTOOLS_REGISTRY_COMMIT"; TESTS=19
               FLAGS="$CXX17"; TM_FLAGS="--host_cxxopt=-std=c++17"
               OFF="--@samtools//:curses=false" ;;
             bcftools)
-              VERSION=1.25; PINS="$BCFTOOLS_REGISTRY_COMMIT"
+              VERSION=1.25; PINS="$BCFTOOLS_REGISTRY_COMMIT"; TESTS=13
               FLAGS="$CXX17"; TM_FLAGS="--host_cxxopt=-std=c++17"
               OFF="--@bcftools//:bcftools-plugins=false" ;;
             *) echo "::error::unknown module $MODULE"; exit 1 ;;
@@ -125,6 +125,7 @@ jobs:
           mkdir -p "$W/consumer" "$W/bin"
           {
             echo "VERSION=$VERSION"
+            echo "TESTS=$TESTS"
             echo "PINS=$PINS"
             echo "FLAGS=$FLAGS"
             echo "TM_FLAGS=$TM_FLAGS"
@@ -240,9 +241,17 @@ jobs:
         run: |
           rc=0
           bazelisk $BZL_STARTUP test --keep_going $FLAGS --test_output=errors -- "@$MODULE//..." 2>&1 | tee "$W/test.txt" || rc=$?
-          echo "- Module tests: exit $rc; $({ grep -E '^Executed .* tests?' "$W/test.txt" || echo 'no test summary'; } | tail -1)" >> "$GITHUB_STEP_SUMMARY"
+          { grep -E '^Executed .* tests?' "$W/test.txt" || true; } | tail -1 | tr -d '\r' > "$W/test-count.txt"
+          echo "- Module tests: exit $rc; $(grep . "$W/test-count.txt" || echo 'no test summary')" >> "$GITHUB_STEP_SUMMARY"
           { grep -E ' (FAILED|TIMEOUT|NO STATUS)( |$)' "$W/test.txt" || true; } | head -40 | sed 's/^/  - /' >> "$GITHUB_STEP_SUMMARY"
-          exit $rc
+          [ "$rc" = 0 ] || exit $rc
+          # Every one of the module's tests runs and passes, none skipped or served from a cache:
+          # a test that became incompatible on macOS would otherwise drop out with the job green.
+          # htslib's 30 are its 22 and upstream's eight script-driven suites.
+          if [ "$TESTS" = 1 ]; then WANT="Executed 1 out of 1 test: 1 test passes."
+          else WANT="Executed $TESTS out of $TESTS tests: $TESTS tests pass."; fi
+          grep -qxF "$WANT" "$W/test-count.txt" \
+            || { echo "::error::expected \"$WANT\", got \"$(cat "$W/test-count.txt")\""; exit 1; }
 
       # Apple's linker searches /usr/local/lib by default, where Homebrew lives on Intel, so a
       # probe or a link can quietly take a system or Homebrew library in place of a Bazel dep.
