@@ -4,7 +4,8 @@
 #
 # - htslib 1.25 from the fork's htslib-1.25-upstream-drivers commit named below, with htscodecs
 #   1.6.7, which it depends on, from the fork's htscodecs-1.6.7 commit;
-# - htscodecs 1.6.7 from the fork's htscodecs-1.6.7 commit named below.
+# - htscodecs 1.6.7 from the fork's htscodecs-1.6.7-upstream-drivers commit named below, which
+#   also runs upstream's six test scripts.
 #
 # Each registry is read over HTTPS ahead of the public registry, as a consumer of a registry would.
 # The steps mirror each module's presubmit tasks "Run test targets with MSVC" and "Run test module
@@ -39,6 +40,10 @@ env:
   # The fork's htscodecs-1.6.7 branch head, pinned. htslib 1.25 depends on htscodecs 1.6.7, which
   # only this commit's registry holds, so the htslib job reads it too.
   HTSCODECS_REGISTRY_COMMIT: 1feb51e5128b7d22f7b7704862d642015f337464
+  # The htscodecs job's registry tree: the fork's htscodecs-1.6.7-upstream-drivers branch head,
+  # pinned. It is htscodecs-1.6.7 with two commits on top: upstream's six test scripts as sh_tests,
+  # and their driver finding its files through the runfiles manifest, so they run on Windows too.
+  HTSCODECS_DRIVERS_REGISTRY_COMMIT: 3651faeb5c1aa3a7a5268283aff22bdd5fc4c4db
   # Git Bash must pass Bazel labels such as //... through unchanged.
   MSYS_NO_PATHCONV: "1"
   MSYS2_ARG_CONV_EXCL: "*"
@@ -72,6 +77,7 @@ jobs:
           mkdir -p "$W"
           cp -r probe/consumer "$W/consumer"
           cp -r probe/htslib "$W/htslib"
+          cp probe/check-tests.sh "$W/check-tests.sh"
           echo "W=$W" >> "$GITHUB_ENV"
           echo "Probe commit: $GITHUB_SHA"
           echo "Registry commit under test: $HTSLIB_REGISTRY_COMMIT"
@@ -189,24 +195,22 @@ jobs:
           # run and pass: test_bgzf, the only one that starts threads (msvc/pthread.h under cl.exe),
           # and tabix_query, whose output loses its CRs on Windows before the compare, among them.
           # Upstream's eight script-driven suites (test.pl and the seven .tst drivers) are marked
-          # incompatible with Windows, so Bazel skips them. Any other result, a missing or extra
-          # test, or a result served from Bazel's cache fails the step.
+          # incompatible with Windows, so Bazel skips them. Bazel's rolling release prints no line
+          # for a skipped test, only the count in its summary, so check-tests.sh also takes the
+          # module's list of tests from bazel query. Any other result, a missing or extra test, or
+          # a result served from Bazel's cache fails the step.
           {
             for t in annot_tsv_overlap bgzip_decompress bgzip_round_trip fieldarith flag_wiring hfile \
                      hts_endian htsfile_copy sam tabix_query test-parse-reg test-regidx test_alloc test_bgzf \
                      test_expr test_kfunc test_khash test_ksort test_kstring test_nibbles test_str2int \
-                     test_time_funcs; do echo "$t PASSED"; done
+                     test_time_funcs; do echo "test:$t PASSED"; done
             for t in base_mods_tst faidx_tst fastq_tst filter_tst mpileup_tst tabix_tst test_pl tlen_tst; do
-              echo "$t SKIPPED"
+              echo "test:$t SKIPPED"
             done
-          } | LC_ALL=C sort > "$W/test-expected.txt"
-          # Bazel's line per test: the label, then (cached) if it was, then the result.
-          awk '$1 ~ /^@+htslib[+~]*\/\/test:/ { n = $1; sub(/^.*:/, "", n); print n, $2 }' "$W/test.lf" \
-            | LC_ALL=C sort > "$W/test-results.txt"
-          diff "$W/test-expected.txt" "$W/test-results.txt" \
-            || { echo "::error::the module's tests differ from the 22 passed and 8 skipped expected on Windows (< expected, > got)"; exit 1; }
-          grep -qx 'Executed 22 out of 30 tests: 22 tests pass and 8 were skipped\.' "$W/test-count.txt" \
-            || { echo "::error::expected 22 of the module's 30 tests to run and pass and its 8 script tests to be skipped"; exit 1; }
+          } > "$W/test-expected.txt"
+          bazelisk $BZL_STARTUP query 'tests(@htslib//...)' > "$W/test-targets.txt"
+          bash "$W/check-tests.sh" htslib "$W/test.txt" "$W/test-expected.txt" \
+            'Executed 22 out of 30 tests: 22 tests pass and 8 were skipped.' "$W/test-targets.txt"
 
       - name: Run the fresh consumer
         working-directory: ${{ env.W }}/consumer
@@ -289,8 +293,8 @@ jobs:
             { grep -E 'warning C(4013|4133)' "$W/warnings.txt" || true; } | head -40 | sed 's/^/  - /'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # htscodecs 1.6.7 from the fork's htscodecs-1.6.7 commit, on its own: a separate job with its own
-  # registry pin, so neither module's result depends on the other's.
+  # htscodecs 1.6.7 from the fork's htscodecs-1.6.7-upstream-drivers commit, on its own: a separate
+  # job with its own registry pin, so neither module's result depends on the other's.
   htscodecs:
     name: htscodecs MSVC, Bazel ${{ matrix.bazel }}
     runs-on: windows-latest
@@ -318,11 +322,12 @@ jobs:
           mkdir -p "$W"
           cp -r probe/htscodecs "$W/htscodecs"
           mv "$W/htscodecs/consumer" "$W/consumer"
+          cp probe/check-tests.sh "$W/check-tests.sh"
           echo "W=$W" >> "$GITHUB_ENV"
           echo "Probe commit: $GITHUB_SHA"
-          echo "Registry commit under test: $HTSCODECS_REGISTRY_COMMIT"
-          echo "htscodecs-1.6.7 now (information only):"
-          git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/htscodecs-1.6.7 || true
+          echo "Registry commit under test: $HTSCODECS_DRIVERS_REGISTRY_COMMIT"
+          echo "htscodecs-1.6.7-upstream-drivers now (information only):"
+          git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/htscodecs-1.6.7-upstream-drivers || true
 
       - name: Record the toolchain (Visual Studio, cl.exe, bash, Bazel)
         run: |
@@ -344,12 +349,12 @@ jobs:
             echo "- Bazel: $(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p')"
             echo "- Visual Studio: $VSVER"
             echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
-            echo "- Registry commit: \`$HTSCODECS_REGISTRY_COMMIT\`"
+            echo "- Registry commit: \`$HTSCODECS_DRIVERS_REGISTRY_COMMIT\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Write the consumer's registry settings
         run: |
-          R="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$HTSCODECS_REGISTRY_COMMIT"
+          R="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$HTSCODECS_DRIVERS_REGISTRY_COMMIT"
           {
             echo "common --registry=$R"
             echo "common --registry=https://bcr.bazel.build"
@@ -390,10 +395,36 @@ jobs:
         working-directory: ${{ env.W }}/consumer
         run: |
           bazelisk $BZL_STARTUP test --test_output=errors -- @htscodecs//... 2>&1 | tee "$W/test.txt"
-          { grep -E '^Executed .* tests?' "$W/test.txt" || true; } | tail -1 | tee "$W/test-count.txt"
+          { tr -d '\r' < "$W/test.txt" | grep -E '^Executed .* tests?' || true; } | tail -1 | tee "$W/test-count.txt"
           echo "- Module tests: $(cat "$W/test-count.txt")" >> "$GITHUB_STEP_SUMMARY"
-          grep -qE ' out of 1 test: 1 test passes' "$W/test-count.txt" \
-            || { echo "::error::expected 1 test (varint) to pass"; exit 1; }
+          # varint and the six sh_tests that run upstream's test scripts: all seven run and pass,
+          # each with its own line, none from Bazel's cache, and no other test.
+          for t in varint arith_test entropy_test fqzcomp_test rans4x16_test rans4x8_test tok3_test; do
+            echo "tests:$t PASSED"
+          done > "$W/test-expected.txt"
+          bazelisk $BZL_STARTUP query 'tests(@htscodecs//...)' > "$W/test-targets.txt"
+          bash "$W/check-tests.sh" htscodecs "$W/test.txt" "$W/test-expected.txt" \
+            'Executed 7 out of 7 tests: 7 tests pass.' "$W/test-targets.txt"
+          # Bazel makes no runfiles tree on Windows by default, so the driver must have found each
+          # script's files through the runfiles manifest; and each script's output, CRs dropped,
+          # must equal the same script's against a stock Linux build.
+          TL="$(cygpath -u "$(bazelisk $BZL_STARTUP info bazel-testlogs 2>/dev/null | tr -d '\r')")"
+          bash "$W/htscodecs/script-tests.sh" manifest "$TL" "$W/htscodecs/stock-scripts.out" "$W/scripts-manifest" \
+            | tee "$W/scripts-manifest.txt"
+          sed 's/^/- /' "$W/scripts-manifest.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Test the module again with a runfiles tree (--enable_runfiles)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          bazelisk $BZL_STARTUP test --enable_runfiles --nocache_test_results --test_output=errors \
+            -- @htscodecs//... 2>&1 | tee "$W/test-tree.txt"
+          bash "$W/check-tests.sh" htscodecs "$W/test-tree.txt" "$W/test-expected.txt" \
+            'Executed 7 out of 7 tests: 7 tests pass.' "$W/test-targets.txt"
+          TL="$(cygpath -u "$(bazelisk $BZL_STARTUP info --enable_runfiles bazel-testlogs 2>/dev/null | tr -d '\r')")"
+          bash "$W/htscodecs/script-tests.sh" tree "$TL" "$W/htscodecs/stock-scripts.out" "$W/scripts-tree" \
+            | tee "$W/scripts-tree.txt"
+          echo "- With --enable_runfiles: $(tr -d '\r' < "$W/test-tree.txt" | grep -E '^Executed .* tests?' | tail -1) Each script found its files in the runfiles tree." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run the consumer, in the target and the exec configuration
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -449,7 +480,7 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         working-directory: ${{ env.W }}/consumer
         run: |
-          python - "MODULE.bazel.lock" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$HTSCODECS_REGISTRY_COMMIT/" <<'PY'
+          python - "MODULE.bazel.lock" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$HTSCODECS_DRIVERS_REGISTRY_COMMIT/" <<'PY'
           import json, sys
           lock = json.load(open(sys.argv[1])); want = sys.argv[2]
           urls = [u for u, v in lock.get("registryFileHashes", {}).items() if v and "/modules/htscodecs/1.6.7/" in u]
@@ -535,6 +566,12 @@ jobs:
             module: htscodecs
             version: "1.6.7"
             head: 1feb51e5128b7d22f7b7704862d642015f337464
+            base: 563e930e57a7df84a3882a0319d50d6fe38a298c
+          # htscodecs' script-tests branch, two commits above htscodecs-1.6.7.
+          - branch: htscodecs-1.6.7-upstream-drivers
+            module: htscodecs
+            version: "1.6.7"
+            head: 3651faeb5c1aa3a7a5268283aff22bdd5fc4c4db
             base: 563e930e57a7df84a3882a0319d50d6fe38a298c
     defaults:
       run:

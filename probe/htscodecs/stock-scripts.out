@@ -238,11 +238,27 @@ Testing tokenise_name3 -r -17 on ./names/rr.names	6023
 Testing tokenise_name3 -r -19 on ./names/rr.names	5973
 
 SCRIPT tok3.test exit 0
+Testing fqzcomp_qual -r -s 0 on ./dat/q4	9307
+Testing fqzcomp_qual -r -s 1 on ./dat/q4	9618
+Testing fqzcomp_qual -r -s 2 on ./dat/q4	9453
+Testing fqzcomp_qual -r -s 3 on ./dat/q4	10481
+
+Testing fqzcomp_qual -r -s 0 on ./dat/q40+dir	47674
+Testing fqzcomp_qual -r -s 1 on ./dat/q40+dir	45016
+Testing fqzcomp_qual -r -s 2 on ./dat/q40+dir	47760
+Testing fqzcomp_qual -r -s 3 on ./dat/q40+dir	48583
+
+Testing fqzcomp_qual -r -s 0 on ./dat/q8	30012
+Testing fqzcomp_qual -r -s 1 on ./dat/q8	33742
+Testing fqzcomp_qual -r -s 2 on ./dat/q8	30982
+Testing fqzcomp_qual -r -s 3 on ./dat/q8	31709
 
 
 
-
-
+Testing fqzcomp_qual -r -s 0 on ./dat/qvar	32868
+Testing fqzcomp_qual -r -s 1 on ./dat/qvar	35007
+Testing fqzcomp_qual -r -s 2 on ./dat/qvar	32400
+Testing fqzcomp_qual -r -s 3 on ./dat/qvar	32073
 
 SCRIPT fqzcomp.test exit 0
       r4x8-o0      	    152000 uncomp,      12761 comp	pass

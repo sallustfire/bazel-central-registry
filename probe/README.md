@@ -20,10 +20,13 @@ consumer program that writes and reads BGZF, SAM and BAM, checks the feature set
 JSON action listing, that cl.exe ran every C compile of htslib and its dependencies.
 
 Builds and tests run with `--keep_going`, so one run shows every failing compile, not only the first;
-the step summary lists them. The module test step checks each of the module's 30 tests by name: it
-fails unless the 22 that Windows runs all run and pass and the eight script-driven suites are
-skipped, with no test missing, added, failed or served from Bazel's cache, so a test that becomes
-incompatible with cl.exe can't drop out unseen; the test module step likewise needs all 4. A step
+the step summary lists them. The module test step checks each of the module's 30 tests by name,
+with `check-tests.sh`: it fails unless the 22 that Windows runs all run and pass and the eight
+script-driven suites are skipped, with no test missing, added, failed or served from Bazel's cache,
+so a test that becomes incompatible with cl.exe can't drop out unseen; the test module step likewise
+needs all 4. Bazel's rolling release prints no line for a skipped test, only the count in its
+summary, so the check also takes the module's list of tests from `bazel query 'tests(@htslib//...)'`
+and accepts the eight with no line of their own only when that list and the summary agree. A step
 before it checks that the build made the script tests' copy of `upstream_driver.sh`, one of their
 two helper targets that carry no Windows constraint. Two more steps always run and only report: one prints `config.h` as
 configure's checks wrote it under cl.exe, and the last rebuilds htslib's own sources with warnings
@@ -34,15 +37,23 @@ only some of its cases.
 
 ## htscodecs 1.6.7 (`htscodecs/`)
 
-From this fork's `htscodecs-1.6.7` commit. It mirrors the module's presubmit tasks "Run test targets
-with MSVC" and "Run test module with MSVC", and also:
+From this fork's `htscodecs-1.6.7-upstream-drivers` commit: `htscodecs-1.6.7` with upstream's six
+test scripts as sh_tests, and their driver reading the runfiles manifest, so they run on Windows. It
+mirrors the module's presubmit tasks "Run test targets with MSVC" and "Run test module with MSVC".
+The module test step needs all 7 tests (varint and the six scripts) to run and pass, checked by name
+with `check-tests.sh`, and then, with `htscodecs/script-tests.sh`, that each script found its files
+through the runfiles manifest (Bazel makes no runfiles tree on Windows by default), ran as many
+cases as a stock build, and printed what the same script prints against a stock Linux build. The
+next step runs the 7 again with `--enable_runfiles` and checks the same with the runfiles tree. It
+also:
 
 - checks with `compiles.py` that cl.exe ran every C compile of htscodecs, bzip2 and the consumer, in
   both the target and the exec (genrule tool) configuration;
 - runs a consumer that round trips data through every codec family, as a program and as a genrule's
   tool, with bzip2 on and with `--@htscodecs//:bz2=false`;
 - runs upstream's six test scripts against the cl.exe-built test programs and compares their output
-  with `stock-scripts.out`, from a stock `./configure && make` of the release on Linux.
+  with `stock-scripts.out`, from a stock `./configure && make` of the release on Linux, with the
+  module's patch to fqzcomp.test, so fqzcomp.test runs its 16 cases.
 
 ## Stock registry validator (Linux)
 
