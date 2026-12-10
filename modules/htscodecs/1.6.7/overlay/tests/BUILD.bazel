@@ -80,12 +80,19 @@ cc_binary(
 )
 
 # Upstream's six test scripts, as its check target runs them: from the tests directory, with
-# srcdir=. and the programs beside them. upstream_driver.sh copies the directory into TEST_TMPDIR,
-# links the program there, runs the script with sh, and then requires the number of case lines a
-# stock build prints: the third and second arguments. It finds these files with or without a
-# runfiles tree, so the tests also run on Windows, where Bazel makes none by default. sh, cut, tr,
-# wc, cmp and the other POSIX tools come from the host, as for make check: on Windows, from the
-# bash that Bazel runs shell tests with (BAZEL_SH).
+# srcdir=. and the programs beside them. upstream_driver.sh copies the scripts and their data into
+# TEST_TMPDIR, links the program there, runs the script with sh, and then requires the number of
+# case lines a stock build prints: the third and second arguments. It finds these files with or
+# without a runfiles tree, so the tests also run on Windows, where Bazel makes none by default.
+# sh, cut, tr, wc and the other POSIX tools come from the host, as for make check: on Windows,
+# from the bash that Bazel runs shell tests with (BAZEL_SH). cmp is the exception: MSYS2's /usr/bin
+# has one only with its diffutils package, so the scripts get the one below, on every platform.
+
+cc_binary(
+    name = "cmp",
+    testonly = True,
+    srcs = ["cmp.c"],
+)
 
 filegroup(
     name = "upstream_test_tree",
@@ -98,7 +105,7 @@ filegroup(
     visibility = ["//visibility:private"],
 )
 
-# Overlay files arrive without the executable bit, which Bazel 7's test rules require of the script.
+# On Bazel 7 overlay files lack the executable bit, which its test rules require of the script.
 copy_file(
     name = "upstream_driver",
     src = "upstream_driver.sh",
@@ -133,10 +140,12 @@ sh_test(
         "$(rlocationpath entropy.test)",
         "100",
         "[[:space:]]pass$$",
+        "$(rlocationpath :cmp)",
         "$(rlocationpath :entropy)",
     ],
     data = [
         "entropy.test",
+        ":cmp",
         ":entropy",
         ":upstream_test_tree",
     ],
@@ -150,10 +159,12 @@ sh_test(
         "$(rlocationpath rans4x8.test)",
         "8",
         "^Testing",
+        "$(rlocationpath :cmp)",
         "$(rlocationpath :rans4x8)",
     ],
     data = [
         "rans4x8.test",
+        ":cmp",
         ":rans4x8",
         ":upstream_test_tree",
     ],
@@ -167,10 +178,12 @@ sh_test(
         "$(rlocationpath rans4x16.test)",
         "38",
         "^Testing",
+        "$(rlocationpath :cmp)",
         "$(rlocationpath :rans4x16pr)",
     ],
     data = [
         "rans4x16.test",
+        ":cmp",
         ":rans4x16pr",
         ":upstream_test_tree",
     ],
@@ -184,11 +197,13 @@ sh_test(
         "$(rlocationpath arith.test)",
         "33",
         "^Testing",
+        "$(rlocationpath :cmp)",
         "$(rlocationpath :arith_dynamic)",
     ],
     data = [
         "arith.test",
         ":arith_dynamic",
+        ":cmp",
         ":upstream_test_tree",
     ],
     target_compatible_with = NEEDS_BZ2,
@@ -202,10 +217,12 @@ sh_test(
         "$(rlocationpath tok3.test)",
         "110",
         "^Testing",
+        "$(rlocationpath :cmp)",
         "$(rlocationpath :tokenise_name3)",
     ],
     data = [
         "tok3.test",
+        ":cmp",
         ":tokenise_name3",
         ":upstream_test_tree",
     ],
@@ -222,10 +239,12 @@ sh_test(
         "$(rlocationpath fqzcomp.test)",
         "16",
         "^Testing",
+        "$(rlocationpath :cmp)",
         "$(rlocationpath :fqzcomp_qual)",
     ],
     data = [
         "fqzcomp.test",
+        ":cmp",
         ":fqzcomp_qual",
         ":upstream_test_tree",
     ],

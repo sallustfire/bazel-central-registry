@@ -21,8 +21,9 @@
         "msvc/pthread.h": "sha256-tDaA/o22wyOLBqOaJDHdJIdst7N64YRTkUUio1ghYG8=",
         "msvc/sys/time.h": "sha256-u4jncjYcRt2FQvybM9atuI1vKlC6C1gXyPuteT/CF3E=",
         "msvc/unistd.h": "sha256-MLU38xpiB8cpjdEgZ3Pwi6pCEFDu83NTwONXJyNF9qs=",
-        "tests/BUILD.bazel": "sha256-Nbk+o5xrcPKgj8V2pHHS8HWbnoQC8ZT0MGf/t3w5xO4=",
-        "tests/upstream_driver.sh": "sha256-K8KTUqgSildG8OkqzqL6Fji7uMs2wwizSvcHAxPScSc="
+        "tests/BUILD.bazel": "sha256-sO0pKaZXWfXVIIbrTKKmRMee3qfuu34WUMPhvrbCbp4=",
+        "tests/cmp.c": "sha256-YSPkTwWC2pClU9KJ4ZMNyTq7sRb1kn1KVTW5RkCnNxk=",
+        "tests/upstream_driver.sh": "sha256-sbj4wB3GePRjO24+Rc7GJvW/0N2g6/FSUX/ShTLTKBc="
     },
     "patch_strip": 1,
     "patches": {
