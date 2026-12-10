@@ -10,7 +10,7 @@ load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
 load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
 load("@rules_cc_autoconf//autoconf:autoconf_linkopts.bzl", "autoconf_linkopts")
 load("@rules_cc_autoconf//autoconf:autoconf_package_info.bzl", "autoconf_package_info")
-load("@rules_cc_autoconf//autoconf:checks.bzl", "checks", "utils")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
 license(
     name = "license",
@@ -248,17 +248,16 @@ int main(void) { return 0; }
 # flags, and the ncursesw and ncurses library searches, which choose among -l names: Bazel names
 # the library, as configure's CURSES_LIB variable does, which sends configure straight to its
 # plain-curses branch. Nor, in that branch, the X/Open Enhanced, color and obsolete-function
-# probes, whose macros no source reads, or the cbreak search that adds -ltinfo to CURSES_LIB.
+# probes, whose macros no source reads, or the cbreak search that adds -ltinfo to CURSES_LIB. Nor
+# the zlib header and library checks: @zlib is a dependency, and their only define, HAVE_LIBZ, is
+# read by no source.
+#
+# Nothing here probes for a library the build graph supplies (@zlib, @ncurses, @tre): a probe could
+# only re-prove the dependency. Where configure's result follows from one, the flag or platform
+# that adds it sets the result. So the checks link against no dependency, and ask only about the
+# toolchain and the C library.
 autoconf(
     name = "configure",
-    cc_deps = ["@zlib"] + select({
-        ":curses_on": ["@ncurses"],
-        "//conditions:default": [],
-    }) + select({
-        # The regcomp search finds TRE's POSIX API, as configure does when LIBS names it.
-        "@platforms//os:windows": ["@tre//:posix"],
-        "//conditions:default": [],
-    }),
     checks = [
         checks.AC_CHECK_DECL("_XOPEN_SOURCE"),
         checks.AC_DEFINE(
@@ -315,48 +314,29 @@ autoconf(
             requires = ["ac_cv_sys_largefile_large_files"],
         ),
     ] + select({
+        # No probe for curses: the flag brings @ncurses into the build graph and so into the link,
+        # so it sets what configure's plain-curses branch finds with CURSES_LIB naming that library:
+        # a working <curses.h> (HAVE_CURSES_H) and curses (HAVE_CURSES). False gives neither the
+        # library nor the macros, as --without-curses does.
         ":curses_on": [
-            checks.AC_TRY_LINK(
-                name = "ax_cv_plaincurses",
-                code = utils.AC_LANG_FUNC_LINK_TRY("initscr"),
-            ),
-            checks.AC_TRY_LINK(
-                name = "ax_cv_header_curses_h",
-                code = utils.AC_LANG_PROGRAM(
-                    ["#include <curses.h>"],
-                    [
-                        "chtype a = A_BOLD;",
-                        "int b = KEY_LEFT;",
-                        "initscr();",
-                    ],
-                ),
-                compile_defines = ["_XOPEN_SOURCE"],
-                define = "HAVE_CURSES_H",
-                # Also raised when the initscr link above fails, which skips this check: configure
-                # stops whenever it finds no curses.
-                error = "curses development files not found. Either set --@samtools//:curses=false or resolve this error to build samtools successfully.",
-                requires = ["ax_cv_plaincurses"],
-            ),
-            checks.AC_DEFINE(
-                "HAVE_CURSES",
-                requires = ["HAVE_CURSES_H"],
-            ),
+            checks.AC_DEFINE("HAVE_CURSES_H"),
+            checks.AC_DEFINE("HAVE_CURSES"),
         ],
         "//conditions:default": [],
-    }) + [
-        checks.AC_CHECK_HEADER("zlib.h"),
-        checks.AC_TRY_LINK(
-            name = "ac_cv_lib_z_inflate",
-            code = utils.AC_LANG_FUNC_LINK_TRY("inflate"),
-            error = "zlib development files not found. This error must be resolved in order to build samtools successfully.",
-            requires = ["ac_cv_header_zlib_h"],
-        ),
-        checks.AC_SEARCH_LIBS(
-            "regcomp",
-            ["regex"],
-            subst = "REGCOMP_LIBS",
-        ),
-    ],
+    }) + select({
+        # No probe on Windows: there every target that compiles a source including <regex.h>
+        # depends on TRE's POSIX API, which brings regcomp into the build graph and so into the
+        # link, and a probe could only re-prove that. Elsewhere regcomp is the C library's, and the
+        # probe stays, as configure's AC_SEARCH_LIBS(regcomp, regex).
+        "@platforms//os:windows": [checks.AC_SUBST("REGCOMP_LIBS", "")],
+        "//conditions:default": [
+            checks.AC_SEARCH_LIBS(
+                "regcomp",
+                ["regex"],
+                subst = "REGCOMP_LIBS",
+            ),
+        ],
+    }),
     # Upstream isn't written for MSVC's library: most of its sources include <unistd.h>, and
     # bam_sort.c and bam_consensus.c include <pthread.h>, unguarded. Every compile of them reads
     # this step's config.h, so under both MSVC compilers they are all skipped with it.
