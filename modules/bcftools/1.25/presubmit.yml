@@ -9,40 +9,29 @@ matrix:
     - rolling
     - 9.x
     - 8.x
-    - 7.x
-    # The declared floor, which 7.x floats past.
-    - 7.4.0
+    # The declared floor, which 8.x floats past.
+    - 8.0.0
 tasks:
   run_tests:
     name: Run test targets
     platform: ${{ platform }}
     bazel: ${{ bazel }}
-    # curl's, not bcftools': htslib's default arm builds curl's default TLS library, BoringSSL,
-    # which is C++17. On the Bazel 7 rows a consumer compiles C++ as C++14, in the target
-    # configuration and in the exec configuration, where the smoke tests' genrules build the program
-    # and its plugins.
-    build_flags: &cxx17
-      - "--cxxopt=-std=c++17"
-      - "--host_cxxopt=-std=c++17"
-    test_flags: *cxx17
     build_targets:
       - "@bcftools//..."
     test_targets:
       - "@bcftools//..."
-  # run_tests on Intel macOS, with one more flag, also curl's. Apple clang adds -I/usr/local/include
-  # to every compile, ahead of the -isystem paths that Bazel 7 and 8 give a library's `includes`
-  # (Bazel 9 gives them -I, which comes first). Intel Macs keep Homebrew there, so its headers can
-  # stand in for a dependency's own: with Homebrew's OpenSSL 3 headers in that folder, every
-  # compile of BoringSSL, which htslib's default arm builds, failed on Bazel 7.4.0. The flag hides
-  # that one folder from sandboxed actions, as BoringSSL's own presubmit hides /usr/local
-  # (bazelbuild/bazel#10472).
+  # run_tests on Intel macOS, with one flag, curl's, not bcftools'. Apple clang adds
+  # -I/usr/local/include to every compile, ahead of the -isystem paths that Bazel 7 and 8 give a
+  # library's `includes` (Bazel 9 gives them -I, which comes first). Intel Macs keep Homebrew there,
+  # so its headers can stand in for a dependency's own: with Homebrew's OpenSSL 3 headers in that
+  # folder, every compile of BoringSSL, which htslib's default arm builds, failed on Bazel 7.4.0.
+  # The flag hides that one folder from sandboxed actions, as BoringSSL's own presubmit hides
+  # /usr/local (bazelbuild/bazel#10472).
   run_tests_macos_intel:
     name: Run test targets on Intel macOS
     platform: macos
     bazel: ${{ bazel }}
     build_flags: &intel_mac
-      - "--cxxopt=-std=c++17"
-      - "--host_cxxopt=-std=c++17"
       - "--sandbox_block_path=/usr/local/include"
     test_flags: *intel_mac
     build_targets:
@@ -87,27 +76,21 @@ bcr_test_module:
       - rolling
       - 9.x
       - 8.x
-      - 7.x
-      - 7.4.0
+      - 8.0.0
   tasks:
     run_tests:
       name: Run test module
       platform: ${{ platform }}
       bazel: ${{ bazel }}
-      # curl's, as above: the genrules build bcftools, and BoringSSL through htslib's default arm,
-      # for the exec configuration, which Bazel 7 compiles as C++14.
-      test_flags:
-        - "--host_cxxopt=-std=c++17"
       test_targets:
         - "//..."
-    # On Intel macOS with run_tests_macos_intel's flag, curl's too: the genrules build bcftools,
-    # and BoringSSL through htslib's default arm, for the exec configuration.
+    # On Intel macOS with run_tests_macos_intel's flag: the genrules build bcftools, and BoringSSL
+    # through htslib's default arm, for the exec configuration.
     run_tests_macos_intel:
       name: Run test module on Intel macOS
       platform: macos
       bazel: ${{ bazel }}
       test_flags:
-        - "--host_cxxopt=-std=c++17"
         - "--sandbox_block_path=/usr/local/include"
       test_targets:
         - "//..."
