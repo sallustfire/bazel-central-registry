@@ -4,7 +4,7 @@
     "url": "https://github.com/samtools/samtools/releases/download/1.25/samtools-1.25.tar.bz2",
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
-        "BUILD.bazel": "sha256-NenQX8pLbjh356I9CJUXFEFhxRRiUnTCSzHb8x51Roo=",
+        "BUILD.bazel": "sha256-zrAChsTApnEPE+Ssq52q9LTfsvjEDeBuDHq2KbKY7EY=",
         "LICENSE.picard": "sha256-ye6nX620Ec1HsGr+H7WDSvuvw1D8tVg9kkrD6lRkDsI=",
         "LICENSE.staden": "sha256-nWjKWCGqOvsq7upu6Pv+IT84I71B2Ygv/PJaDRVules=",
         "MODULE.bazel": "sha256-R5/kFh+z7BcaRnM2xtS57QsLbArNMAnAqbVzeP1PMpk=",
