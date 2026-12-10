@@ -509,25 +509,27 @@ jobs:
         # head: the branch head this run expects (the job fails if the branch has moved);
         # base: the registry main commit the branch was built on, which the validator diffs against.
         include:
-          - branch: htslib-1.25-tabix-query-windows
+          # The branches the pull-request drafts open from, and htslib's script-tests branch above
+          # htslib-1.25-intel-mac. The fifth run validated the branches beneath these.
+          - branch: htslib-1.25-intel-mac
             module: htslib
             version: "1.25"
-            head: 6510794620d5bf1e38c997281beb676a21577584
+            head: b1d128888eabf268d7c88c857b904e16619b153a
             base: 563e930e57a7df84a3882a0319d50d6fe38a298c
-          - branch: htslib-1.25-htscodecs-v2
+          - branch: htslib-1.25-upstream-drivers
             module: htslib
             version: "1.25"
-            head: e9acd4c7f0fa06ab20978f5a26324fe3915632ca
+            head: 636714e08b2a56b895944da78145a52bc72f71b0
             base: 563e930e57a7df84a3882a0319d50d6fe38a298c
-          - branch: samtools-1.25-flag-scope
+          - branch: samtools-1.25-intel-mac
             module: samtools
             version: "1.25"
-            head: 2e642e423b0e513f12c4732491e925ed3b46d791
+            head: 63f5cc690af075831b2a59fbca0bcef09c4050e7
             base: 563e930e57a7df84a3882a0319d50d6fe38a298c
-          - branch: bcftools-1.25-plugins-off-ci
+          - branch: bcftools-1.25-intel-mac
             module: bcftools
             version: "1.25"
-            head: 1940a0178c3339d1572f603d6b5afffb9f8eb749
+            head: 47e025a015a3d0e5efa59bffcc1fb6e3db3d4e3c
             base: 563e930e57a7df84a3882a0319d50d6fe38a298c
           - branch: htscodecs-1.6.7
             module: htscodecs
