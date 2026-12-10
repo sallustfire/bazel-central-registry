@@ -82,8 +82,10 @@ cc_binary(
 # Upstream's six test scripts, as its check target runs them: from the tests directory, with
 # srcdir=. and the programs beside them. upstream_driver.sh copies the directory into TEST_TMPDIR,
 # links the program there, runs the script with sh, and then requires the number of case lines a
-# stock build prints: the third and second arguments. sh, cut, tr, wc, cmp and the other POSIX
-# tools come from the host, as for make check.
+# stock build prints: the third and second arguments. It finds these files with or without a
+# runfiles tree, so the tests also run on Windows, where Bazel makes none by default. sh, cut, tr,
+# wc, cmp and the other POSIX tools come from the host, as for make check: on Windows, from the
+# bash that Bazel runs shell tests with (BAZEL_SH).
 
 filegroup(
     name = "upstream_test_tree",
@@ -104,14 +106,6 @@ copy_file(
     is_executable = True,
     visibility = ["//visibility:private"],
 )
-
-# Windows is left out: no Windows machine has run these tests under Bazel. The registry's Windows
-# workers build with MSVC; the scripts need sh and the POSIX tools, and the driver needs a
-# runfiles tree, which Windows doesn't make by default.
-NOT_ON_WINDOWS = select({
-    "@platforms//os:windows": ["@platforms//:incompatible"],
-    "//conditions:default": [],
-})
 
 # Without bzip2 (bz2 false), arith.test and tok3.test fail in a stock --disable-bz2 build too:
 # arith.test needs bzip2 to decode its stored dat/arith/u32.4, as configure's missing-libbz2 error
@@ -146,7 +140,6 @@ sh_test(
         ":entropy",
         ":upstream_test_tree",
     ],
-    target_compatible_with = NOT_ON_WINDOWS,
 )
 
 sh_test(
@@ -164,7 +157,6 @@ sh_test(
         ":rans4x8",
         ":upstream_test_tree",
     ],
-    target_compatible_with = NOT_ON_WINDOWS,
 )
 
 sh_test(
@@ -182,7 +174,6 @@ sh_test(
         ":rans4x16pr",
         ":upstream_test_tree",
     ],
-    target_compatible_with = NOT_ON_WINDOWS,
 )
 
 sh_test(
@@ -200,7 +191,7 @@ sh_test(
         ":arith_dynamic",
         ":upstream_test_tree",
     ],
-    target_compatible_with = NOT_ON_WINDOWS + NEEDS_BZ2,
+    target_compatible_with = NEEDS_BZ2,
 )
 
 sh_test(
@@ -218,7 +209,7 @@ sh_test(
         ":tokenise_name3",
         ":upstream_test_tree",
     ],
-    target_compatible_with = NOT_ON_WINDOWS + NEEDS_BZ2,
+    target_compatible_with = NEEDS_BZ2,
 )
 
 # Upstream's fqzcomp.test runs no case: patches/fqzcomp_test_guard.patch mends its guard, and the
@@ -238,5 +229,4 @@ sh_test(
         ":fqzcomp_qual",
         ":upstream_test_tree",
     ],
-    target_compatible_with = NOT_ON_WINDOWS,
 )
