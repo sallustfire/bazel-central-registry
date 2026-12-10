@@ -39,12 +39,13 @@ env:
   # The registry commits under test: each module branch's head on this fork, pinned.
   # htscodecs-1.6.7.
   HTSCODECS_REGISTRY_COMMIT: 1feb51e5128b7d22f7b7704862d642015f337464
-  # htslib-1.25-intel-mac: htslib built against the htscodecs module, with the fix for
+  # htslib-1.25-upstream-drivers: htslib built against the htscodecs module, with the fix for
   # Microsoft's C compiler, the Windows fixes of htslib-1.25-tabix-query-windows (no regcomp
   # probe on Windows, test_bgzf built under MSVC by a patch that applies on every platform,
-  # tabix_query run on Windows), and the Intel macOS checks' flag on top. Its registry needs
-  # htscodecs 1.6.7 too, from the commit above.
-  HTSLIB_REGISTRY_COMMIT: b1d128888eabf268d7c88c857b904e16619b153a
+  # tabix_query run on Windows), the Intel macOS checks' flag (htslib-1.25-intel-mac), and on
+  # top upstream's eight script-driven test suites (test.pl and the seven .tst drivers) as
+  # sh_tests in @htslib//test. Its registry needs htscodecs 1.6.7 too, from the commit above.
+  HTSLIB_REGISTRY_COMMIT: 636714e08b2a56b895944da78145a52bc72f71b0
   # samtools-1.25-intel-mac, which carries its own htslib 1.25 entry.
   SAMTOOLS_REGISTRY_COMMIT: 63f5cc690af075831b2a59fbca0bcef09c4050e7
   # bcftools-1.25-intel-mac, which carries its own htslib 1.25 entry.
