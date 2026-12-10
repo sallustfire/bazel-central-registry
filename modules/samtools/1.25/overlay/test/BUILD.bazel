@@ -1,7 +1,9 @@
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 # The Makefile's test/test.o, linked into every unit test.
 cc_library(
@@ -252,7 +254,8 @@ cc_binary(
     ],
 )
 
-# Built so that //... proves it compiles; upstream's test.pl runs it.
+# regression.sh points its $filter at it, though no .reg file of 1.25 uses $filter; the
+# regression tests below link it where the script looks.
 cc_binary(
     name = "vcf-miniview",
     testonly = True,
@@ -475,4 +478,228 @@ config_setting(
     name = "curses_on",
     flag_values = {"//:curses": "true"},
     visibility = ["//visibility:private"],
+)
+
+# Upstream's script-driven tests, each as its Makefile's check target runs it, from the directory it
+# runs in. upstream_driver.sh copies the test tree into TEST_TMPDIR and links the module's programs
+# where the scripts look for them: samtools at the source root, htslib's bgzip at the path the
+# Makefile's BGZIP names in a build against the bundled htslib, and vcf-miniview under test/.
+
+filegroup(
+    name = "upstream_test_tree",
+    testonly = True,
+    srcs = glob(
+        ["**"],
+        exclude = [
+            "BUILD.bazel",
+            "flag_wiring.c",
+            "staging_launcher.c",
+            "upstream_driver.sh",
+            "wgsim/**",
+        ],
+    ),
+    visibility = ["//visibility:private"],
+)
+
+# On Bazel 7 overlay files lack the executable bit, which its test rules require of the script.
+copy_file(
+    name = "upstream_driver",
+    src = "upstream_driver.sh",
+    out = "upstream_driver_exe.sh",
+    is_executable = True,
+    visibility = ["//visibility:private"],
+)
+
+# sh, bash and the POSIX tools come from the host, as do perl for test.pl and awk, gunzip and cmp for
+# regression.sh. Windows is left out: no Windows machine has run these tests here, and the registry's
+# Windows workers build with MSVC, which this module doesn't support.
+UPSTREAM_DRIVER_COMPATIBLE = select({
+    "@platforms//os:windows": ["@platforms//:incompatible"],
+    "//conditions:default": [],
+})
+
+# Each test's args: a file of the test tree, then each program and the path it takes under the
+# source root, then "--", the directory the Makefile runs the command in, and the command.
+
+sh_test(
+    name = "test_pl",
+    size = "medium",
+    srcs = [":upstream_driver"],
+    args = [
+        "$(rlocationpath test.pl)",
+        "$(rlocationpath //:samtools)",
+        "samtools",
+        "$(rlocationpath @htslib//:bgzip)",
+        "htslib-1.25/bgzip",
+        "--",
+        ".",
+        "test/test.pl",
+        "--exec",
+        "bgzip=htslib-1.25/bgzip",
+    ],
+    data = [
+        "test.pl",
+        ":upstream_test_tree",
+        "//:samtools",
+        "@htslib//:bgzip",
+    ],
+    # As the Makefile's check target runs test.pl.
+    env = {"REF_PATH": ":"},
+    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
+)
+
+# The six regression.sh runs. AWK is the Makefile's default; PARAM is set only for the second
+# consensus run, as the Makefile sets it.
+
+sh_test(
+    name = "mpileup_reg",
+    size = "small",
+    srcs = [":upstream_driver"],
+    args = [
+        "$(rlocationpath test.pl)",
+        "$(rlocationpath //:samtools)",
+        "samtools",
+        "$(rlocationpath :vcf-miniview)",
+        "test/vcf-miniview",
+        "--",
+        "test/mpileup",
+        "../regression.sh",
+        "mpileup.reg",
+    ],
+    data = [
+        "test.pl",
+        ":upstream_test_tree",
+        ":vcf-miniview",
+        "//:samtools",
+    ],
+    env = {"AWK": "awk"},
+    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
+)
+
+sh_test(
+    name = "depth_reg",
+    size = "small",
+    srcs = [":upstream_driver"],
+    args = [
+        "$(rlocationpath test.pl)",
+        "$(rlocationpath //:samtools)",
+        "samtools",
+        "$(rlocationpath :vcf-miniview)",
+        "test/vcf-miniview",
+        "--",
+        "test/mpileup",
+        "../regression.sh",
+        "depth.reg",
+    ],
+    data = [
+        "test.pl",
+        ":upstream_test_tree",
+        ":vcf-miniview",
+        "//:samtools",
+    ],
+    env = {"AWK": "awk"},
+    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
+)
+
+sh_test(
+    name = "mpileup_cram_size_reg",
+    size = "small",
+    srcs = [":upstream_driver"],
+    args = [
+        "$(rlocationpath test.pl)",
+        "$(rlocationpath //:samtools)",
+        "samtools",
+        "$(rlocationpath :vcf-miniview)",
+        "test/vcf-miniview",
+        "--",
+        "test/mpileup",
+        "../regression.sh",
+        "cram-size.reg",
+    ],
+    data = [
+        "test.pl",
+        ":upstream_test_tree",
+        ":vcf-miniview",
+        "//:samtools",
+    ],
+    env = {"AWK": "awk"},
+    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
+)
+
+sh_test(
+    name = "consensus_reg",
+    size = "small",
+    srcs = [":upstream_driver"],
+    args = [
+        "$(rlocationpath test.pl)",
+        "$(rlocationpath //:samtools)",
+        "samtools",
+        "$(rlocationpath :vcf-miniview)",
+        "test/vcf-miniview",
+        "--",
+        "test/consensus",
+        "../regression.sh",
+        "consensus.reg",
+    ],
+    data = [
+        "test.pl",
+        ":upstream_test_tree",
+        ":vcf-miniview",
+        "//:samtools",
+    ],
+    env = {"AWK": "awk"},
+    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
+)
+
+sh_test(
+    name = "consensus_threads_reg",
+    size = "small",
+    srcs = [":upstream_driver"],
+    args = [
+        "$(rlocationpath test.pl)",
+        "$(rlocationpath //:samtools)",
+        "samtools",
+        "$(rlocationpath :vcf-miniview)",
+        "test/vcf-miniview",
+        "--",
+        "test/consensus",
+        "../regression.sh",
+        "consensus.reg",
+    ],
+    data = [
+        "test.pl",
+        ":upstream_test_tree",
+        ":vcf-miniview",
+        "//:samtools",
+    ],
+    env = {
+        "AWK": "awk",
+        "PARAM": "-@4 -Z4",
+    },
+    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
+)
+
+sh_test(
+    name = "cram_size_reg",
+    size = "small",
+    srcs = [":upstream_driver"],
+    args = [
+        "$(rlocationpath test.pl)",
+        "$(rlocationpath //:samtools)",
+        "samtools",
+        "$(rlocationpath :vcf-miniview)",
+        "test/vcf-miniview",
+        "--",
+        "test/cram_size",
+        "../regression.sh",
+        "cram_size.reg",
+    ],
+    data = [
+        "test.pl",
+        ":upstream_test_tree",
+        ":vcf-miniview",
+        "//:samtools",
+    ],
+    env = {"AWK": "awk"},
+    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
 )
