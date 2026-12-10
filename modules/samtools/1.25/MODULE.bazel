@@ -3,7 +3,7 @@
 module(
     name = "samtools",
     version = "1.25",
-    bazel_compatibility = [">=7.4.0"],
+    bazel_compatibility = [">=8.0.0"],
 )
 
 bazel_dep(name = "bazel_skylib", version = "1.8.0")

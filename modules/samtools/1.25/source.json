@@ -7,7 +7,7 @@
         "BUILD.bazel": "sha256-zrAChsTApnEPE+Ssq52q9LTfsvjEDeBuDHq2KbKY7EY=",
         "LICENSE.picard": "sha256-ye6nX620Ec1HsGr+H7WDSvuvw1D8tVg9kkrD6lRkDsI=",
         "LICENSE.staden": "sha256-nWjKWCGqOvsq7upu6Pv+IT84I71B2Ygv/PJaDRVules=",
-        "MODULE.bazel": "sha256-R5/kFh+z7BcaRnM2xtS57QsLbArNMAnAqbVzeP1PMpk=",
+        "MODULE.bazel": "sha256-MLCp1c4Ky8ozKx7AaKIUisdNYij4BNODPhyIoHVD7Cs=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
         "bcr_test/BUILD.bazel": "sha256-eAdBjZ8mA8PhdhVFpVxyKiiFEgzY7FEbuSN+EXSUzl0=",
         "bcr_test/MODULE.bazel": "sha256-uCtrr9TGcYBiZX2mCQj2YxEXbzXYXjg5kec4JBDX1v0=",
