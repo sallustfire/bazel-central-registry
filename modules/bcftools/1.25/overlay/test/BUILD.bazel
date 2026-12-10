@@ -1,5 +1,7 @@
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 # make check's two test programs, run bare as its Makefile runs them. test-rbuf prints the buffer's
 # contents and compares them with nothing, so it goes red only if it crashes or hangs.
@@ -259,4 +261,89 @@ config_setting(
     name = "plugins_on",
     flag_values = {"//:bcftools-plugins": "true"},
     visibility = ["//visibility:private"],
+)
+
+# Upstream's test.pl, as the Makefile's check target runs it after test-rbuf and test-regidx: from
+# the source root, with --plugins when plugins are on (check-plugins), else without
+# (check-no-plugins). upstream_driver.sh copies this test tree into TEST_TMPDIR and links bcftools,
+# misc/plot-vcfstats, htslib's bgzip and tabix, and on the true arm the plugins, where test.pl looks
+# for them.
+
+filegroup(
+    name = "upstream_test_tree",
+    testonly = True,
+    srcs = glob(
+        ["**"],
+        exclude = [
+            "BUILD.bazel",
+            "flag_wiring.c",
+            "plugin-lv.expected",
+            "upstream_driver.sh",
+        ],
+    ),
+    visibility = ["//visibility:private"],
+)
+
+# On Bazel 7 overlay files lack the executable bit, which its test rules require of the script.
+copy_file(
+    name = "upstream_driver",
+    src = "upstream_driver.sh",
+    out = "upstream_driver_exe.sh",
+    is_executable = True,
+    visibility = ["//visibility:private"],
+)
+
+# bash, perl and the usual POSIX tools come from the host, as for make check. Windows is left out:
+# the registry's Windows workers build with MSVC, where bcftools is unsupported, and upstream runs
+# test.pl on Windows only under MSYS2.
+sh_test(
+    name = "test_pl",
+    size = "medium",
+    srcs = [":upstream_driver"],
+    args = [
+        "$(rlocationpath test.pl)",
+        "$(rlocationpath //:bcftools)",
+        "bcftools",
+        "$(rlocationpath //:misc/plot-vcfstats)",
+        "misc/plot-vcfstats",
+        "$(rlocationpath @htslib//:bgzip)",
+        "htslib/bgzip",
+        "$(rlocationpath @htslib//:tabix)",
+        "htslib/tabix",
+        "--",
+        ".",
+        "./test/test.pl",
+    ] + select({
+        ":plugins_on": ["--plugins"],
+        "//conditions:default": [],
+    }) + [
+        "--exec",
+        "bgzip=htslib/bgzip",
+        "--exec",
+        "tabix=htslib/tabix",
+        "--htsdir=htslib",
+    ],
+    data = [
+        "test.pl",
+        ":upstream_test_tree",
+        "//:bcftools",
+        "//:misc/plot-vcfstats",
+        "@htslib//:bgzip",
+        "@htslib//:tabix",
+    ] + select({
+        ":plugins_on": ["//plugins:all"],
+        "//conditions:default": [],
+    }),
+    # REF_PATH as the Makefile's check target sets it.
+    env = select({
+        ":plugins_on": {
+            "BCFTOOLS_TEST_PLUGINS": "$(rlocationpaths //plugins:all)",
+            "REF_PATH": ":",
+        },
+        "//conditions:default": {"REF_PATH": ":"},
+    }),
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
 )

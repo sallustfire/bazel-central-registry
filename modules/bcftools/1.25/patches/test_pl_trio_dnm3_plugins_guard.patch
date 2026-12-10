@@ -1,0 +1,22 @@
+From 0b732b9682cb46582932a6872e8af64970b3c17b Mon Sep 17 00:00:00 2001
+From: David Seifert <soap@gentoo.org>
+Date: Wed, 28 Oct 2026 10:18:00 +0100
+Subject: [PATCH] Skip test_trio_dnm3 unless plugin tests are enabled
+
+test_trio_dnm3 needs the trio-dnm3 plugin, but unlike every other
+plugin test it is not guarded by --plugins, so it fails when bcftools
+is built with --disable-bcftools-plugins.
+
+(Upstream's commit on develop, after 1.25, with the line numbers of the
+1.25 release.)
+---
+--- a/test/test.pl
++++ b/test/test.pl
+@@ -2471,6 +2471,7 @@
+ sub test_trio_dnm3
+ {
+     my ($opts,%args) = @_;
++    if ( !$$opts{test_plugins} ) { return; }
+     test_cmd($opts,%args,cmd=>qq[export BCFTOOLS_PLUGINS=$$opts{bin}/plugins; $$opts{path}/trio-dnm3/test.sh $$opts{bin}/bcftools],out=>'trio-dnm3.1.out');
+ }
+ 
