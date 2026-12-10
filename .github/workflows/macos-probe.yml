@@ -6,7 +6,9 @@
 # "macos_arm64" Apple Silicon): its run_tests task, with that task's flags and targets, then its
 # bcr_test_module task. A few extra rows build every flag false on macOS, an arm the presubmits
 # run only on Linux. The registry is the module branch's commit, pinned below, read over HTTPS
-# ahead of the public registry, as the registry's own presubmit and any consumer would read it.
+# ahead of the public registry, as the registry's own presubmit and any consumer would read it;
+# the htslib, samtools and bcftools rows read the htscodecs branch's commit second, since their
+# htslib takes htscodecs as a module of its own and neither the branch nor the BCR carries it.
 # On Intel, htslib, samtools and bcftools run their presubmits' run_tests_macos_intel tasks, which
 # add --sandbox_block_path=/usr/local/include (see those files).
 #
@@ -37,7 +39,7 @@ concurrency:
 
 env:
   # The registry commits under test: each module branch's head on this fork, pinned.
-  # htscodecs-1.6.7.
+  # htscodecs-1.6.7. The htslib, samtools and bcftools rows read it too, after their own commit.
   HTSCODECS_REGISTRY_COMMIT: 1feb51e5128b7d22f7b7704862d642015f337464
   # htslib-1.25-upstream-drivers: htslib built against the htscodecs module, with the fix for
   # Microsoft's C compiler, the Windows fixes of htslib-1.25-tabix-query-windows (no regcomp
@@ -46,12 +48,14 @@ env:
   # top upstream's eight script-driven test suites (test.pl and the seven .tst drivers) as
   # sh_tests in @htslib//test. Its registry needs htscodecs 1.6.7 too, from the commit above.
   HTSLIB_REGISTRY_COMMIT: 636714e08b2a56b895944da78145a52bc72f71b0
-  # samtools-1.25-upstream-drivers: samtools-1.25-intel-mac, which carries its own htslib 1.25
-  # entry, with upstream's test.pl and six regression runs on top as tests in @samtools//test.
-  SAMTOOLS_REGISTRY_COMMIT: 463184b42a47213565b773b92f10d549676e8619
-  # bcftools-1.25-upstream-drivers: bcftools-1.25-intel-mac, which carries its own htslib 1.25
-  # entry, with upstream's test.pl on top as a test in @bcftools//test.
-  BCFTOOLS_REGISTRY_COMMIT: 80ac36a2639d9466bddb9333a5933feb53f1404f
+  # samtools-1.25-unbundled-drivers: samtools-1.25-unbundled, whose htslib 1.25 entry is that of
+  # htslib-1.25-tabix-query-windows (the htscodecs module in place of the bundled codecs, the fix
+  # for Microsoft's C compiler and the Windows fixes), with upstream's test.pl and six regression
+  # runs on top as tests in @samtools//test. Its registry needs htscodecs 1.6.7 too, as above.
+  SAMTOOLS_REGISTRY_COMMIT: 6393401636416124b5c50735ae4e14f44e7a4fad
+  # bcftools-1.25-unbundled-drivers: bcftools-1.25-unbundled, with the same htslib 1.25 entry, and
+  # upstream's test.pl on top as a test in @bcftools//test. It needs htscodecs 1.6.7 as above.
+  BCFTOOLS_REGISTRY_COMMIT: 99970f6dde6b85d573104b3885734dd73ce6a1aa
   # Bazelisk, if the image lacks it: the release binary, checked against these SHA-256 sums.
   BAZELISK_VERSION: v1.28.1
   BAZELISK_SHA256_DARWIN_ARM64: dea3f3f5de2dbc5e269e0132cdd369d5efe738f7b973d5d4eb2b4f7055a97b39
@@ -101,11 +105,11 @@ jobs:
               FLAGS="$CXX17"; TM_FLAGS=""
               OFF="--@htslib//:bz2=false --@htslib//:lzma=false --@htslib//:libdeflate=false --@htslib//:libcurl=false" ;;
             samtools)
-              VERSION=1.25; PINS="$SAMTOOLS_REGISTRY_COMMIT"; TESTS=26
+              VERSION=1.25; PINS="$SAMTOOLS_REGISTRY_COMMIT $HTSCODECS_REGISTRY_COMMIT"; TESTS=26
               FLAGS="$CXX17"; TM_FLAGS="--host_cxxopt=-std=c++17"
               OFF="--@samtools//:curses=false" ;;
             bcftools)
-              VERSION=1.25; PINS="$BCFTOOLS_REGISTRY_COMMIT"; TESTS=14
+              VERSION=1.25; PINS="$BCFTOOLS_REGISTRY_COMMIT $HTSCODECS_REGISTRY_COMMIT"; TESTS=14
               FLAGS="$CXX17"; TM_FLAGS="--host_cxxopt=-std=c++17"
               OFF="--@bcftools//:bcftools-plugins=false" ;;
             *) echo "::error::unknown module $MODULE"; exit 1 ;;
@@ -305,20 +309,32 @@ jobs:
           fi
           exit $rc
 
-      - name: Check the module's registry files came from the pinned commit
+      # The module comes from its own commit; so does the htslib that samtools and bcftools build
+      # on, and, for every row but htscodecs' own, htscodecs from its commit: a tool row that built
+      # an htslib with the bundled codecs would read no htscodecs entry at all.
+      - name: Check the registry files came from the pinned commits
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         working-directory: ${{ env.W }}/consumer
         run: |
           set -- $PINS
-          python3 - "MODULE.bazel.lock" "$MODULE" "$VERSION" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$1/" <<'PY'
+          CHECKS="$MODULE/$VERSION=$1"
+          case "$MODULE" in samtools|bcftools) CHECKS="$CHECKS htslib/1.25=$1" ;; esac
+          case "$MODULE" in htscodecs) ;; *) CHECKS="$CHECKS htscodecs/1.6.7=$HTSCODECS_REGISTRY_COMMIT" ;; esac
+          python3 - "MODULE.bazel.lock" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/" $CHECKS <<'PY'
           import json, sys
-          lock, module, version, want = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3], sys.argv[4]
-          urls = [u for u, v in lock.get("registryFileHashes", {}).items()
-                  if v and v != "not found" and "/modules/%s/%s/" % (module, version) in u]
-          for u in urls: print(u)
-          bad = [u for u in urls if not u.startswith(want)]
-          if not urls or bad: sys.exit("%s %s was not read from the pinned commit: %r" % (module, version, bad or "no entries"))
-          print("%s %s: %d registry files, all from the pinned commit" % (module, version, len(urls)))
+          hashes = json.load(open(sys.argv[1])).get("registryFileHashes", {})
+          bad = []
+          for check in sys.argv[3:]:
+              entry, pin = check.split("=")
+              want = sys.argv[2] + pin + "/"
+              urls = [u for u, v in hashes.items() if v and v != "not found" and "/modules/%s/" % entry in u]
+              for u in urls: print(u)
+              wrong = [u for u in urls if not u.startswith(want)]
+              if not urls or wrong:
+                  bad.append("%s was not read from %s: %r" % (entry, pin, wrong or "no entries"))
+              else:
+                  print("%s: %d registry files, all from %s" % (entry, len(urls), pin))
+          if bad: sys.exit("; ".join(bad))
           PY
 
       - name: Test module (presubmit bcr_test_module task)
