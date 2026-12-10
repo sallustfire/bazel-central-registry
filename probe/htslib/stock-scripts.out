@@ -1,0 +1,248 @@
+Testing faidx...
+PASS : $test_faidx -i faidx.fa -f faidx.fa.tmp.fai -e faidx.fa.expected.fai
+PASS : $test_faidx -i faidx.fa -f faidx.fa.tmp.fai -t fai_line_length -e 24 trailingblank2
+PASS : $test_faidx -i faidx.fa -f faidx.fa.tmp.fai -t faidx_has_seq -e 1 foo
+PASS : $test_faidx -i faidx.fa -f faidx.fa.tmp.fai -t faidx_has_seq -e 0 absent
+PASS : $test_faidx -i faidx.fa -f faidx.fa.tmp.fai -t faidx_iseq -e trailingblank3 3
+PASS : $test_faidx -i faidx.fa -f faidx.fa.tmp.fai -t faidx_seq_len -e 33 trailingblank1
+PASS : $test_faidx -i faidx.fa -f faidx.fa.tmp.fai -t faidx_seq_len64 -e 72 trailingblank2
+PASS : $test_faidx -i fastqs.fq -f fastqs.fq.tmp.fai -e fastqs.fq.expected.fai
+PASS : $test_faidx -i fastqs.fq -f fastqs.fq.tmp.fai -Q -t fai_line_length -e 63 FAKE0005_3
+PASS : $test_faidx -i fastqs.fq -f fastqs.fq.tmp.fai -Q -t fai_line_length -e 144 SRR014849.203935_3
+PASS : $test_faidx -i fastqs.fq -f fastqs.fq.tmp.fai -t faidx_has_seq -e 1 SRR014849.203935_3
+PASS : $test_faidx -i fastqs.fq -f fastqs.fq.tmp.fai -t faidx_has_seq -e 0 absent
+PASS : $test_faidx -i fastqs.fq -f fastqs.fq.tmp.fai -t faidx_iseq -e FAKE0005_1 0
+PASS : $test_faidx -i fastqs.fq -f fastqs.fq.tmp.fai -t faidx_seq_len -e 453 FSRRS4401CM938_1
+PASS : $test_faidx -i fastqs.fq -f fastqs.fq.tmp.fai -t faidx_seq_len64 -e 309 FSRRS4401AOV6A_4
+PASS : $test_faidx -i faidx.fa -f faidx.fa.tmp.fai trailingblank2:28-33 trailingblank3:4-5 bar:4-5
+PASS : $test_faidx -i faidx.fa -f faidx.fa.tmp.fai -t fai_fetch trailingblank2:28-33 trailingblank3:4-5 bar:4-5
+PASS : $test_faidx -i faidx.fa -f faidx.fa.tmp.fai -t faidx_fetch_seq64 trailingblank2:28-33 trailingblank3:4-5 bar:4-5
+PASS : $test_faidx -i faidx.fa -f faidx.fa.tmp.fai -t fai_adjust_region trailingblank2:28-33 trailingblank3:4-5 bar:4-5
+PASS : $test_faidx -i fastqs.fq -f fastqs.fq.tmp.fai -Q FAKE0006_1:4-12 FSRRS4401BE7HA_1:81-120 FAKE0010_2 SRR014849.50939_3:71-90
+PASS : $test_faidx -i fastqs.fq -f fastqs.fq.tmp.fai -Q -t fai_fetch FAKE0006_1:4-12 FSRRS4401BE7HA_1:81-120 FAKE0010_2 SRR014849.50939_3:71-90
+PASS : $test_faidx -i fastqs.fq -f fastqs.fq.tmp.fai -Q -t faidx_fetch_seq64 FAKE0006_1:4-12 FSRRS4401BE7HA_1:81-120 FAKE0010_2 SRR014849.50939_3:71-90
+PASS : $test_faidx -i fastqs.fq -f fastqs.fq.tmp.fai FAKE0006_1:4-12 FSRRS4401BE7HA_1:81-120 FAKE0010_2 SRR014849.50939_3:71-90
+PASS : $test_faidx -i ce.fa.tmp.gz -f ce.fa.tmp.gz.fai -g ce.fa.tmp.gz.gzi -e ../ce.fa.fai
+PASS : $test_faidx -i ce.fa.tmp.gz -f ce.fa.tmp.gz.fai -g ce.fa.tmp.gz.gzi CHROMOSOME_I:5001-5125 CHROMOSOME_X:101-225
+
+Expected   passes:   25
+Unexpected passes:   0
+Expected   failures: 0
+Unexpected failures: 0
+SCRIPT faidx_tst exit 0
+Testing sam_filter...
+PASS : $tv -i 'filter=qname =~ "\.1" && cigar =~ "D"' ../ce#1000.sam
+PASS : $tv -i 'filter=rname=="CHROMOSOME_II"' ../ce#5b.sam
+PASS : $tv -i 'filter=rname=~"CHROMOSOME_II"' ../ce#5b.sam
+PASS : $tv -i 'filter=cigar=~"D"' ../ce#1000.sam
+PASS : $tv -i 'filter=seq =~ "(AT){2}"' ../ce#1000.sam
+PASS : $tv -i 'filter=library=="x"' ../xx#rg.sam
+PASS : $tv -i 'filter=library!="x"' ../xx#rg.sam
+PASS : $tv -i 'filter=pos % 23 == 11' ../ce#1000.sam | grep -E -cv '^@'
+PASS : $tv -i 'filter=qlen/(flag*mapq+pos)>5' ../ce#1000.sam | grep -E -cv '^@'
+PASS : $tv -i 'filter=[NM]>=10 || [MD]=~"A.*A.*A"' -t4 ../ce#1000.sam | grep -E -cv '^@'
+PASS : $tv -i 'filter=length(seq) != qlen' ../ce#5b.sam | grep -E -cv '^@'
+PASS : $tv -i 'filter=min(qual) >= 20' ../ce#1000.sam | grep -E -cv '^@'
+PASS : $tv -i 'filter=max(qual) <= 20' ../ce#1000.sam | grep -E -cv '^@'
+PASS : $tv -i 'filter=avg(qual) >= 20 && avg(qual) <= 30' ../ce#1000.sam | grep -E -cv '^@'
+PASS : $tv -i 'filter=sclen>=20' ../realn02.sam | grep -E -v '^@'
+PASS : $tv -i 'filter=rlen<50' ../realn02.sam | grep -E -v '^@'
+PASS : $tv -i 'filter=qlen>100' ../realn02.sam | grep -E -v '^@'
+PASS : $tv -i 'filter=hclen>=4' ../c1#clip.sam | grep -E -v '^@'
+
+Expected   passes:   18
+Unexpected passes:   0
+Expected   failures: 0
+Unexpected failures: 0
+SCRIPT filter_tst exit 0
+Testing tabix...
+PASS : $tabix -f -p vcf vcf_file.tbi.tmp.vcf.gz
+PASS : $tabix vcf_file.tbi.tmp.vcf.gz 1:3000151-3000151
+PASS : $tabix -u vcf_file.tbi.tmp.vcf.gz 1:3000151-3000151
+PASS : $tabix vcf_file.tbi.tmp.vcf.gz 2:3199812-3199812
+PASS : $tabix -u vcf_file.tbi.tmp.vcf.gz 2:3199812-3199812
+PASS : $tabix -f -C -p vcf vcf_file.csi.tmp.vcf.gz
+PASS : $tabix vcf_file.csi.tmp.vcf.gz 1:3000151-3000151
+PASS : $tabix -u vcf_file.csi.tmp.vcf.gz 1:3000151-3000151
+PASS : $tabix vcf_file.csi.tmp.vcf.gz 2:3199812-3199812
+PASS : $tabix -u vcf_file.csi.tmp.vcf.gz 2:3199812-3199812
+PASS : $tabix -f vcf_file.tmp.bcf
+PASS : $tabix vcf_file.tmp.bcf 1:3000151-3000151
+PASS : $tabix -u vcf_file.tmp.bcf 1:3000151-3000151
+PASS : $tabix vcf_file.tmp.bcf 2:3199812-3199812
+PASS : $tabix -u vcf_file.tmp.bcf 2:3199812-3199812
+PASS : $tabix -f -p vcf large_chr.tmp.vcf.gz (must exit non-zero)
+PASS : $tabix -f -C -p vcf large_chr.tmp.vcf.gz
+PASS : $tabix large_chr.tmp.vcf.gz chr20:1-2147483647
+PASS : $tabix -u large_chr.tmp.vcf.gz chr20:1-2147483647
+PASS : $tabix -f -p vcf vcf_overlaps.tmp.vcf.gz
+PASS : $tabix vcf_overlaps.tmp.vcf.gz chr1:1000002-1000002 chr1:1000007-1000007 chr2:1000001-1000001 chr2:1000009-1000009 chr3:1000002-1000002 chr3:1000006-1000006
+PASS : $tabix -u vcf_overlaps.tmp.vcf.gz chr1:1000002-1000002 chr1:1000007-1000007 chr2:1000001-1000001 chr2:1000009-1000009 chr3:1000002-1000002 chr3:1000006-1000006
+PASS : $tabix -R vcf_overlaps.tmp.regions vcf_overlaps.tmp.vcf.gz
+PASS : $tabix -u -R vcf_overlaps.tmp.regions vcf_overlaps.tmp.vcf.gz
+PASS : $tabix -T vcf_overlaps.tmp.regions vcf_overlaps.tmp.vcf.gz
+PASS : $tabix -f vcf_overlaps.tmp.bcf
+PASS : $tabix vcf_overlaps.tmp.bcf chr1:1000002-1000002 chr1:1000007-1000007 chr2:1000001-1000001 chr2:1000009-1000009 chr3:1000002-1000002 chr3:1000006-1000006
+PASS : $tabix -u vcf_overlaps.tmp.bcf chr1:1000002-1000002 chr1:1000007-1000007 chr2:1000001-1000001 chr2:1000009-1000009 chr3:1000002-1000002 chr3:1000006-1000006
+PASS : $tabix -R vcf_overlaps.tmp.regions vcf_overlaps.tmp.bcf
+PASS : $tabix -u -R vcf_overlaps.tmp.regions vcf_overlaps.tmp.bcf
+PASS : $tabix -T vcf_overlaps.tmp.regions vcf_overlaps.tmp.bcf
+PASS : $tabix -f -p bed bed_file.tbi.tmp.bed.gz
+PASS : $tabix bed_file.tbi.tmp.bed.gz Y:100200-100200
+PASS : $tabix -u bed_file.tbi.tmp.bed.gz Y:100200-100200
+PASS : $tabix -u bed_file.tbi.tmp.bed.gz Y:100201-100201 Y:100801-100801
+PASS : $tabix -f -p gff gff_file.tbi.tmp.gff.gz
+PASS : $tabix gff_file.tbi.tmp.gff.gz X:2934832-2935190
+PASS : $tabix -u gff_file.tbi.tmp.gff.gz X:2934832-2935190
+PASS : $tabix -u gff_file.tbi.tmp.gff.gz X:2935191-2936741 X:2936864-2938094 X:2943200-2945997
+PASS : $tabix --separate-regions bed_file.tbi.tmp.bed.gz X:1100-1400 Y:100000-100550 Z:100000-100005
+PASS : $tabix -f -p bed bed_file.tbi.tmp.bed.gz -@ 2
+PASS : $tabix vcf_file.tbi.tmp.vcf.gz 1:3000151-3000151 --threads 2
+PASS : $tabix -u vcf_file.tbi.tmp.vcf.gz 1:3000151-3000151 --threads 2
+
+Expected   passes:   43
+Unexpected passes:   0
+Expected   failures: 0
+Unexpected failures: 0
+SCRIPT tabix_tst exit 0
+Testing (m)pileup...
+PASS : $pileup mp_D.sam
+PASS : $pileup -m mp_D.sam
+PASS : $pileup mp_DI.sam
+PASS : $pileup -m mp_DI.sam
+PASS : $pileup mp_I.sam
+PASS : $pileup -m mp_I.sam
+PASS : $pileup mp_P.sam
+PASS : $pileup -m mp_P.sam
+PASS : $pileup mp_ID.sam
+PASS : $pileup -m mp_ID.sam
+PASS : $pileup mp_N.sam
+PASS : $pileup -m mp_N.sam
+PASS : $pileup mp_N2.sam
+PASS : $pileup -m mp_N2.sam
+PASS : $pileup c1#pad1.sam
+PASS : $pileup -m c1#pad1.sam
+PASS : $pileup c1#pad2.sam
+PASS : $pileup -m c1#pad2.sam
+PASS : $pileup c1#pad3.sam
+PASS : $pileup -m c1#pad3.sam
+PASS : $pileup -m small.bam
+PASS : $pileup -m mp_overlap1.sam
+PASS : $pileup -m mp_overlap2.sam
+
+Expected   passes:   23
+Unexpected passes:   0
+Expected   failures: 0
+Unexpected failures: 0
+SCRIPT mpileup_tst exit 0
+Testing fastq support
+PASS : $tview minimal.fq
+PASS : $tview minimal.fa
+PASS : $tview multiline.fq
+PASS : $tview multiline.fa
+PASS : $tview -i fastq_aux longline.fq
+PASS : $tview single.fq
+PASS : $tview single.fa
+PASS : $tview -i fastq_aux single.fq
+PASS : $tview -i fastq_aux single.fa
+PASS : $tview interleaved.fq
+PASS : $tview interleaved.fa
+PASS : $tview -i fastq_aux interleaved.fq
+PASS : $tview -i fastq_aux interleaved.fa
+PASS : $tview -i fastq_casava interleaved_casava.fq
+PASS : $tview -i fastq_barcode=OX -i fastq_casava interleaved_casava.fq
+PASS : $tview -i fastq_casava interleaved_casava.fa
+PASS : $tview -i fastq_barcode=OX -i fastq_casava interleaved_casava.fa
+PASS : $tview -i fastq_casava filter_casava.fq
+PASS : $tview -i fastq_casava filter_casava.fa
+PASS : $tview -i fastq_aux r1.fq
+PASS : $tview -i fastq_aux r2.fq
+PASS : $tview -i fastq_aux r1.fa
+PASS : $tview -i fastq_aux r2.fa
+PASS : $tview -i fastq_name2 name2.fq
+PASS : $tview -i fastq_name2 name2.fa
+PASS : $tview -i fastq_umi=RX UMI.fq
+PASS : $tview -f minimal.sam
+PASS : $tview -F minimal.sam
+PASS : $tview -f -o fastq_aux single_aux.sam
+PASS : $tview -F -o fastq_aux single_aux.sam
+PASS : $tview -f -o fastq_aux -o fastq_rnum inter_aux.sam
+PASS : $tview -F -o fastq_aux -o fastq_rnum inter_aux.sam
+PASS : $tview -f -o fastq_casava inter_casava.sam
+PASS : $tview -f -o fastq_barcode=OX -o fastq_casava inter_casavaOX.sam
+PASS : $tview -F -o fastq_casava inter_casava.sam
+PASS : $tview -F -o fastq_barcode=OX -o fastq_casava inter_casavaOX.sam
+PASS : $tview -f -o fastq_casava filter_casava.sam
+PASS : $tview -F -o fastq_casava filter_casava.sam
+PASS : $tview -f -o fastq_aux -o fastq_rnum r1.sam
+PASS : $tview -f -o fastq_aux -o fastq_rnum r2.sam
+PASS : $tview -F -o fastq_aux -o fastq_rnum r1.sam
+PASS : $tview -F -o fastq_aux -o fastq_rnum r2.sam
+PASS : $tview -f -o fastq_rnum -o fastq_umi UMI.sam
+
+Expected   passes:   43
+Unexpected passes:   0
+Expected   failures: 0
+Unexpected failures: 0
+SCRIPT fastq_tst exit 0
+Testing base-modifications...
+PASS : $test_mod MM-chebi.sam
+PASS : $test_mod MM-double.sam
+PASS : $test_mod MM-multi.sam
+PASS : $test_mod MM-explicit.sam
+PASS : $test_mod -x MM-explicit.sam
+PASS : $test_mod -f 1 MM-explicit.sam
+PASS : $test_mod MM-not-all-modded.sam
+PASS : $pileup_mod < MM-pileup.sam
+PASS : $pileup_mod < MM-pileup2.sam
+PASS : $pileup_mod < MM-MNp.sam
+PASS : $pileup_mod < MM-MNf1.sam (must exit non-zero)
+PASS : $pileup_mod < MM-MNf2.sam (must exit non-zero)
+PASS : $test_mod < MM-MNf1.sam (must exit non-zero)
+PASS : $test_mod < MM-MNf2.sam (must exit non-zero)
+PASS : $test_mod < MM-bounds+.sam (must exit non-zero)
+PASS : $test_mod < MM-bounds-.sam (must exit non-zero)
+PASS : $test_mod -f 1 MM-variants.sam
+
+Expected   passes:   17
+Unexpected passes:   0
+Expected   failures: 0
+Unexpected failures: 0
+SCRIPT base_mods_tst exit 0
+Testing CRAM TLEN auto-creation...
+PASS : $test_view a7.cram
+PASS : $test_view a7b.cram
+PASS : $test_view a8.cram
+PASS : $test_view a8b.cram
+PASS : $test_view a9.cram
+PASS : $test_view a9b.cram
+PASS : $test_view b7.cram
+PASS : $test_view b7b.cram
+PASS : $test_view b8.cram
+PASS : $test_view b8b.cram
+PASS : $test_view c7.cram
+PASS : $test_view c7b.cram
+PASS : $test_view c8.cram
+PASS : $test_view c8b.cram
+PASS : $test_view d7.cram
+PASS : $test_view d7b.cram
+PASS : $test_view d4.cram
+PASS : $test_view d4b.cram
+PASS : $test_view d4c.cram
+PASS : $test_view d4d.cram
+PASS : $test_view d4e.cram
+PASS : $test_view d4f.cram
+PASS : $test_view d5.cram
+PASS : $test_view d5b.cram
+PASS : $test_view d5c.cram
+PASS : $test_view d5d.cram
+PASS : $test_view d5e.cram
+PASS : $test_view d5f.cram
+PASS : $test_view a4.cram
+PASS : $test_view a5.cram
+
+Expected   passes:   30
+Unexpected passes:   0
+Expected   failures: 0
+Unexpected failures: 0
+SCRIPT tlen_tst exit 0

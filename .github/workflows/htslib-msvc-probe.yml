@@ -3,7 +3,8 @@
 # one job each:
 #
 # - htslib 1.25 from the fork's htslib-1.25-upstream-drivers commit named below, with htscodecs
-#   1.6.7, which it depends on, from the fork's htscodecs-1.6.7 commit;
+#   1.6.7, which it depends on, from the fork's htscodecs-1.6.7 commit, which also runs upstream's
+#   eight script-driven test suites;
 # - htscodecs 1.6.7 from the fork's htscodecs-1.6.7-upstream-drivers commit named below, which
 #   also runs upstream's six test scripts.
 #
@@ -32,11 +33,12 @@ concurrency:
 
 env:
   # The registry tree under test: the fork's htslib-1.25-upstream-drivers branch head, pinned. It is
-  # htslib-1.25-htscodecs-v2 (htslib built against the htscodecs module) with six commits on top:
+  # htslib-1.25-htscodecs-v2 (htslib built against the htscodecs module) with seven commits on top:
   # the build with cl.exe, no regcomp probe on Windows, test_bgzf built and run under cl.exe,
-  # tabix_query run on Windows, the Intel macOS checks' flag (presubmit only), and upstream's eight
-  # script-driven test suites as sh_tests, which are incompatible with Windows.
-  HTSLIB_REGISTRY_COMMIT: 636714e08b2a56b895944da78145a52bc72f71b0
+  # tabix_query run on Windows, the Intel macOS checks' flag (presubmit only), upstream's eight
+  # script-driven test suites as sh_tests, and their driver finding its files through the runfiles
+  # manifest, with the module's own cmp and diff, so they run on Windows too.
+  HTSLIB_REGISTRY_COMMIT: cd87d8fe4ac931193984b0c501fed55838f4db25
   # The fork's htscodecs-1.6.7 branch head, pinned. htslib 1.25 depends on htscodecs 1.6.7, which
   # only this commit's registry holds, so the htslib job reads it too.
   HTSCODECS_REGISTRY_COMMIT: 1feb51e5128b7d22f7b7704862d642015f337464
@@ -168,9 +170,9 @@ jobs:
           "$(cygpath -u "$CL")" 2>&1 | head -1 | tr -d '\r' | tee "$W/cl-banner.txt" || true
           echo "- Compiler: $(cat "$W/cl-banner.txt"); $(head -1 "$W/compiles.txt")" >> "$GITHUB_STEP_SUMMARY"
 
-      # The build above takes in the script tests' two helper targets, which carry no Windows
-      # constraint: the copy of upstream_driver.sh (bazel_skylib's copy_file, a cmd.exe copy on
-      # Windows) and the filegroup of upstream's test tree. This shows the copy's output is there.
+      # The build above takes in the script tests' two helper targets: the copy of
+      # upstream_driver.sh (bazel_skylib's copy_file, a cmd.exe copy on Windows) and the filegroup
+      # of upstream's test tree. This shows the copy's output is there.
       - name: Check the script tests' helper targets built under Windows
         working-directory: ${{ env.W }}/consumer
         run: |
@@ -183,6 +185,25 @@ jobs:
           echo "$F: $(wc -c < "$F") bytes, $SAME"
           echo "- Script tests' helper: $F built, $SAME" >> "$GITHUB_STEP_SUMMARY"
 
+      # test.pl runs under perl from the shell's own /usr/bin. GitHub's image installs MSYS2's base
+      # packages alone (actions/runner-images, toolset-2025.json: no MSYS2 packages beyond them),
+      # and perl is not among them; Bazel CI's setup script for the registry's Windows workers
+      # installs it with pacman (bazelbuild/continuous-integration, buildkite/setup-windows.ps1).
+      # This does the same when MSYS2's bash is BAZEL_SH and has no perl. It installs nothing else:
+      # the scripts' cmp and diff are the module's own.
+      - name: Give MSYS2 perl for test.pl, as the registry's Windows workers have it
+        run: |
+          U="$(cygpath -u "$BAZEL_SH")"; U="$(dirname "$U")"
+          for t in perl cygpath sed grep expr cmp diff; do
+            if [ -e "$U/$t.exe" ]; then echo "$U/$t.exe: present"; else echo "$U/$t.exe: absent"; fi
+          done
+          if [ "$U" = /c/msys64/usr/bin ] && [ ! -e "$U/perl.exe" ]; then
+            /c/msys64/usr/bin/pacman.exe -S --noconfirm --needed --noprogressbar perl \
+              || /c/msys64/usr/bin/pacman.exe -Sy --noconfirm --needed --noprogressbar perl
+          fi
+          "$U/perl.exe" -e 'print "perl $^V for $^O\n"' | tr -d '\r' | tee "$W/perl.txt"
+          echo "- Shell's perl: $(cat "$W/perl.txt")" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Test the module (presubmit test flags and targets)
         working-directory: ${{ env.W }}/consumer
         run: |
@@ -192,26 +213,50 @@ jobs:
           tr -d '\r' < "$W/test.txt" > "$W/test.lf"
           { grep -E '^Executed .* tests?' "$W/test.lf" || true; } | tail -1 | tee "$W/test-count.txt"
           echo "- Module tests: $(cat "$W/test-count.txt")" >> "$GITHUB_STEP_SUMMARY"
-          # Each of the module's 30 tests by name, with the result Windows must give it. The 22
-          # run and pass: test_bgzf, the only one that starts threads (msvc/pthread.h under cl.exe),
-          # and tabix_query, whose output loses its CRs on Windows before the compare, among them.
-          # Upstream's eight script-driven suites (test.pl and the seven .tst drivers) are marked
-          # incompatible with Windows, so Bazel skips them. Bazel's rolling release prints no line
-          # for a skipped test, only the count in its summary, so check-tests.sh also takes the
-          # module's list of tests from bazel query. Any other result, a missing or extra test, or
-          # a result served from Bazel's cache fails the step.
+          # Each of the module's 30 tests by name: all run and pass, test_bgzf, the only one that
+          # starts threads (msvc/pthread.h under cl.exe), tabix_query, whose output loses its CRs
+          # on Windows before the compare, and upstream's eight script-driven suites (test.pl and
+          # the seven .tst drivers) among them. A missing or extra test, any other result, or a
+          # result served from Bazel's cache fails the step.
           {
             for t in annot_tsv_overlap bgzip_decompress bgzip_round_trip fieldarith flag_wiring hfile \
                      hts_endian htsfile_copy sam tabix_query test-parse-reg test-regidx test_alloc test_bgzf \
                      test_expr test_kfunc test_khash test_ksort test_kstring test_nibbles test_str2int \
-                     test_time_funcs; do echo "test:$t PASSED"; done
-            for t in base_mods_tst faidx_tst fastq_tst filter_tst mpileup_tst tabix_tst test_pl tlen_tst; do
-              echo "test:$t SKIPPED"
-            done
+                     test_time_funcs base_mods_tst faidx_tst fastq_tst filter_tst mpileup_tst tabix_tst \
+                     test_pl tlen_tst; do echo "test:$t PASSED"; done
           } > "$W/test-expected.txt"
           bazelisk $BZL_STARTUP query 'tests(@htslib//...)' > "$W/test-targets.txt"
           bash "$W/check-tests.sh" htslib "$W/test.txt" "$W/test-expected.txt" \
-            'Executed 22 out of 30 tests: 22 tests pass and 8 were skipped.' "$W/test-targets.txt"
+            'Executed 30 out of 30 tests: 30 tests pass.' "$W/test-targets.txt"
+          # With --enable_runfiles each script test must have found its files in the runfiles tree;
+          # the .tst suites must print what they print against a stock Linux build, CRs dropped, and
+          # test.pl must pass the stock build's 363 cases. The lines name the cmp and diff they ran.
+          TL="$(cygpath -u "$(bazelisk $BZL_STARTUP info --@htslib//:libcurl=false --enable_runfiles bazel-testlogs 2>/dev/null | tr -d '\r')")"
+          bash "$W/htslib/script-tests.sh" tree "$TL" "$W/htslib/stock-scripts.out" "$W/scripts-tree" \
+            | tee "$W/scripts-tree.txt"
+          sed 's/^/- /' "$W/scripts-tree.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      # Bazel makes no runfiles tree on Windows by default. Six of the other 22 need one (the five
+      # run through the staging launcher, which reads its inputs from it, and flag_wiring), so none
+      # of the 22 runs here; the eight script tests find their files through the runfiles manifest
+      # alone, which this checks.
+      - name: Run the eight script tests again without a runfiles tree
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          set -o pipefail
+          bazelisk $BZL_STARTUP query 'attr(srcs, "upstream_driver", tests(@htslib//...))' > "$W/script-targets.txt"
+          tr -d '\r' < "$W/script-targets.txt" | grep -E '^@' > "$W/script-targets.lf"
+          bazelisk $BZL_STARTUP test --keep_going --@htslib//:libcurl=false --nocache_test_results --test_output=errors \
+            -- $(cat "$W/script-targets.lf") 2>&1 | tee "$W/test-manifest.txt"
+          for t in base_mods_tst faidx_tst fastq_tst filter_tst mpileup_tst tabix_tst test_pl tlen_tst; do
+            echo "test:$t PASSED"
+          done > "$W/script-expected.txt"
+          bash "$W/check-tests.sh" htslib "$W/test-manifest.txt" "$W/script-expected.txt" \
+            'Executed 8 out of 8 tests: 8 tests pass.' "$W/script-targets.txt"
+          TL="$(cygpath -u "$(bazelisk $BZL_STARTUP info --@htslib//:libcurl=false bazel-testlogs 2>/dev/null | tr -d '\r')")"
+          bash "$W/htslib/script-tests.sh" manifest "$TL" "$W/htslib/stock-scripts.out" "$W/scripts-manifest" \
+            | tee "$W/scripts-manifest.txt"
+          echo "- Without a runfiles tree: $(tr -d '\r' < "$W/test-manifest.txt" | grep -E '^Executed .* tests?' | tail -1) Each script test found its files through the runfiles manifest." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run the fresh consumer
         working-directory: ${{ env.W }}/consumer
@@ -551,7 +596,7 @@ jobs:
           - branch: htslib-1.25-upstream-drivers
             module: htslib
             version: "1.25"
-            head: 636714e08b2a56b895944da78145a52bc72f71b0
+            head: cd87d8fe4ac931193984b0c501fed55838f4db25
             base: 563e930e57a7df84a3882a0319d50d6fe38a298c
           - branch: samtools-1.25-intel-mac
             module: samtools

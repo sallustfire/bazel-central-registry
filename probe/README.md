@@ -10,10 +10,11 @@ htscodecs job reads nothing of htslib's.
 ## htslib 1.25 (`consumer/`, `htslib/`)
 
 From this fork's `htslib-1.25-upstream-drivers` commit: `htslib-1.25-htscodecs-v2`, which builds htslib
-against the htscodecs module, with six commits on top: the build with cl.exe, no regcomp probe on
+against the htscodecs module, with seven commits on top: the build with cl.exe, no regcomp probe on
 Windows, test_bgzf built and run under cl.exe, tabix_query run on Windows, the Intel macOS checks'
-flag (presubmit only), and upstream's eight script-driven test suites (test.pl and the seven .tst
-drivers) as sh_tests, which are marked incompatible with Windows. It mirrors
+flag (presubmit only), upstream's eight script-driven test suites (test.pl and the seven .tst
+drivers) as sh_tests, and their driver finding its files through the runfiles manifest, with the
+module's own cmp and diff, so they run on Windows too. It mirrors
 the module's presubmit tasks "Run test targets with MSVC" and "Run test module with MSVC", and adds a
 consumer program that writes and reads BGZF, SAM and BAM, checks the feature set and a 64-bit
 `off_t`, and reads at offset 3,000,000,000 through hFILE. `htslib/compiles.py` checks, from Bazel's
@@ -21,14 +22,18 @@ JSON action listing, that cl.exe ran every C compile of htslib and its dependenc
 
 Builds and tests run with `--keep_going`, so one run shows every failing compile, not only the first;
 the step summary lists them. The module test step checks each of the module's 30 tests by name,
-with `check-tests.sh`: it fails unless the 22 that Windows runs all run and pass and the eight
-script-driven suites are skipped, with no test missing, added, failed or served from Bazel's cache,
-so a test that becomes incompatible with cl.exe can't drop out unseen; the test module step likewise
-needs all 4. Bazel's rolling release prints no line for a skipped test, only the count in its
-summary, so the check also takes the module's list of tests from `bazel query 'tests(@htslib//...)'`
-and accepts the eight with no line of their own only when that list and the summary agree. A step
-before it checks that the build made the script tests' copy of `upstream_driver.sh`, one of their
-two helper targets that carry no Windows constraint. Two more steps always run and only report: one prints `config.h` as
+with `check-tests.sh`: it fails unless all 30 run and pass, with no test missing, added, failed,
+skipped or served from Bazel's cache, so a test that becomes incompatible with cl.exe can't drop out
+unseen; the test module step likewise needs all 4. The check also takes the module's list of tests
+from `bazel query 'tests(@htslib//...)'`. Then `htslib/script-tests.sh` checks, from the eight script
+tests' logs, that each found its files in the runfiles tree, that each .tst suite printed what it
+prints against a stock Linux build of the release (`htslib/stock-scripts.out`, without libcurl or
+plugins), CRs dropped, and that test.pl passed the stock build's 363 cases; it lists the cmp and
+diff each ran. The next step runs the eight again without a runfiles tree, Windows' default, and
+checks the same with the runfiles manifest. Two steps before the tests check that the build made
+the script tests' copy of `upstream_driver.sh`, and give MSYS2's bash perl, for test.pl, when it has
+none, as the setup script of the registry's Windows workers does, listing which of the scripts'
+tools that shell has. Two more steps always run and only report: one prints `config.h` as
 configure's checks wrote it under cl.exe, and the last rebuilds htslib's own sources with warnings
 C4013 (a function called with no declaration in scope) and C4133 (incompatible pointer types) raised
 to level 1, and lists every cl.exe warning in htslib's own sources. Bazel compiles at warning level
