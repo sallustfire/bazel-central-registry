@@ -12,8 +12,8 @@
 # module branch's commit, pinned below, read over HTTPS ahead of the public registry, as the
 # registry's own presubmit and any consumer would read it; the htslib, samtools and bcftools rows
 # read the htscodecs branch's commit second, since their htslib takes htscodecs as a module of its
-# own and neither the branch nor the BCR carries it. The pins are the macOS probe's
-# (ci-probe/macos-1.25 at 25ee7657), so both probes test the same four drafts.
+# own and neither the branch nor the BCR carries it. The pins are the macOS probe's, so both
+# probes test the same four drafts.
 #
 # Bazel is pinned to 9.3.3, the newest release on the 9.x track when this was written, and to
 # 7.4.0, the modules' declared floor. Test timeouts are the modules' own, as the registry runs them;
@@ -47,14 +47,15 @@ env:
   # own commit.
   HTSCODECS_REGISTRY_COMMIT: 35587cc6474d53f36d42936810f83a84f4c259bf
   # htslib-1.25-upstream-drivers: htslib built against the htscodecs module, with upstream's eight
-  # script-driven test suites (test.pl and the seven .tst drivers) as sh_tests in @htslib//test.
-  HTSLIB_REGISTRY_COMMIT: ec251cc0efe41f43e68d034c711a62c57b00d46e
+  # script-driven test suites (test.pl and the seven .tst drivers) as sh_tests in @htslib//test,
+  # and its registry test module asking for rules_cc 0.2.22, the version its graph resolves.
+  HTSLIB_REGISTRY_COMMIT: c7acbd313541e7ff6963fe68fe17666a6dc55579
   # samtools-1.25-unbundled-drivers: samtools on the htscodecs-based htslib 1.25, with upstream's
   # test.pl and six regression runs as tests in @samtools//test.
   SAMTOOLS_REGISTRY_COMMIT: 6393401636416124b5c50735ae4e14f44e7a4fad
   # bcftools-1.25-unbundled-drivers: bcftools on the same htslib 1.25, with upstream's test.pl as a
-  # test in @bcftools//test.
-  BCFTOOLS_REGISTRY_COMMIT: 99970f6dde6b85d573104b3885734dd73ce6a1aa
+  # test in @bcftools//test, with the long timeout (900 seconds, in place of 300).
+  BCFTOOLS_REGISTRY_COMMIT: d433fe4efccf5c3e4c798dae16d0c01da6e24991
   # Bazelisk, always this release, checked against these SHA-256 sums (amd64 only for a run of the
   # step scripts off a runner).
   BAZELISK_VERSION: v1.28.1
