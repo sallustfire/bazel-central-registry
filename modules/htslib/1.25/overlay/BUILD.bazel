@@ -159,10 +159,14 @@ filegroup(
 )
 
 # Each defaults to on, as a stock ./configure concludes with the library installed, and every one
-# is in the registry. A false flag drops the library and the features that need it.
+# is in the registry. A false flag drops the library and the features that need it. Each is
+# universal in scope, so a value set for a build also reaches the exec configuration, where a
+# genrule's tools that link htslib are built: bazel_skylib 1.9.2's default scope is target, and
+# Bazel's rolling release (11.0.0-pre.20261202.2) keeps a target-scoped flag out of it.
 bool_flag(
     name = "bz2",
     build_setting_default = True,
+    scope = "universal",
     visibility = ["//visibility:public"],
 )
 
@@ -175,6 +179,7 @@ config_setting(
 bool_flag(
     name = "libcurl",
     build_setting_default = True,
+    scope = "universal",
     visibility = ["//visibility:public"],
 )
 
@@ -206,6 +211,7 @@ config_setting(
 bool_flag(
     name = "libdeflate",
     build_setting_default = True,
+    scope = "universal",
     visibility = ["//visibility:public"],
 )
 
@@ -218,6 +224,7 @@ config_setting(
 bool_flag(
     name = "lzma",
     build_setting_default = True,
+    scope = "universal",
     visibility = ["//visibility:public"],
 )
 
