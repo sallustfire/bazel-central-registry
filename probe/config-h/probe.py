@@ -23,6 +23,22 @@ the execution root, where Bazel wrote it for the compile. A compile of a checked
 params file is not there fails the module. The query as Bazel printed it, and each params file
 read, are shown in folded groups of the log.
 
+A header belongs to the module whose repository holds it, external/<module>+ in its path. Where
+the toolchain turns shorten_virtual_includes on, as Bazel 9's Windows toolchain does, a target's
+virtual include folder is bin/_virtual_includes/<hex> instead, with no module in its path: rules_cc
+names it "%x" % hash("external/<repo>/<package>/<name>"), Starlark's hash being Java's
+String.hashCode. A second query, of the links Bazel makes into virtual include folders, gives the
+targets that own such folders; the probe computes each target's folder name the same way, and gives
+a folder to a module only where exactly one target's name hashes to it and every link into it is
+that target's. Any other such folder belongs to no module, so a read in it that a bare #include
+could reach counts as another module's.
+
+In a decoy row every compile must have the decoys' root on its search list, but for one the decoys
+could not be planted in: a compile of a rule that is not a cc_library, cc_binary or cc_test (where
+the decoys go), with nothing but its own module's folders on its search list, as rules_cc_autoconf's
+linkopts compile under cl.exe has. No other module's header can reach such a compile; the row names
+each one.
+
 Environment, set by the workflow:
   PROBE_WORK        a short work folder (Windows paths are short-lived things)
   PROBE_REGISTRIES  registry URLs, first first, space-separated
@@ -59,6 +75,8 @@ DECOYS = [
     "@cfg_decoy//:txt",
 ]
 COMPILING = ("cc_library", "cc_binary", "cc_test", "own_config_cc_binary", "own_config_cc_test")
+# The rule classes those calls make, as the compile query names a compile's owner.
+PLANTED_RULES = ("cc_library", "cc_binary", "cc_test")
 TRACKED = ("config.h", "config_vars.h", "version.h")
 DIRECT = re.compile(r'^\s*#\s*include\s*[<"]config\.h[>"]', re.M)
 
@@ -383,15 +401,8 @@ def read_params(path):
     return (args, "Bazel's") if args is not None else (msvc_params(text), "cl.exe's")
 
 
-def parse_aquery(path, execroot=""):
-    """{primary output exec path: (source exec path, [argument], params)} of every C/C++ compile.
-
-    Where the query gives a compile's command line as [compiler, "@<object>.params"] and no
-    paramFiles (rules_cc's MSVC toolchain turns compiler_param_file on, so every cl.exe compile is
-    so), the arguments are read from that params file in EXECROOT, where Bazel wrote it before the
-    compile ran. PARAMS is None for a command line the query gave whole, else (params file exec
-    path, form), with form None if the file is not there."""
-    d = json.load(open(path, encoding="utf-8"))
+def artifact_paths(d):
+    """{artifact id: exec path} of a query's JSON."""
     frags = {f["id"]: f for f in d.get("pathFragments", [])}
 
     def fpath(i):
@@ -402,7 +413,23 @@ def parse_aquery(path, execroot=""):
             i = f.get("parentId")
         return "/".join(reversed(parts))
 
-    arts = {a["id"]: fpath(a["pathFragmentId"]) for a in d.get("artifacts", [])}
+    return {a["id"]: fpath(a["pathFragmentId"]) for a in d.get("artifacts", [])}
+
+
+def parse_aquery(path, execroot=""):
+    """{primary output exec path: (source exec path, [argument], params, owner)} of every C/C++
+    compile.
+
+    Where the query gives a compile's command line as [compiler, "@<object>.params"] and no
+    paramFiles (rules_cc's MSVC toolchain turns compiler_param_file on, so every cl.exe compile is
+    so), the arguments are read from that params file in EXECROOT, where Bazel wrote it before the
+    compile ran. PARAMS is None for a command line the query gave whole, else (params file exec
+    path, form), with form None if the file is not there. OWNER is (label, rule class) of the
+    target the compile belongs to, each None if the query does not say."""
+    d = json.load(open(path, encoding="utf-8"))
+    arts = artifact_paths(d)
+    targets = {t["id"]: t for t in d.get("targets", [])}
+    classes = {r["id"]: r["name"] for r in d.get("ruleClasses", [])}
     out = {}
     for a in d.get("actions", []):
         if a.get("mnemonic") != "CppCompile":
@@ -435,9 +462,63 @@ def parse_aquery(path, execroot=""):
         for i, x in enumerate(args[:-1]):
             if x in ("-c", "/c"):
                 src = args[i + 1]
+        t = targets.get(a.get("targetId")) or {}
         if prim:
-            out[prim] = (src, args, params)
+            out[prim] = (src, args, params, (t.get("label"), classes.get(t.get("ruleClassId"))))
     return out
+
+
+def java_hash_hex(s):
+    """Java's String.hashCode of S, as Integer.toHexString prints it."""
+    h = 0
+    for c in s:
+        h = (31 * h + ord(c)) & 0xFFFFFFFF
+    return "%x" % h
+
+
+def virtual_path(label):
+    """The path rules_cc hashes to name LABEL's virtual include folder: its package's source path
+    ("external/<repo>/<package>", or "<package>" in the main repository) and its name."""
+    m = re.match(r"^@{0,2}([^/]*)//([^:]*):(.+)$", label or "")
+    if not m:
+        return None
+    repo, pkg, name = m.groups()
+    return "/".join((["external", repo] if repo else []) + ([pkg] if pkg else []) + [name])
+
+
+def parse_links(path):
+    """({hex: module}, [line]) from the query of the links Bazel makes into virtual include folders.
+
+    A folder bin/_virtual_includes/<hex> goes to a module only where exactly one target of the
+    query has a name that hashes to <hex>, and every link into the folder is that target's; the
+    module is that target's repository's. The lines say which folders were given, and which not."""
+    d = json.load(open(path, encoding="utf-8"))
+    arts = artifact_paths(d)
+    targets = {t["id"]: t.get("label") for t in d.get("targets", [])}
+    named = {}
+    for label in set(targets.values()):
+        p = virtual_path(label)
+        if p:
+            named.setdefault(java_hash_hex(p), set()).add(label)
+    linked = {}
+    for a in d.get("actions", []):
+        for i in a.get("outputIds", []):
+            m = HASHED_DIR.search(arts.get(i, ""))
+            if m:
+                linked.setdefault(m.group(1), set()).add(targets.get(a.get("targetId")))
+    got, lines = {}, []
+    for hx in sorted(linked):
+        owners, names = linked[hx], named.get(hx, set())
+        if len(names) == 1 and owners == names:
+            label = next(iter(names))
+            mod = module_of(virtual_path(label))
+            if mod:
+                got[hx] = mod
+                lines.append("%s = %s (%s)" % (hx, label, mod))
+                continue
+        lines.append("%s NOT given to a module: linked by %s, named by %s"
+                     % (hx, ", ".join(sorted(str(x) for x in owners)), ", ".join(sorted(names)) or "no target"))
+    return got, lines
 
 
 def search_list(args):
@@ -473,7 +554,16 @@ def bare(p, roots):
             or re.search(r"(^|/)external/[^/]+$", d) is not None)
 
 
+# {hex: module} of the virtual include folders named by a hash, bin/_virtual_includes/<hex>, from
+# the query of their links (parse_links); cmd_row fills it before any check.
+HASHED = {}
+HASHED_DIR = re.compile(r"(?:^|/)bin/_virtual_includes/([0-9a-f]+)(?:/|$)")
+
+
 def module_of(path):
+    h = HASHED_DIR.search(path)
+    if h:
+        return HASHED.get(h.group(1))
     m = re.search(r"(?:^|/)external/([A-Za-z0-9_.-]+)[+~]", path)
     return m.group(1) if m else None
 
@@ -493,6 +583,8 @@ def search_line(mod, src, sl):
             tag = "own generated root"
         elif re.search(r"external/%s[+~]/.*_virtual_includes/" % re.escape(mod), d):
             tag = "own include folder"
+        elif HASHED_DIR.search(d) and module_of(d) == mod:
+            tag = "own include folder, named by a hash"
         elif mod != "htscodecs" and re.search(r"bin/external/htscodecs[+~]$", d):
             tag = "htscodecs' generated root"
         if tag:
@@ -546,13 +638,13 @@ def check_module(mod, tree, recs, aq, execroot, decoy, root=""):
     planned = {nopic(o) for o in aq if pat.match(o)}
     bad = []
     own = none = direct = direct_bad = 0
-    foreign, named, dmismatch, nodecoy, unfound, elsewhere, noparams = {}, {}, [], [], [], [], []
+    foreign, named, dmismatch, nodecoy, unfound, elsewhere, noparams, sealed = {}, {}, [], [], [], [], [], []
     gen = re.compile(r"^bazel-out/[^/]+/bin/external/%s[+~]/" % re.escape(mod))
     sample = None
     for o in sorted(compiles):
         reads = sorted({p for p in compiles[o] if p.rsplit("/", 1)[-1] in TRACKED})
         cfg = [p for p in reads if p.rsplit("/", 1)[-1] == "config.h"]
-        src, args, params = aq.get(o, (None, [], None))
+        src, args, params, owner = aq.get(o, (None, [], None, (None, None)))
         sl = search_list(args)
         roots = {posixnorm(d) for _, d in sl}
         for p in reads:
@@ -604,7 +696,13 @@ def check_module(mod, tree, recs, aq, execroot, decoy, root=""):
             else:
                 dmismatch.append("%s: no .d file" % o)
         if decoy and not any(re.search(r"(^|/)external/cfg_decoy[+~]$", d) for _, d in sl):
-            nodecoy.append(src or o)
+            if (owner[1] and owner[1] not in PLANTED_RULES and sl
+                    and all(module_of(posixnorm(d)) == mod for _, d in sl)):
+                # A compile of a rule the decoys are not planted in, that sees only its own
+                # module's folders: no other module's header, decoy or real, can reach it.
+                sealed.append("%s (%s, %s)" % (src or o, owner[0], owner[1]))
+            else:
+                nodecoy.append(src or o)
         if sample is None and src and src.rsplit("/", 1)[-1] in SAMPLES:
             sample = (src, sl)
     if not compiles:
@@ -642,7 +740,11 @@ def check_module(mod, tree, recs, aq, execroot, decoy, root=""):
         lines.append("%s: the .d file matches Bazel's record for %d of %d compiles" % (mod, len(compiles) - len(dmismatch), len(compiles)))
     if decoy:
         lines.append("%s: the decoys' repository root is on the search path of %d of %d compiles"
-                     % (mod, len(compiles) - len(nodecoy), len(compiles)))
+                     % (mod, len(compiles) - len(nodecoy) - len(sealed), len(compiles)))
+        if sealed:
+            lines.append("%s: %d compiles of a rule the decoys are not planted in (not a %s), with only %s's own folders "
+                         "on their search lists, so no other module's header can reach them: %s"
+                         % (mod, len(sealed), ", ".join(PLANTED_RULES), mod, "; ".join(sealed[:5])))
     if sample:
         lines.append(search_line(mod, *sample))
     lines += ["FAIL %s: %s" % (mod, b) for b in bad]
@@ -724,22 +826,42 @@ def cmd_row(argv):
         query = " + ".join("deps(%s)" % x for x in (a.first + " " + a.build).split())
         rcq, _ = bazel(a.name, d, ["aquery", "--output=jsonproto", "--include_param_files"] + fl + ["mnemonic('CppCompile', %s)" % query],
                        os.path.join(d, "aquery.json"), show=False, split=True)
+        # The links into virtual include folders, for the folders named by a hash.
+        rcl, _ = bazel(a.name, d, ["aquery", "--output=jsonproto"] + fl + ["mnemonic('Symlink', %s)" % query],
+                       os.path.join(d, "aquery-links.json"), show=False, split=True)
         _, er = bazel(a.name, d, ["info"] + fl + ["execution_root"], os.path.join(d, "info.log"), show=False, split=True)
         execroot = er.strip().splitlines()[-1].strip() if er.strip() else ""
-        json.dump({"rc1": rc1, "rc": rc, "rcq": rcq, "execroot": execroot}, open(os.path.join(d, "state.json"), "w"))
+        json.dump({"rc1": rc1, "rc": rc, "rcq": rcq, "rcl": rcl, "execroot": execroot}, open(os.path.join(d, "state.json"), "w"))
+    else:
+        rcl = st.get("rcl")
     errs = sorted({l for l in text.splitlines() if l.startswith("ERROR: ") and "Build did NOT" not in l})
     log("first build (%s): exit %d; build (%s): exit %d, %d ERROR lines" % (a.first, rc1, a.build, rc, len(errs)))
     for l in errs[:15]:
         log("  " + l)
     recs = parse_action_cache(ac)
+    HASHED.clear()
+    links = os.path.join(d, "aquery-links.json")
+    hlines = []
+    if rcl == 0 and os.path.isfile(links):
+        got, hlines = parse_links(links)
+        HASHED.update(got)
     aq = parse_aquery(os.path.join(d, "aquery.json"), execroot) if rcq == 0 else {}
     show_query(d, aq, execroot)
+    # Folders named by a hash on the compiles' search lists, and whose module each is.
+    seen = sorted({m.group(1) for v in aq.values() for _, f in search_list(v[1]) for m in [HASHED_DIR.search(f)] if m})
+    if seen:
+        shown = "%d (%s), %d of them given to a module" % (len(seen), ", ".join(seen), sum(1 for h in seen if h in HASHED))
+    else:
+        shown = "none"
+    hline = ("include folders named by a hash on the compiles' search lists: %s; the query of links into such folders (exit %s): %s"
+             % (shown, rcl, "; ".join(hlines) or "none"))
+    log(hline)
     # A compile's .d file sits beside its object: GCC and clang write one, cl.exe does not.
     has_d = bool(execroot) and any(os.path.isfile(os.path.join(execroot, re.sub(r"\.(o|obj)$", ".d", o)))
                                    for o in recs if re.search(r"/_objs/.+\.(o|obj)$", o))
     log("Bazel's action cache: %d records; compile query: %d actions (exit %d); .d files: %s"
         % (len(recs), len(aq), rcq, "yes" if has_d else "none (cl.exe writes none)"))
-    compilers = sorted({os.path.basename(args[0]) for _, args, _ in aq.values() if args})
+    compilers = sorted({os.path.basename(v[1][0]) for v in aq.values() if v[1]})
     log("compilers: %s" % ", ".join(compilers))
     pline = params_line(aq, recs)
     log(pline)
@@ -747,7 +869,8 @@ def cmd_row(argv):
     out = ["### Row %s, Bazel %s" % (a.name, os.environ.get("USE_BAZEL_VERSION", "?")),
            "- Trees: %s%s" % (a.trees, "; decoys planted first in deps" if a.decoy else ""),
            "- Build: %s first (exit %d), then %s (exit %d); compilers: %s" % (a.first, rc1, a.build, rc, ", ".join(compilers)),
-           "- " + pline]
+           "- " + pline,
+           "- " + hline]
     if a.control:
         und = undeclared(text)
         hit = {k: hs for k, hs in und.items() if k[0] == "htslib" and any(h.endswith("config.h") and module_of(h) not in (None, "htslib") for h in hs)}
@@ -761,9 +884,9 @@ def cmd_row(argv):
         reproduced = rc != 0 and (len(hit) + oth) > 0
         # The search list of one htslib compile, from the compile query (a compile that failed
         # has no record in the action cache, but the query plans it).
-        sample = next(((src, search_list(args)) for o, (src, args, _) in sorted(aq.items())
+        sample = next(((src, search_list(args)) for o, (src, args, _, _) in sorted(aq.items())
                        if hpat.match(o) and src and src.rsplit("/", 1)[-1] in SAMPLES), None)
-        lost = sorted(pf[0] for o, (_, _, pf) in aq.items()
+        lost = sorted(pf[0] for o, (_, _, pf, _) in aq.items()
                       if hpat.match(o) and pf and pf[1] is None and re.search(r"/hts(\.pic)?\.(o|obj)$", o))
         out.append("- " + (search_line("htslib", *sample) if sample else
                            "htslib: no compile of hts.c in the query with a readable command line, so no search list"
