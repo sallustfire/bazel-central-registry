@@ -2,9 +2,9 @@
 # Microsoft's own compiler (cl.exe, Bazel's default Windows toolchain) on GitHub Windows runners,
 # one job each:
 #
-# - htslib 1.25 from the fork's htslib-1.25-upstream-drivers commit named below, with htscodecs
-#   1.6.7, which it depends on, from the fork's htscodecs-1.6.7 commit, which also runs upstream's
-#   eight script-driven test suites;
+# - htslib 1.25 from the fork's htslib-1.25-upstream-drivers commit named below, which also runs
+#   upstream's eight script-driven test suites, with htscodecs 1.6.7, which it depends on, from the
+#   fork's htscodecs-1.6.7 commit;
 # - htscodecs 1.6.7 from the fork's htscodecs-1.6.7-upstream-drivers commit named below, which
 #   also runs upstream's six test scripts.
 #
@@ -33,12 +33,13 @@ concurrency:
 
 env:
   # The registry tree under test: the fork's htslib-1.25-upstream-drivers branch head, pinned. It is
-  # htslib-1.25-htscodecs-v2 (htslib built against the htscodecs module) with seven commits on top:
+  # htslib-1.25-htscodecs-v2 (htslib built against the htscodecs module) with eight commits on top:
   # the build with cl.exe, no regcomp probe on Windows, test_bgzf built and run under cl.exe,
   # tabix_query run on Windows, the Intel macOS checks' flag (presubmit only), upstream's eight
-  # script-driven test suites as sh_tests, and their driver finding its files through the runfiles
-  # manifest, with the module's own cmp and diff, so they run on Windows too.
-  HTSLIB_REGISTRY_COMMIT: cd87d8fe4ac931193984b0c501fed55838f4db25
+  # script-driven test suites as sh_tests, their driver finding its files through the runfiles
+  # manifest, with the module's own cmp and diff, so they run on Windows too, and the moderate
+  # timeout (300 seconds) for the seven .tst suites.
+  HTSLIB_REGISTRY_COMMIT: ec251cc0efe41f43e68d034c711a62c57b00d46e
   # The fork's htscodecs-1.6.7 branch head, pinned. htslib 1.25 depends on htscodecs 1.6.7, which
   # only this commit's registry holds, so the htslib job reads it too.
   HTSCODECS_REGISTRY_COMMIT: 1feb51e5128b7d22f7b7704862d642015f337464
@@ -189,8 +190,12 @@ jobs:
       # packages alone (actions/runner-images, toolset-2025.json: no MSYS2 packages beyond them),
       # and perl is not among them; Bazel CI's setup script for the registry's Windows workers
       # installs it with pacman (bazelbuild/continuous-integration, buildkite/setup-windows.ps1).
-      # This does the same when MSYS2's bash is BAZEL_SH and has no perl. It installs nothing else:
-      # the scripts' cmp and diff are the module's own.
+      # This does the same when MSYS2's bash is BAZEL_SH and has no perl, from the image's own
+      # package database. Only if that fails does it update every package first, as that setup
+      # script does with pacman -Syuu before it installs perl: MSYS2 supports only full system
+      # upgrades, not -Sy perl alone. The update runs twice, as MSYS2's guide says to when a core
+      # update ends the first early; the second must succeed. perl is the one package it adds: the
+      # scripts' cmp and diff are the module's own.
       - name: Give MSYS2 perl for test.pl, as the registry's Windows workers have it
         run: |
           U="$(cygpath -u "$BAZEL_SH")"; U="$(dirname "$U")"
@@ -198,8 +203,12 @@ jobs:
             if [ -e "$U/$t.exe" ]; then echo "$U/$t.exe: present"; else echo "$U/$t.exe: absent"; fi
           done
           if [ "$U" = /c/msys64/usr/bin ] && [ ! -e "$U/perl.exe" ]; then
-            /c/msys64/usr/bin/pacman.exe -S --noconfirm --needed --noprogressbar perl \
-              || /c/msys64/usr/bin/pacman.exe -Sy --noconfirm --needed --noprogressbar perl
+            if ! /c/msys64/usr/bin/pacman.exe -S --noconfirm --needed --noprogressbar perl; then
+              echo "::warning::pacman could not install perl from the image's package database; upgrading MSYS2's packages first"
+              /c/msys64/usr/bin/pacman.exe -Syuu --noconfirm --noprogressbar || true
+              /c/msys64/usr/bin/pacman.exe -Syuu --noconfirm --noprogressbar
+              /c/msys64/usr/bin/pacman.exe -S --noconfirm --needed --noprogressbar perl
+            fi
           fi
           "$U/perl.exe" -e 'print "perl $^V for $^O\n"' | tr -d '\r' | tee "$W/perl.txt"
           echo "- Shell's perl: $(cat "$W/perl.txt")" >> "$GITHUB_STEP_SUMMARY"
@@ -596,7 +605,7 @@ jobs:
           - branch: htslib-1.25-upstream-drivers
             module: htslib
             version: "1.25"
-            head: cd87d8fe4ac931193984b0c501fed55838f4db25
+            head: ec251cc0efe41f43e68d034c711a62c57b00d46e
             base: 563e930e57a7df84a3882a0319d50d6fe38a298c
           - branch: samtools-1.25-intel-mac
             module: samtools

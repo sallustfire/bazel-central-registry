@@ -10,11 +10,12 @@ htscodecs job reads nothing of htslib's.
 ## htslib 1.25 (`consumer/`, `htslib/`)
 
 From this fork's `htslib-1.25-upstream-drivers` commit: `htslib-1.25-htscodecs-v2`, which builds htslib
-against the htscodecs module, with seven commits on top: the build with cl.exe, no regcomp probe on
+against the htscodecs module, with eight commits on top: the build with cl.exe, no regcomp probe on
 Windows, test_bgzf built and run under cl.exe, tabix_query run on Windows, the Intel macOS checks'
 flag (presubmit only), upstream's eight script-driven test suites (test.pl and the seven .tst
-drivers) as sh_tests, and their driver finding its files through the runfiles manifest, with the
-module's own cmp and diff, so they run on Windows too. It mirrors
+drivers) as sh_tests, their driver finding its files through the runfiles manifest, with the
+module's own cmp and diff, so they run on Windows too, and the moderate timeout (300 seconds) for
+the seven .tst suites. It mirrors
 the module's presubmit tasks "Run test targets with MSVC" and "Run test module with MSVC", and adds a
 consumer program that writes and reads BGZF, SAM and BAM, checks the feature set and a 64-bit
 `off_t`, and reads at offset 3,000,000,000 through hFILE. `htslib/compiles.py` checks, from Bazel's
@@ -32,13 +33,14 @@ plugins), CRs dropped, and that test.pl passed the stock build's 363 cases; it l
 diff each ran. The next step runs the eight again without a runfiles tree, Windows' default, and
 checks the same with the runfiles manifest. Two steps before the tests check that the build made
 the script tests' copy of `upstream_driver.sh`, and give MSYS2's bash perl, for test.pl, when it has
-none, as the setup script of the registry's Windows workers does, listing which of the scripts'
-tools that shell has. Two more steps always run and only report: one prints `config.h` as
-configure's checks wrote it under cl.exe, and the last rebuilds htslib's own sources with warnings
-C4013 (a function called with no declaration in scope) and C4133 (incompatible pointer types) raised
-to level 1, and lists every cl.exe warning in htslib's own sources. Bazel compiles at warning level
-1, which hides C4013, a level-3 warning; Microsoft lists C4133 at levels 1 and 3, so level 1 shows
-only some of its cases.
+none, as the setup script of the registry's Windows workers does (from the image's package
+database, or, if that fails, after upgrading every MSYS2 package, never as a partial upgrade),
+listing which of the scripts' tools that shell has. Two more steps always run and only report: one
+prints `config.h` as configure's checks wrote it under cl.exe, and the last rebuilds htslib's own
+sources with warnings C4013 (a function called with no declaration in scope) and C4133 (incompatible
+pointer types) raised to level 1, and lists every cl.exe warning in htslib's own sources. Bazel
+compiles at warning level 1, which hides C4013, a level-3 warning; Microsoft lists C4133 at levels 1
+and 3, so level 1 shows only some of its cases.
 
 ## htscodecs 1.6.7 (`htscodecs/`)
 
