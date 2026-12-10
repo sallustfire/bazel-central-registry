@@ -1,0 +1,11 @@
+--- MODULE.bazel
++++ MODULE.bazel
+@@ -16,7 +16,7 @@
+ # the revision where we bump the version.
+ module(
+     name = "boringssl",
+-    version = "0.20260616.0",
++    version = "0.20260616.0.bcr.1",
+     compatibility_level = 2,
+ )
+ 
