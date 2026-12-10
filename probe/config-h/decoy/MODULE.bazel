@@ -1,0 +1,2 @@
+module(name = "cfg_decoy", version = "0")
+bazel_dep(name = "rules_cc", version = "0.2.17")

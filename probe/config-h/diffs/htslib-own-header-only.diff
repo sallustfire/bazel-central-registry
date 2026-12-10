@@ -1,0 +1,613 @@
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 84c1220..734a15b 100755
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -6,6 +6,7 @@ load("@package_metadata//purl:purl.bzl", "purl")
+ load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+ load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+ load("@rules_cc//cc:cc_library.bzl", "cc_library")
++load("//:own_config.bzl", "OWN_CONFIG", "own_config_cc_binary")
+ load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+ load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
+ load("@rules_cc_autoconf//autoconf:autoconf_linkopts.bzl", "autoconf_linkopts")
+@@ -210,6 +211,43 @@ _LIBS = ["@zlib"] + select({
+ 
+ cc_library(
+     name = "htslib",
++    # Here, not in a library of their own, so a consumer that names @htslib depends directly on what
++    # it includes, as Bazel's layering check asks.
++    hdrs = ["//htslib:headers"],
++    defines = select({
++        "@platforms//os:windows": ["_FILE_OFFSET_BITS=64"],
++        "//conditions:default": [],
++    }) + select({
++        # MSVC's library has no such switch: off_t is a 32-bit long. _OFF_T_DEFINED skips its
++        # typedefs, so off_t can be 64 bits, and _off_t keeps the width of struct stat's st_size.
++        "@rules_cc//cc/compiler:clang-cl": [
++            "_OFF_T_DEFINED",
++            "_off_t=long",
++            "off_t=__int64",
++        ],
++        "@rules_cc//cc/compiler:msvc-cl": [
++            "_OFF_T_DEFINED",
++            "_off_t=long",
++            "off_t=__int64",
++        ],
++        "//conditions:default": [],
++    }),
++    implementation_deps = [":objects"],
++    # With strip_include_prefix, serves the headers as <htslib/NAME.h> and "htslib/NAME.h" from an
++    # include root that holds them alone.
++    include_prefix = "htslib",
++    strip_include_prefix = "htslib",
++    visibility = ["//visibility:public"],
++)
++
++cc_library(
++    name = "objects",
++    # The compiles. config.h, config_vars.h and version.h are this target's own headers, so its
++    # own include root comes before every dependency's: no list order decides which config.h
++    # <config.h> reads. Private, and reached through implementation_deps, so they stay off
++    # consumers' include paths.
++    hdrs = OWN_CONFIG["hdrs"],
++    strip_include_prefix = OWN_CONFIG["strip_include_prefix"],
+     srcs = [
+         # LIBHTS_OBJS (Makefile), in its order, then config.mk's plugin_OBJS, which configure
+         # appends to it when plugins are off.
+@@ -240,14 +278,13 @@ cc_library(
+         "vcf.c",
+         "vcfutils.c",
+         "//cram",
++        # The public headers, as the sources include them: "htslib/NAME.h" from the root.
++        "//htslib:headers",
+     ] + select({
+         # Bazel 7 and 8 reject a srcs label that yields no files, as :plugin_srcs does elsewhere.
+         ":libcurl_on": [":plugin_srcs"],
+         "//conditions:default": [],
+     }),
+-    # Here, not in a library of their own, so a consumer that names @htslib depends directly on what
+-    # it includes, as Bazel's layering check asks.
+-    hdrs = ["//htslib:headers"],
+     # HAZARD: no -fvisibility=hidden, though upstream compiles with it. Three of upstream's test
+     # programs call library functions that upstream doesn't export, and a fully dynamic link can't
+     # resolve those calls across hidden symbols.
+@@ -279,18 +316,12 @@ cc_library(
+         "//conditions:default": [],
+     }),
+     implementation_deps = [
+-        # HAZARD: first, so <config.h> resolves here before any dependency's include path; xz's
+-        # liblzma publishes a config.h of its own.
+-        ":config",
+         ":internal_hdrs",
+         ":linkopts",
+         "//cram:internal_hdrs",
+         "//os",
+         "@htscodecs",
+-    ] + _LIBS,
+-    # With strip_include_prefix, serves the headers as <htslib/NAME.h> and "htslib/NAME.h" from an
+-    # include root that holds them alone.
+-    include_prefix = "htslib",
++    ] + _LIBS + OWN_CONFIG["deps"],
+     linkopts = select({
+         "@rules_cc//cc/compiler:clang-cl": [],
+         "@rules_cc//cc/compiler:msvc-cl": [],
+@@ -303,35 +334,32 @@ cc_library(
+         "@rules_cc//cc/compiler:msvc-cl": ["_USE_MATH_DEFINES"],
+         "//conditions:default": [],
+     }),
+-    strip_include_prefix = "htslib",
+-    visibility = ["//visibility:public"],
++    visibility = ["//visibility:private"],
+ )
+ 
+ # The Makefile's PROGRAMS, linked as upstream links them: against the library and its LIBS. Each
+ # reads <config.h>.
+-cc_binary(
++own_config_cc_binary(
+     name = "annot-tsv",
+     srcs = ["annot-tsv.c"],
+     visibility = ["//visibility:public"],
+     deps = [
+-        ":config",
+         ":htslib",
+         # annot-tsv.c reads textutils_internal.h.
+         ":internal_hdrs",
+     ],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "bgzip",
+     srcs = ["bgzip.c"],
+     visibility = ["//visibility:public"],
+     deps = [
+-        ":config",
+         ":htslib",
+     ],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "htsfile",
+     srcs = ["htsfile.c"],
+     # For ssize_t.
+@@ -342,17 +370,15 @@ cc_binary(
+     }),
+     visibility = ["//visibility:public"],
+     deps = [
+-        ":config",
+         ":htslib",
+     ],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "tabix",
+     srcs = ["tabix.c"],
+     visibility = ["//visibility:public"],
+     deps = [
+-        ":config",
+         ":htslib",
+     ],
+ )
+@@ -757,6 +783,7 @@ autoconf(
+ 
+ autoconf_hdr(
+     name = "config_h",
++    visibility = ["//test:__pkg__"],
+     # strip_include_prefix = "." in the root package builds no include root on some Bazel versions,
+     # so the generated headers sit in private/, which :config strips.
+     out = "private/config.h",
+@@ -772,6 +799,7 @@ write_file(
+ 
+ autoconf_hdr(
+     name = "version_h",
++    visibility = ["//test:__pkg__"],
+     out = "private/version.h",
+     template = ":version_h_in",
+     deps = [":package_info"],
+@@ -781,6 +809,7 @@ autoconf_hdr(
+ # reports; a Bazel build has no single command line to record.
+ write_file(
+     name = "config_vars_h",
++    visibility = ["//test:__pkg__"],
+     out = "private/config_vars.h",
+     content = [
+         "#define HTS_CC \"\"",
+diff --git a/own_config.bzl b/own_config.bzl
+new file mode 100644
+index 0000000..df9e58d
+--- /dev/null
++++ b/own_config.bzl
+@@ -0,0 +1,49 @@
++"""Compiles that read <config.h> own it: see :objects in BUILD.bazel."""
++
++load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
++load("@rules_cc//cc:cc_library.bzl", "cc_library")
++load("@rules_cc//cc:cc_test.bzl", "cc_test")
++
++OWN_CONFIG = {
++    "hdrs": ["//:config_h", "//:config_vars_h", "//:version_h"],
++    "strip_include_prefix": "/private",
++    # The stand-ins for POSIX headers that MSVC lacks, which :config carried.
++    "deps": select({
++        "@rules_cc//cc/compiler:clang-cl": ["//:msvc_posix"],
++        "@rules_cc//cc/compiler:msvc-cl": ["//:msvc_posix"],
++        "//conditions:default": [],
++    }),
++}
++
++def _own_config(rule, name, srcs, deps = [], copts = [], local_defines = [], includes = [], testonly = None, target_compatible_with = None, visibility = None, **kwargs):
++    compile_name = name + "_compile"
++    cc_library(
++        name = compile_name,
++        srcs = srcs,
++        hdrs = OWN_CONFIG["hdrs"],
++        strip_include_prefix = OWN_CONFIG["strip_include_prefix"],
++        copts = copts,
++        includes = includes,
++        local_defines = local_defines,
++        deps = deps + OWN_CONFIG["deps"],
++        # Every object, as a program's own srcs link.
++        alwayslink = True,
++        # A test's compile may use testonly libraries, as the test itself may.
++        testonly = True if rule == cc_test else testonly,
++        target_compatible_with = target_compatible_with,
++        visibility = ["//visibility:private"],
++    )
++    rule(
++        name = name,
++        deps = [":" + compile_name],
++        testonly = testonly,
++        target_compatible_with = target_compatible_with,
++        visibility = visibility,
++        **kwargs
++    )
++
++def own_config_cc_binary(name, srcs, **kwargs):
++    _own_config(cc_binary, name, srcs, **kwargs)
++
++def own_config_cc_test(name, srcs, **kwargs):
++    _own_config(cc_test, name, srcs, **kwargs)
+diff --git a/test/BUILD.bazel b/test/BUILD.bazel
+index bb81ad3..295502c 100755
+--- a/test/BUILD.bazel
++++ b/test/BUILD.bazel
+@@ -2,6 +2,7 @@ load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+ load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+ load("@rules_cc//cc:cc_library.bzl", "cc_library")
+ load("@rules_cc//cc:cc_test.bzl", "cc_test")
++load("//:own_config.bzl", "own_config_cc_binary", "own_config_cc_test")
+ 
+ # Smoke tests of the four programs, run alone on upstream's test data. Each output is compared with
+ # the file upstream's own tests expect (test.pl, tabix/tabix.tst); bgzip's with bgziptest.txt, the
+@@ -154,117 +155,106 @@ cc_test(
+ 
+ # The C test programs that upstream's check target runs directly, each with the Makefile's arguments.
+ 
+-cc_test(
++own_config_cc_test(
+     name = "hts_endian",
+     size = "small",
+     srcs = ["hts_endian.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+ 
+-cc_test(
++own_config_cc_test(
+     name = "test_alloc",
+     size = "small",
+     srcs = ["test_alloc.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+ 
+-cc_test(
++own_config_cc_test(
+     name = "test_expr",
+     size = "small",
+     srcs = ["test_expr.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+ 
+-cc_test(
++own_config_cc_test(
+     name = "test_kfunc",
+     size = "small",
+     srcs = ["test_kfunc.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+ 
+-cc_test(
++own_config_cc_test(
+     name = "test_khash",
+     size = "small",
+     srcs = ["test_khash.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+ 
+-cc_test(
++own_config_cc_test(
+     name = "test_ksort",
+     size = "small",
+     srcs = ["test_ksort.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+ 
+-cc_test(
++own_config_cc_test(
+     name = "test_kstring",
+     size = "small",
+     srcs = ["test_kstring.c"],
+     deps = [
+         ":kstring_source",
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+ 
+-cc_test(
++own_config_cc_test(
+     name = "test_nibbles",
+     size = "small",
+     srcs = ["test_nibbles.c"],
+     args = ["-v"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+         "//:internal_hdrs",
+     ],
+ )
+ 
+-cc_test(
++own_config_cc_test(
+     name = "test_str2int",
+     size = "small",
+     srcs = ["test_str2int.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+         "//:internal_hdrs",
+     ],
+ )
+ 
+-cc_test(
++own_config_cc_test(
+     name = "test_time_funcs",
+     size = "small",
+     srcs = ["test_time_funcs.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+         "//:internal_hdrs",
+     ],
+ )
+ 
+-cc_test(
++own_config_cc_test(
+     name = "test-regidx",
+     size = "small",
+     srcs = ["test-regidx.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+         "//:internal_hdrs",
+     ],
+@@ -296,12 +286,11 @@ cc_test(
+     }),
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "fieldarith_program",
+     testonly = True,
+     srcs = ["fieldarith.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+@@ -330,7 +319,7 @@ cc_test(
+     }),
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "hfile_program",
+     testonly = True,
+     srcs = ["hfile.c"],
+@@ -341,7 +330,6 @@ cc_binary(
+         "//conditions:default": [],
+     }),
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+@@ -374,12 +362,11 @@ cc_test(
+     }),
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "test_bgzf_program",
+     testonly = True,
+     srcs = ["test_bgzf.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+         "//:internal_hdrs",
+     ],
+@@ -411,12 +398,11 @@ cc_test(
+     }),
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "test-parse-reg_program",
+     testonly = True,
+     srcs = ["test-parse-reg.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+@@ -465,12 +451,11 @@ cc_test(
+     }),
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "sam_program",
+     testonly = True,
+     srcs = ["sam.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+@@ -484,119 +469,108 @@ cc_library(
+ # The other test programs upstream builds. Its check target runs them from perl and shell drivers,
+ # which would need host tools, so here they only have to compile and link.
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "test_view",
+     testonly = True,
+     srcs = ["test_view.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+         "//:internal_hdrs",
+         "//cram:internal_hdrs",
+     ],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "test_index",
+     testonly = True,
+     srcs = ["test_index.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "test-vcf-api",
+     testonly = True,
+     srcs = ["test-vcf-api.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "test-vcf-sweep",
+     testonly = True,
+     srcs = ["test-vcf-sweep.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "test-bcf-sr",
+     testonly = True,
+     srcs = ["test-bcf-sr.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "test-bcf-translate",
+     testonly = True,
+     srcs = ["test-bcf-translate.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "test_realn",
+     testonly = True,
+     srcs = ["test_realn.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "test_mod",
+     testonly = True,
+     srcs = ["test_mod.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "pileup",
+     testonly = True,
+     srcs = ["pileup.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "pileup_mod",
+     testonly = True,
+     srcs = ["pileup_mod.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "test_faidx",
+     testonly = True,
+     srcs = ["test_faidx.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "test-bcf_set_variant_type",
+     testonly = True,
+     srcs = ["test-bcf_set_variant_type.c"],
+@@ -608,7 +582,6 @@ cc_binary(
+     }),
+     deps = [
+         ":vcf_source",
+-        "//:config",
+         "//:htslib",
+         "//:internal_hdrs",
+     ],
+@@ -620,17 +593,16 @@ cc_library(
+     visibility = ["//visibility:private"],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "test_introspection",
+     testonly = True,
+     srcs = ["test_introspection.c"],
+     deps = [
+-        "//:config",
+         "//:htslib",
+     ],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "test_hfile_libcurl",
+     testonly = True,
+     srcs = ["test_hfile_libcurl.c"],
+@@ -640,7 +612,6 @@ cc_binary(
+         "//conditions:default": [],
+     }),
+     deps = [
+-        "//:config",
+         "//:htslib",
+         "//:internal_hdrs",
+     ],

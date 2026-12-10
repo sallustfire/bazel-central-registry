@@ -1,0 +1,40 @@
+diff --git a/BUILD.bazel b/BUILD.bazel
+index b592aae..fbbf1fc 100755
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -55,7 +55,6 @@ cc_library(
+     # bzip2 comes with the flag that defines HAVE_LIBBZ2, as configure's -lbz2 comes with its
+     # probe; :linkopts carries the pthread_join search's library.
+     implementation_deps = [
+-        ":config",
+         ":linkopts",
+         ":rANS_static32x16pr_avx2",
+         ":rANS_static32x16pr_avx512",
+@@ -65,7 +64,7 @@ cc_library(
+     ] + select({
+         ":bz2_on": ["@bzip2//:bz2"],
+         "//conditions:default": [],
+-    }),
++    }) + [":config"],
+     # With strip_include_prefix, the headers resolve as <htscodecs/NAME.h>: the install layout of
+     # nobase_include_HEADERS, which htslib's external build includes them from.
+     include_prefix = "htscodecs",
+@@ -316,7 +315,9 @@ autoconf(
+ 
+ autoconf_hdr(
+     name = "config_h",
+-    out = "private/config.h",
++    # At the repository root: "config.h" finds it ahead of any -I path and of any other
++    # repository's root.
++    out = "config.h",
+     template = "config.h.in",
+     deps = [
+         ":configure",
+@@ -328,7 +329,6 @@ autoconf_hdr(
+ cc_library(
+     name = "config",
+     hdrs = [":config_h"],
+-    strip_include_prefix = "private",
+     visibility = ["//tests:__pkg__"],
+     # Every compile of upstream's sources names :config, so the stand-ins reach them all.
+     deps = select({

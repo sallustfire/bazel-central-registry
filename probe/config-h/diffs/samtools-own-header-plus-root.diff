@@ -1,0 +1,364 @@
+diff --git a/BUILD.bazel b/BUILD.bazel
+index 87273f2..c3db145 100755
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -6,6 +6,7 @@ load("@package_metadata//purl:purl.bzl", "purl")
+ load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+ load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+ load("@rules_cc//cc:cc_library.bzl", "cc_library")
++load("//:own_config.bzl", "OWN_CONFIG", "own_config_cc_binary")
+ load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+ load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
+ load("@rules_cc_autoconf//autoconf:autoconf_linkopts.bzl", "autoconf_linkopts")
+@@ -83,7 +84,7 @@ bool_flag(
+     visibility = ["//visibility:public"],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "samtools",
+     srcs = [
+         # AOBJS (Makefile), in its order.
+@@ -165,7 +166,6 @@ cc_binary(
+     }),
+     visibility = ["//visibility:public"],
+     deps = [
+-        ":config",
+         ":libst",
+         ":linkopts",
+         ":samtools_h_view",
+@@ -186,31 +186,44 @@ cc_binary(
+ # The Makefile's libst.a, which it links into samtools and never installs.
+ cc_library(
+     name = "libst",
++    hdrs = [
++        "bam.h",
++        "bedidx.h",
++        "sam_opts.h",
++        "sam_utils.h",
++        "samtools.h",
++    ],
++    implementation_deps = [":libst_objects"],
++    linkstatic = True,
++    visibility = ["//test:__pkg__"],
++    deps = ["@htslib"],
++)
++
++# libst's compiles. config.h is this target's own header, so its include root comes before every
++# dependency's.
++cc_library(
++    name = "libst_objects",
+     srcs = [
+         # LIBST_OBJS, in its order.
+         "sam_opts.c",
+         "sam_utils.c",
+         "bedidx.c",
+         "bam.c",
+-    ],
+-    hdrs = [
+         "bam.h",
+         "bedidx.h",
+         "sam_opts.h",
+         "sam_utils.h",
+         "samtools.h",
+     ],
+-    implementation_deps = ["@zlib"],
++    hdrs = OWN_CONFIG["hdrs"],
++    strip_include_prefix = OWN_CONFIG["strip_include_prefix"],
++    implementation_deps = ["@zlib", "//:root_config"],
+     linkstatic = True,
+     local_defines = select({
+         "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
+         "//conditions:default": [],
+     }),
+-    visibility = ["//test:__pkg__"],
+-    deps = [
+-        ":config",
+-        "@htslib",
+-    ],
++    deps = ["@htslib"],
+ )
+ 
+ config_setting(
+@@ -370,6 +383,10 @@ autoconf(
+ 
+ autoconf_hdr(
+     name = "config_h",
++    visibility = [
++        "//misc:__pkg__",
++        "//test:__pkg__",
++    ],
+     # strip_include_prefix = "." in the root package builds no include root on some Bazel versions,
+     # so config.h sits in private/, which :config strips.
+     out = "private/config.h",
+@@ -455,3 +472,12 @@ exports_files(
+     ],
+     visibility = ["//test:__pkg__"],
+ )
++
++# Root copy of the generated config.h (A+R).
++copy_file(name = "root_config_h", src = ":config_h", out = "config.h")
++
++cc_library(
++    name = "root_config",
++    hdrs = [":root_config_h"],
++    visibility = ["//:__subpackages__"],
++)
+diff --git a/misc/BUILD.bazel b/misc/BUILD.bazel
+index b1bdc80..b547938 100755
+--- a/misc/BUILD.bazel
++++ b/misc/BUILD.bazel
+@@ -1,6 +1,7 @@
+ load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
++load("//:own_config.bzl", "own_config_cc_binary", "own_config_cc_test")
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "wgsim",
+     srcs = ["wgsim.c"],
+     # wgsim.c includes "../version.h", which the root package generates. This package's output
+@@ -19,7 +20,6 @@ cc_binary(
+     }),
+     visibility = ["//visibility:public"],
+     deps = [
+-        "//:config",
+         "//:linkopts",
+         "//:version",
+         "@htslib",
+diff --git a/own_config.bzl b/own_config.bzl
+new file mode 100644
+index 0000000..5c9f0f0
+--- /dev/null
++++ b/own_config.bzl
+@@ -0,0 +1,42 @@
++"""Compiles that read <config.h> own it: see :libst_objects in BUILD.bazel."""
++
++load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
++load("@rules_cc//cc:cc_library.bzl", "cc_library")
++load("@rules_cc//cc:cc_test.bzl", "cc_test")
++
++OWN_CONFIG = {
++    "hdrs": ["//:config_h"],
++    "strip_include_prefix": "/private",
++}
++
++def _own_config(rule, name, srcs, deps = [], copts = [], local_defines = [], includes = [], testonly = None, target_compatible_with = None, visibility = None, **kwargs):
++    compile_name = name + "_compile"
++    cc_library(
++        name = compile_name,
++        srcs = srcs,
++        hdrs = OWN_CONFIG["hdrs"],
++        strip_include_prefix = OWN_CONFIG["strip_include_prefix"],
++        copts = copts,
++        includes = includes,
++        local_defines = local_defines,
++        deps = deps + ["//:root_config"],
++        alwayslink = True,
++        # A test's compile may use testonly libraries, as the test itself may.
++        testonly = True if rule == cc_test else testonly,
++        target_compatible_with = target_compatible_with,
++        visibility = ["//visibility:private"],
++    )
++    rule(
++        name = name,
++        deps = [":" + compile_name],
++        testonly = testonly,
++        target_compatible_with = target_compatible_with,
++        visibility = visibility,
++        **kwargs
++    )
++
++def own_config_cc_binary(name, srcs, **kwargs):
++    _own_config(cc_binary, name, srcs, **kwargs)
++
++def own_config_cc_test(name, srcs, **kwargs):
++    _own_config(cc_test, name, srcs, **kwargs)
+diff --git a/test/BUILD.bazel b/test/BUILD.bazel
+index fe6ee4f..142b836 100755
+--- a/test/BUILD.bazel
++++ b/test/BUILD.bazel
+@@ -1,5 +1,6 @@
+ load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+ load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
++load("//:own_config.bzl", "OWN_CONFIG", "own_config_cc_binary", "own_config_cc_test")
+ load("@rules_cc//cc:cc_library.bzl", "cc_library")
+ load("@rules_cc//cc:cc_test.bzl", "cc_test")
+ 
+@@ -7,19 +8,14 @@ load("@rules_cc//cc:cc_test.bzl", "cc_test")
+ cc_library(
+     name = "test",
+     testonly = True,
+-    srcs = ["test.c"],
+     hdrs = ["test.h"],
+-    local_defines = select({
+-        "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
+-        "//conditions:default": [],
+-    }),
+     # Six of the seven tests #include the samtools source they test rather than link it.
+     textual_hdrs = [
+         "//:bam_sort.c",
+         "//:bam_split.c",
+     ],
++    implementation_deps = [":test_objects"],
+     deps = [
+-        "//:config",
+         "//:libst",
+         "@htslib",
+     ] + select({
+@@ -32,7 +28,29 @@ cc_library(
+     alwayslink = True,
+ )
+ 
+-cc_test(
++# test.c's compile: config.h is its own header.
++cc_library(
++    name = "test_objects",
++    testonly = True,
++    srcs = [
++        "test.c",
++        "test.h",
++    ],
++    hdrs = OWN_CONFIG["hdrs"],
++    strip_include_prefix = OWN_CONFIG["strip_include_prefix"],
++    local_defines = select({
++        "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
++        "//conditions:default": [],
++    }),
++    deps = [
++        "//:libst",
++        "//:root_config",
++        "@htslib",
++    ],
++    alwayslink = True,
++)
++
++own_config_cc_test(
+     name = "test_rtrans_build",
+     size = "small",
+     srcs = ["merge/test_rtrans_build.c"],
+@@ -48,14 +66,13 @@ cc_test(
+     }),
+     deps = [
+         ":test",
+-        "//:config",
+         "//:libst",
+         "//:linkopts",
+         "@htslib",
+     ],
+ )
+ 
+-cc_test(
++own_config_cc_test(
+     name = "test_trans_tbl_init",
+     size = "small",
+     srcs = ["merge/test_trans_tbl_init.c"],
+@@ -70,7 +87,6 @@ cc_test(
+     }),
+     deps = [
+         ":test",
+-        "//:config",
+         "//:libst",
+         "//:linkopts",
+         "@htslib",
+@@ -98,7 +114,7 @@ cc_test(
+     data = [":test_bam_translate_program"],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "test_bam_translate_program",
+     testonly = True,
+     srcs = ["merge/test_bam_translate.c"],
+@@ -113,7 +129,6 @@ cc_binary(
+     }),
+     deps = [
+         ":test",
+-        "//:config",
+         "//:libst",
+         "//:linkopts",
+         "@htslib",
+@@ -131,7 +146,7 @@ cc_test(
+     data = [":test_count_rg_program"],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "test_count_rg_program",
+     testonly = True,
+     srcs = ["split/test_count_rg.c"],
+@@ -146,7 +161,6 @@ cc_binary(
+     }),
+     deps = [
+         ":test",
+-        "//:config",
+         "//:libst",
+         "//:linkopts",
+         "@htslib",
+@@ -164,7 +178,7 @@ cc_test(
+     data = [":test_expand_format_string_program"],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "test_expand_format_string_program",
+     testonly = True,
+     srcs = ["split/test_expand_format_string.c"],
+@@ -179,7 +193,6 @@ cc_binary(
+     }),
+     deps = [
+         ":test",
+-        "//:config",
+         "//:libst",
+         "//:linkopts",
+         "@htslib",
+@@ -197,7 +210,7 @@ cc_test(
+     data = [":test_filter_header_rg_program"],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "test_filter_header_rg_program",
+     testonly = True,
+     srcs = ["split/test_filter_header_rg.c"],
+@@ -212,7 +225,6 @@ cc_binary(
+     }),
+     deps = [
+         ":test",
+-        "//:config",
+         "//:libst",
+         "//:linkopts",
+         "@htslib",
+@@ -230,7 +242,7 @@ cc_test(
+     data = [":test_parse_args_program"],
+ )
+ 
+-cc_binary(
++own_config_cc_binary(
+     name = "test_parse_args_program",
+     testonly = True,
+     srcs = ["split/test_parse_args.c"],
+@@ -245,7 +257,6 @@ cc_binary(
+     }),
+     deps = [
+         ":test",
+-        "//:config",
+         "//:libst",
+         "//:linkopts",
+         "@htslib",
+@@ -253,7 +264,7 @@ cc_binary(
+ )
+ 
+ # Built so that //... proves it compiles; upstream's test.pl runs it.
+-cc_binary(
++own_config_cc_binary(
+     name = "vcf-miniview",
+     testonly = True,
+     srcs = ["vcf-miniview.c"],
+@@ -267,7 +278,6 @@ cc_binary(
+         "//conditions:default": [],
+     }),
+     deps = [
+-        "//:config",
+         "//:linkopts",
+         "@htslib",
+     ],

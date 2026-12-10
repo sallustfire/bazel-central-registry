@@ -1,0 +1,65 @@
+# Decoys, for the probe only. Every header here is an #error that names itself, so a compile that
+# reads one stops there. Each library puts a config.h, version.h or config_vars.h on a dependent's
+# search path in another way.
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+# config.h at the repository root, in hdrs: a declared header, and the root is on every
+# dependent's quote path (on Windows, ahead of every include path).
+cc_library(
+    name = "root_hdr",
+    hdrs = ["config.h"],
+)
+
+# version.h and config_vars.h at the repository root: htslib includes both in quote form.
+cc_library(
+    name = "root_ver",
+    hdrs = [
+        "config_vars.h",
+        "version.h",
+    ],
+)
+
+# config.h at the repository root, private (in srcs).
+cc_library(
+    name = "root_src",
+    srcs = [
+        "config.h",
+        "x.c",
+    ],
+)
+
+# config.h under strip_include_prefix: an include path of its own.
+cc_library(
+    name = "vinc",
+    hdrs = ["sub/config.h"],
+    strip_include_prefix = "sub",
+)
+
+# config.h under includes: -isystem on Bazel 7 and 8, -I on 9, /I on Windows.
+cc_library(
+    name = "incl",
+    hdrs = ["inc/config.h"],
+    includes = ["inc"],
+)
+
+# A private config.h reached through a public library, as xz's liblzma passes its own on.
+cc_library(
+    name = "leaky_internal",
+    hdrs = ["leak/config.h"],
+    strip_include_prefix = "leak",
+    visibility = ["//visibility:private"],
+)
+
+cc_library(
+    name = "leaky",
+    deps = [":leaky_internal"],
+)
+
+# config.h as a textual header under strip_include_prefix.
+cc_library(
+    name = "txt",
+    textual_hdrs = ["txt/config.h"],
+    strip_include_prefix = "txt",
+)

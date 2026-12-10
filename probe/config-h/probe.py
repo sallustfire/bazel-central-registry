@@ -1,0 +1,627 @@
+"""The config.h probe's steps. The workflow calls them; they run alike on Linux, macOS and Windows.
+
+  probe.py trees MODULE...   Fetch each module from the pinned registries, copy it out as a base
+                             tree, and make the variants: own header plus root copy (htslib,
+                             samtools), root header (htscodecs), own header only (htslib, the
+                             control), and copies of the first with the decoys planted.
+  probe.py row NAME ...      One row: a fresh consumer with its own output base, the modules
+                             overridden to variant trees, built, then checked for which config.h
+                             every compile of each module read; optionally its tests.
+
+Which header a compile read comes from Bazel's own record of it: the inputs it discovered for each
+compile, from the compiler's dependency file (.d) under GCC and Clang and from /showIncludes under
+cl.exe. `bazel dump --action_cache` prints them. Where .d files exist (Linux, macOS), the
+config.h, config_vars.h and version.h entries of each compile's record are checked against those
+of its .d file too; the rest of the record is not compared. A compile that read a header it did not
+declare fails with Bazel's "undeclared inclusion" error, which names the header; the control row
+reads those.
+
+Environment, set by the workflow:
+  PROBE_WORK        a short work folder (Windows paths are short-lived things)
+  PROBE_REGISTRIES  registry URLs, first first, space-separated
+  PROBE_FLAGS       flags for every build, test and aquery (space-separated)
+  PROBE_TEST_FLAGS  flags for tests only
+  PROBE_STARTUP     extra startup flags, PROBE_RC extra .bazelrc lines (";"-separated), if any
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORK = os.environ.get("PROBE_WORK", "")
+VERSIONS = {"htslib": "1.25", "htscodecs": "1.6.7", "samtools": "1.25"}
+# The variants, each a diff against the module as the registry serves it.
+DIFFS = {
+    "htslib-R": ("htslib", "htslib-own-header-plus-root.diff"),
+    "htslib-A": ("htslib", "htslib-own-header-only.diff"),
+    "htscodecs-B": ("htscodecs", "htscodecs-root-header.diff"),
+    "samtools-R": ("samtools", "samtools-own-header-plus-root.diff"),
+}
+# Planted first in deps of every target that compiles a source file.
+DECOYS = [
+    "@cfg_decoy//:root_hdr",
+    "@cfg_decoy//:root_ver",
+    "@cfg_decoy//:root_src",
+    "@cfg_decoy//:vinc",
+    "@cfg_decoy//:incl",
+    "@cfg_decoy//:leaky",
+    "@cfg_decoy//:txt",
+]
+COMPILING = ("cc_library", "cc_binary", "cc_test", "own_config_cc_binary", "own_config_cc_test")
+TRACKED = ("config.h", "config_vars.h", "version.h")
+DIRECT = re.compile(r'^\s*#\s*include\s*[<"]config\.h[>"]', re.M)
+
+
+def log(msg=""):
+    print(msg, flush=True)
+
+
+def summary(lines):
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+
+
+def posix(p):
+    return p.replace("\\", "/")
+
+
+def bazelisk():
+    b = shutil.which("bazelisk")
+    if not b:
+        sys.exit("::error::bazelisk is not on PATH")
+    return b
+
+
+def startup(name):
+    return ["--nosystem_rc", "--nohome_rc",
+            "--output_user_root=" + posix(os.path.join(WORK, "b")),
+            "--output_base=" + posix(os.path.join(WORK, "o", name))] + flags("PROBE_STARTUP")
+
+
+def bazel(name, cwd, args, out, show=True, split=False):
+    """Runs Bazel in the output base NAME, keeps its output in OUT, shows it in a folded group.
+
+    With split, OUT holds standard output alone and OUT.err the rest (a query's JSON, say)."""
+    cmd = [bazelisk()] + startup(name) + args
+    t0 = time.time()
+    with open(out, "wb") as f:
+        if split:
+            with open(out + ".err", "wb") as e:
+                rc = subprocess.call(cmd, cwd=cwd, stdout=f, stderr=e)
+        else:
+            rc = subprocess.call(cmd, cwd=cwd, stdout=f, stderr=subprocess.STDOUT)
+    text = open(out, "rb").read().decode("utf-8", "replace").replace("\r\n", "\n")
+    with open(out, "w", encoding="utf-8") as f:
+        f.write(text)
+    if show:
+        log("::group::bazel %s (exit %d, %.0f s)" % (" ".join(args[:1] + [a for a in args[1:] if not a.startswith("--")][:6]), rc, time.time() - t0))
+        log(text)
+        log("::endgroup::")
+    return rc, text
+
+
+def flags(var):
+    return [f for f in os.environ.get(var, "").split() if f]
+
+
+def write_consumer(d, overrides, decoy):
+    os.makedirs(d, exist_ok=True)
+    lines = ['module(name = "config_h_probe")']
+    for m, tree in overrides.items():
+        lines.append('bazel_dep(name = "%s", version = "%s")' % (m, VERSIONS[m]))
+        lines.append('local_path_override(module_name = "%s", path = "%s")' % (m, posix(tree)))
+    if decoy:
+        lines.append('local_path_override(module_name = "cfg_decoy", path = "%s")' % posix(os.path.join(HERE, "decoy")))
+    with open(os.path.join(d, "MODULE.bazel"), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    with open(os.path.join(d, "BUILD.bazel"), "w", encoding="utf-8") as f:
+        f.write("# empty\n")
+    rc = ["common --registry=%s" % r for r in os.environ["PROBE_REGISTRIES"].split()]
+    rc += [
+        "common --lockfile_mode=update",
+        "common --repository_cache=%s" % posix(os.path.join(WORK, "rc")),
+        "build --verbose_failures --color=no --curses=no",
+    ]
+    rc += [l.strip() for l in os.environ.get("PROBE_RC", "").split(";") if l.strip()]
+    with open(os.path.join(d, ".bazelrc"), "w", encoding="utf-8") as f:
+        f.write("\n".join(rc) + "\n")
+
+
+# ---------------------------------------------------------------------------------------------
+# trees
+
+def apply_diff(tree, diff):
+    env = dict(os.environ, GIT_CEILING_DIRECTORIES=posix(os.path.dirname(tree)))
+    for extra in (["--check"], []):
+        r = subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "-p1"] + extra + [diff],
+                           cwd=tree, env=env, capture_output=True, text=True)
+        if r.returncode:
+            sys.exit("::error::%s does not apply to %s:\n%s%s" % (os.path.basename(diff), tree, r.stdout, r.stderr))
+
+
+def call_blocks(s):
+    """(start, end) of each top-level call of a compiling rule, end at its closing parenthesis."""
+    for m in re.finditer(r"^(%s)\(\n" % "|".join(COMPILING), s, re.M):
+        depth, i = 0, m.end() - 2
+        while True:
+            c = s[i]
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+                if depth == 0:
+                    yield m.start(), i
+                    break
+            elif c == '"':
+                i = s.index('"', i + 1)
+            elif c == "#":
+                i = s.index("\n", i)
+            i += 1
+
+
+def plant(tree):
+    """Puts DECOYS first in deps of every target that compiles a source; returns how many."""
+    n = 0
+    for root, dirs, files in os.walk(tree):
+        dirs[:] = [d for d in dirs if d != "bcr_test"]
+        if "BUILD.bazel" not in files:
+            continue
+        path = os.path.join(root, "BUILD.bazel")
+        s = open(path, encoding="utf-8").read()
+        out, last = [], 0
+        for a, b in call_blocks(s):
+            body = s[a:b]
+            if not re.search(r"^    srcs = ", body, re.M):
+                continue
+            labels = "[%s]" % ", ".join('"%s"' % d for d in DECOYS)
+            m = re.search(r"^    deps = ", body, re.M)
+            if m:
+                body = body[:m.end()] + labels + " + " + body[m.end():]
+            else:
+                nm = re.search(r'^    name = "[^"]+",\n', body, re.M)
+                body = body[:nm.end()] + "    deps = %s,\n" % labels + body[nm.end():]
+            out.append(s[last:a] + body)
+            last = b
+            n += 1
+        if out:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("".join(out) + s[last:])
+    mod = os.path.join(tree, "MODULE.bazel")
+    s = open(mod, encoding="utf-8").read()
+    if "cfg_decoy" not in s:
+        s = s.replace('bazel_dep(name = "bazel_skylib"', 'bazel_dep(name = "cfg_decoy", version = "0")\nbazel_dep(name = "bazel_skylib"', 1)
+        assert "cfg_decoy" in s, mod
+        with open(mod, "w", encoding="utf-8") as f:
+            f.write(s)
+    return n
+
+
+def cmd_trees(modules):
+    t = os.path.join(WORK, "t")
+    os.makedirs(t, exist_ok=True)
+    fetch = os.path.join(WORK, "r", "fetch")
+    write_consumer(fetch, {}, False)
+    with open(os.path.join(fetch, "MODULE.bazel"), "a", encoding="utf-8") as f:
+        for m in modules:
+            f.write('bazel_dep(name = "%s", version = "%s")\n' % (m, VERSIONS[m]))
+    rc, _ = bazel("fetch", fetch, ["fetch"] + ["--repo=@%s" % m for m in modules], os.path.join(fetch, "fetch.log"))
+    if rc:
+        sys.exit("::error::fetching %s failed" % ", ".join(modules))
+    _, ob = bazel("fetch", fetch, ["info", "output_base"], os.path.join(fetch, "info.log"), show=False, split=True)
+    ob = ob.strip().splitlines()[-1].strip()
+    for m in modules:
+        src = [os.path.join(ob, "external", m + s) for s in ("+", "~") if os.path.isdir(os.path.join(ob, "external", m + s))]
+        if not src:
+            sys.exit("::error::no fetched tree for %s under %s" % (m, ob))
+        dst = os.path.join(t, m + "-base")
+        shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(src[0], dst, ignore=shutil.ignore_patterns("MODULE.bazel.lock"))
+        log("%s: fetched tree copied from %s, %d files" % (m, src[0], sum(len(f) for _, _, f in os.walk(dst))))
+    bazel("fetch", fetch, ["shutdown"], os.path.join(fetch, "shutdown.log"), show=False)
+    for v, (m, diff) in sorted(DIFFS.items()):
+        if m not in modules:
+            continue
+        dst = os.path.join(t, v)
+        shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(os.path.join(t, m + "-base"), dst)
+        apply_diff(dst, os.path.join(HERE, "diffs", diff))
+        log("%s: %s applied" % (v, diff))
+    for v in ("htslib-R", "samtools-R"):
+        if v.split("-")[0] not in modules:
+            continue
+        dst = os.path.join(t, v + "D")
+        shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(os.path.join(t, v), dst)
+        log("%sD: decoys planted first in deps of %d compiling targets" % (v, plant(dst)))
+
+
+# ---------------------------------------------------------------------------------------------
+# reads
+
+def parse_action_cache(text):
+    """{output exec path: [discovered input exec paths]} from `bazel dump --action_cache`.
+
+    Bazel 9 prints `  N -> PATH`, key lines `  key = value`, and `  discoveredInputPaths =` with
+    the paths beneath it; Bazel 7 prints `N, PATH:`, key lines, and the paths as bare lines.
+    """
+    recs, cur, inside = {}, None, False
+    for line in text.splitlines():
+        if line.startswith("Action cache ("):
+            inside = True
+            continue
+        if not inside:
+            continue
+        if line.startswith("String indexer"):
+            break
+        m = re.match(r"^\s*\d+ -> (\S+)\s*$", line) or re.match(r"^\d+, (\S+):\s*$", line)
+        if m:
+            cur = recs.setdefault(m.group(1), [])
+            continue
+        s = line.strip()
+        if cur is None or not s or " =" in s or s.endswith("="):
+            continue
+        cur.append(posix(s))
+    return recs
+
+
+def parse_aquery(path):
+    """{primary output exec path: (source exec path, [argument])} of every C/C++ compile."""
+    d = json.load(open(path, encoding="utf-8"))
+    frags = {f["id"]: f for f in d.get("pathFragments", [])}
+
+    def fpath(i):
+        parts = []
+        while i:
+            f = frags[i]
+            parts.append(f["label"])
+            i = f.get("parentId")
+        return "/".join(reversed(parts))
+
+    arts = {a["id"]: fpath(a["pathFragmentId"]) for a in d.get("artifacts", [])}
+    out = {}
+    for a in d.get("actions", []):
+        if a.get("mnemonic") != "CppCompile":
+            continue
+        args = [posix(x) for x in a.get("arguments", [])]
+        # A compile whose command line goes in a params file (cl.exe's may): its contents too.
+        for pf in a.get("paramFiles", []):
+            args += [posix(x) for x in pf.get("arguments", [])]
+        outs = [arts[i] for i in a.get("outputIds", [])]
+        prim = arts.get(a.get("primaryOutputId")) or next((o for o in outs if re.search(r"\.(o|obj)$", o)), None)
+        src = None
+        for i, x in enumerate(args[:-1]):
+            if x in ("-c", "/c"):
+                src = args[i + 1]
+        if prim:
+            out[prim] = (src, args)
+    return out
+
+
+def search_list(args):
+    """The include search list a compile's command line gives, in order: (flag, folder)."""
+    out, i = [], 0
+    while i < len(args):
+        x = args[i]
+        if x in ("-iquote", "-I", "-isystem") and i + 1 < len(args):
+            out.append((x, args[i + 1]))
+            i += 2
+            continue
+        for p in ("/I", "-I", "-isystem", "-iquote"):
+            if x.startswith(p) and len(x) > len(p):
+                out.append((p, x[len(p):]))
+                break
+        i += 1
+    return out
+
+
+def posixnorm(p):
+    return posix(os.path.normpath(posix(p))).replace("\\", "/")
+
+
+def nopic(o):
+    return re.sub(r"\.pic\.o$", ".o", o)
+
+
+def bare(p, roots):
+    """Whether header P sits where a bare #include of its name finds it: in a folder on the
+    compile's search list, at a repository root, or among the decoys."""
+    d = posixnorm(p).rsplit("/", 1)[0]
+    return (d in roots or "cfg_decoy" in p
+            or re.search(r"(^|/)external/[^/]+$", d) is not None)
+
+
+def module_of(path):
+    m = re.search(r"(?:^|/)external/([A-Za-z0-9_.-]+)[+~]", path)
+    return m.group(1) if m else None
+
+
+SAMPLES = ("hts.c", "bam_sort.c", "rANS_static.c")
+
+
+def search_line(mod, src, sl):
+    """One line: where a compile's own root copy, its own include folder, the decoys' root and
+    htscodecs' root stand in its search list."""
+    keys = []
+    for i, (f, d) in enumerate(sl):
+        tag = None
+        if re.search(r"(^|/)external/cfg_decoy[+~]$", d):
+            tag = "decoys' root"
+        elif re.search(r"bin/external/%s[+~]$" % re.escape(mod), d):
+            tag = "own generated root"
+        elif re.search(r"external/%s[+~]/.*_virtual_includes/" % re.escape(mod), d):
+            tag = "own include folder"
+        elif mod != "htscodecs" and re.search(r"bin/external/htscodecs[+~]$", d):
+            tag = "htscodecs' generated root"
+        if tag:
+            keys.append("%d. %s%s (%s)" % (i + 1, f, d, tag) if f.startswith("/") else "%d. %s %s (%s)" % (i + 1, f, d, tag))
+    return "%s: search list of %s, %d entries: %s" % (mod, src, len(sl), "; ".join(keys[:8]) or "none of those folders")
+
+
+def check_module(mod, tree, recs, aq, execroot, decoy, root=""):
+    """Checks every compile of MOD that Bazel ran; returns (ok, lines).
+
+    EXECROOT is given only where .d files exist; ROOT, the execution root, always (it holds the
+    sources that the build generated)."""
+    pat = re.compile(r"^bazel-out/[^/]+/bin/external/%s[+~]/(?:.*/)?_objs/.+\.(o|obj)$" % re.escape(mod))
+    compiles = {o: r for o, r in recs.items() if pat.match(o)}
+    # Bazel plans a .pic.o and a .o compile of a source where either may be needed, and runs one.
+    planned = {nopic(o) for o in aq if pat.match(o)}
+    bad = []
+    own = none = direct = direct_bad = 0
+    foreign, named, dmismatch, nodecoy, unfound, elsewhere = {}, {}, [], [], [], []
+    gen = re.compile(r"^bazel-out/[^/]+/bin/external/%s[+~]/" % re.escape(mod))
+    sample = None
+    for o in sorted(compiles):
+        reads = sorted({p for p in compiles[o] if p.rsplit("/", 1)[-1] in TRACKED})
+        cfg = [p for p in reads if p.rsplit("/", 1)[-1] == "config.h"]
+        src, args = aq.get(o, (None, []))
+        sl = search_list(args)
+        roots = {posixnorm(d) for _, d in sl}
+        for p in reads:
+            if module_of(p) == mod:
+                own += 1
+            elif bare(p, roots):
+                foreign[p] = foreign.get(p, 0) + 1
+            else:
+                # Another module's header under a folder of its own, as xz's <lzma/version.h>:
+                # no bare #include "version.h" reaches it.
+                named[p] = named.get(p, 0) + 1
+        if not cfg:
+            none += 1
+        if len(cfg) > 1:
+            bad.append("%s read %d config.h files: %s" % (o, len(cfg), ", ".join(cfg)))
+        if src is None:
+            bad.append("%s: no compile action for it in the query" % o)
+        elif re.match(r"^external/%s[+~]/" % re.escape(mod), src) or gen.match(src):
+            # A source of the module's tree is read from the copy the row overrides it with; one
+            # the build generated (a copy, say) from the execution root.
+            f = (os.path.join(tree, src.split("/", 2)[2]) if src.startswith("external/")
+                 else os.path.join(root, src) if root else "")
+            if not f or not os.path.isfile(f):
+                # Not found: this source would go unchecked.
+                unfound.append(src)
+            elif DIRECT.search(open(f, encoding="utf-8", errors="replace").read()):
+                direct += 1
+                if len(cfg) != 1 or module_of(cfg[0]) != mod:
+                    direct_bad += 1
+                    bad.append("%s includes config.h but read %s" % (src, ", ".join(cfg) or "none"))
+        else:
+            # A source from another repository: its text is not looked at.
+            elsewhere.append(src)
+        if execroot:
+            dfile = re.sub(r"\.(o|obj)$", ".d", os.path.join(execroot, o))
+            if os.path.isfile(dfile):
+                txt = open(dfile, encoding="utf-8", errors="replace").read().replace("\\\n", " ")
+                dep = txt.split(":", 1)[1].split() if ":" in txt else []
+                dreads = sorted({posixnorm(os.path.relpath(p, execroot) if os.path.isabs(p) else p)
+                                 for p in dep if p.rsplit("/", 1)[-1] in TRACKED})
+                if dreads != reads:
+                    dmismatch.append("%s: .d %s, Bazel's record %s" % (o, dreads, reads))
+            else:
+                dmismatch.append("%s: no .d file" % o)
+        if decoy and not any(re.search(r"(^|/)external/cfg_decoy[+~]$", d) for _, d in sl):
+            nodecoy.append(src or o)
+        if sample is None and src and src.rsplit("/", 1)[-1] in SAMPLES:
+            sample = (src, sl)
+    if not compiles:
+        bad.append("Bazel's action cache holds no compile of %s" % mod)
+    if unfound:
+        bad.append("%d compiled sources not found in the module's tree or the execution root, so not checked: %s" % (len(unfound), ", ".join(unfound[:5])))
+    # The floor: a module whose compiles show no source that includes config.h has had nothing
+    # verified, whatever else holds. On Windows, with no .d files to compare, this and the check
+    # above are what keep an empty or unreadable record from passing.
+    if compiles and not direct:
+        bad.append("no compiled source of %s was found to include config.h, so no read of it was verified" % mod)
+    missing = sorted(planned - {nopic(o) for o in compiles})
+    if missing:
+        bad.append("%d sources in the query were compiled in no form Bazel recorded: %s" % (len(missing), ", ".join(missing[:5])))
+    if foreign:
+        bad.append("%d reads of another module's header: %s" % (sum(foreign.values()), "; ".join("%s x%d" % kv for kv in sorted(foreign.items()))))
+    if dmismatch:
+        bad.append("%d compiles where the .d file and Bazel's record differ: %s" % (len(dmismatch), "; ".join(dmismatch[:3])))
+    if nodecoy:
+        bad.append("%d compiles without the decoys' root on their search path: %s" % (len(nodecoy), ", ".join(nodecoy[:5])))
+    lines = ["%s: %d compiles; %d reads of its own config.h, config_vars.h or version.h, "
+             "%d of another module's that a bare #include could reach; %d read no config.h; "
+             "%d sources include config.h directly, %d of them read exactly one, their own"
+             % (mod, len(compiles), own, sum(foreign.values()), none, direct, direct - direct_bad)]
+    if elsewhere:
+        lines.append("%s: %d compiles of another repository's sources, not looked at: %s"
+                     % (mod, len(elsewhere), ", ".join(sorted(set(elsewhere))[:5])))
+    if named:
+        lines.append("%s: also read, under folders of their own (not reachable by a bare #include): %s"
+                     % (mod, "; ".join("%s x%d" % kv for kv in sorted(named.items()))))
+    if execroot:
+        lines.append("%s: the .d file matches Bazel's record for %d of %d compiles" % (mod, len(compiles) - len(dmismatch), len(compiles)))
+    if decoy:
+        lines.append("%s: the decoys' repository root is on the search path of %d of %d compiles"
+                     % (mod, len(compiles) - len(nodecoy), len(compiles)))
+    if sample:
+        lines.append(search_line(mod, *sample))
+    lines += ["FAIL %s: %s" % (mod, b) for b in bad]
+    return not bad, lines
+
+
+def undeclared(text):
+    """{(module, source): [header]} from Bazel's undeclared-inclusion errors.
+
+    The error names the rule ('@@htslib+//:objects') on its first line, then the source relative
+    to the rule's package, then each header that the compile read and the rule does not declare."""
+    out, key, mod = {}, None, None
+    for line in text.splitlines():
+        m = re.search(r"undeclared inclusion\(s\) in rule '@@?([A-Za-z0-9_.-]+?)[+~]?//", line)
+        if m:
+            mod, key = m.group(1), None
+            continue
+        m = re.search(r"included by '([^']+)'", line)
+        if m:
+            key = (mod, posix(m.group(1)))
+            out.setdefault(key, [])
+            continue
+        m = re.match(r"^\s+'([^']+)'\s*$", line)
+        if m and key:
+            out[key].append(posix(m.group(1)))
+            continue
+        key = None
+    return out
+
+
+# ---------------------------------------------------------------------------------------------
+# row
+
+def cmd_row(argv):
+    import argparse
+    ap = argparse.ArgumentParser(prog="probe.py row")
+    ap.add_argument("name")
+    ap.add_argument("--trees", required=True, help="module=variant,...")
+    ap.add_argument("--decoy", action="store_true")
+    ap.add_argument("--first", default="@htscodecs//...")
+    ap.add_argument("--build", required=True)
+    ap.add_argument("--check", required=True, help="modules whose compiles are checked")
+    ap.add_argument("--control", action="store_true",
+                    help="expect the build to fail with htslib's compiles reading another module's config.h")
+    ap.add_argument("--test", default="")
+    ap.add_argument("--tests", type=int, default=0)
+    ap.add_argument("--recheck", action="store_true", help="check a row already run, from its saved files")
+    a = ap.parse_args(argv)
+    t = os.path.join(WORK, "t")
+    overrides = {}
+    for kv in a.trees.split(","):
+        m, v = kv.split("=")
+        overrides[m] = os.path.join(t, v)
+    d = os.path.join(WORK, "r", a.name)
+    fl = flags("PROBE_FLAGS")
+    if a.recheck:
+        st = json.load(open(os.path.join(d, "state.json")))
+        rc1, rc, rcq, execroot = st["rc1"], st["rc"], st["rcq"], st["execroot"]
+        text = open(os.path.join(d, "build.log"), encoding="utf-8").read()
+        ac = open(os.path.join(d, "action_cache.txt"), encoding="utf-8").read()
+    else:
+        shutil.rmtree(d, ignore_errors=True)
+        write_consumer(d, overrides, a.decoy)
+    # A define of this row's own on the modules' compiles, so none is served from a cache and
+    # each runs, and is recorded, here.
+    tok = "-DCFG_PROBE_%s_%d" % (re.sub(r"\W", "_", a.name), int(time.time()))
+    rx = "external/(%s)[+~]/.*@%s" % ("|".join(overrides), tok)
+    fl += ["--per_file_copt=" + rx, "--host_per_file_copt=" + rx,
+           "--disk_cache=" + posix(os.path.join(WORK, "dc")), "--remote_download_outputs=all"]
+    log("== row %s: %s%s; Bazel %s" % (a.name, a.trees, ", decoys planted" if a.decoy else "", os.environ.get("USE_BAZEL_VERSION", "?")))
+    for f in ("MODULE.bazel", ".bazelrc", "BUILD.bazel"):
+        log("--- %s\n%s" % (f, open(os.path.join(d, f), encoding="utf-8").read()))
+    if not a.recheck:
+        rc1, _ = bazel(a.name, d, ["build", "--keep_going"] + fl + ["--"] + a.first.split(), os.path.join(d, "build1.log"))
+        rc, text = bazel(a.name, d, ["build", "--keep_going"] + fl + ["--"] + a.build.split(), os.path.join(d, "build.log"))
+        _, ac = bazel(a.name, d, ["dump", "--action_cache"], os.path.join(d, "action_cache.txt"), show=False, split=True)
+        query = " + ".join("deps(%s)" % x for x in (a.first + " " + a.build).split())
+        rcq, _ = bazel(a.name, d, ["aquery", "--output=jsonproto", "--include_param_files"] + fl + ["mnemonic('CppCompile', %s)" % query],
+                       os.path.join(d, "aquery.json"), show=False, split=True)
+        _, er = bazel(a.name, d, ["info"] + fl + ["execution_root"], os.path.join(d, "info.log"), show=False, split=True)
+        execroot = er.strip().splitlines()[-1].strip() if er.strip() else ""
+        json.dump({"rc1": rc1, "rc": rc, "rcq": rcq, "execroot": execroot}, open(os.path.join(d, "state.json"), "w"))
+    errs = sorted({l for l in text.splitlines() if l.startswith("ERROR: ") and "Build did NOT" not in l})
+    log("first build (%s): exit %d; build (%s): exit %d, %d ERROR lines" % (a.first, rc1, a.build, rc, len(errs)))
+    for l in errs[:15]:
+        log("  " + l)
+    recs = parse_action_cache(ac)
+    aq = parse_aquery(os.path.join(d, "aquery.json")) if rcq == 0 else {}
+    # A compile's .d file sits beside its object: GCC and clang write one, cl.exe does not.
+    has_d = bool(execroot) and any(os.path.isfile(os.path.join(execroot, re.sub(r"\.(o|obj)$", ".d", o)))
+                                   for o in recs if re.search(r"/_objs/.+\.(o|obj)$", o))
+    log("Bazel's action cache: %d records; compile query: %d actions (exit %d); .d files: %s"
+        % (len(recs), len(aq), rcq, "yes" if has_d else "none (cl.exe writes none)"))
+    compilers = sorted({os.path.basename(args[0]) for _, args in aq.values() if args})
+    log("compilers: %s" % ", ".join(compilers))
+    ok = True
+    out = ["### Row %s, Bazel %s" % (a.name, os.environ.get("USE_BAZEL_VERSION", "?")),
+           "- Trees: %s%s" % (a.trees, "; decoys planted first in deps" if a.decoy else ""),
+           "- Build: %s first (exit %d), then %s (exit %d); compilers: %s" % (a.first, rc1, a.build, rc, ", ".join(compilers))]
+    if a.control:
+        und = undeclared(text)
+        hit = {k: hs for k, hs in und.items() if k[0] == "htslib" and any(h.endswith("config.h") and module_of(h) not in (None, "htslib") for h in hs)}
+        hpat = re.compile(r"^bazel-out/[^/]+/bin/external/htslib[+~]/(?:.*/)?_objs/.+\.(o|obj)$")
+        ran = {o: r for o, r in recs.items() if hpat.match(o)}
+        own = sum(1 for r in ran.values() if any(p.endswith("config.h") and module_of(p) == "htslib" for p in r))
+        oth = sum(1 for r in ran.values() if any(p.endswith("config.h") and module_of(p) != "htslib" for p in r))
+        heads = sorted({h for hs in hit.values() for h in hs if h.endswith("config.h")})
+        out.append("- htslib compiles that failed on reading another module's config.h: %d (%s); compiles that ran: %d, %d read htslib's own, %d another's"
+                   % (len(hit), ", ".join(heads), len(ran), own, oth))
+        reproduced = rc != 0 and (len(hit) + oth) > 0
+        # The search list of one htslib compile, from the compile query (a compile that failed
+        # has no record in the action cache, but the query plans it).
+        sample = next(((src, search_list(args)) for o, (src, args) in sorted(aq.items())
+                       if hpat.match(o) and src and src.rsplit("/", 1)[-1] in SAMPLES), None)
+        out.append("- " + (search_line("htslib", *sample) if sample else "htslib: no compile of hts.c in the query, so no search list"))
+        out.append("- Control: %s" % ("the failure reproduced: own header only loses here" if reproduced
+                                       else "NOT reproduced: own header only held, or failed otherwise"))
+        ok = ok and reproduced
+    else:
+        if rc1 or rc:
+            ok = False
+            out.append("- FAIL: the build failed")
+            out += ["  - " + l for l in errs[:10]]
+        if not has_d and os.name != "nt":
+            ok = False
+            out.append("- FAIL: no .d files beside the compiles, so no record could be checked against one")
+        for m in a.check.split(","):
+            good, lines = check_module(m, overrides[m], recs, aq, execroot if has_d else "", a.decoy, execroot)
+            ok = ok and good
+            out += ["- " + l for l in lines]
+        if a.test and ok and not a.recheck:
+            rct, tt = bazel(a.name, d, ["test", "--keep_going", "--test_output=errors", "--nocache_test_results"] + fl + flags("PROBE_TEST_FLAGS") + ["--"] + a.test.split(),
+                            os.path.join(d, "test.log"))
+            last = ([l for l in tt.splitlines() if re.match(r"^Executed .* tests?", l)] or ["no test summary"])[-1]
+            want = ("Executed 1 out of 1 test: 1 test passes." if a.tests == 1 else
+                    "Executed %d out of %d tests: %d tests pass." % (a.tests, a.tests, a.tests))
+            out.append("- Tests (%s): exit %d; %s" % (a.test, rct, last))
+            if last != want:
+                ok = False
+                out.append("- FAIL: expected \"%s\"" % want)
+    if not a.recheck:
+        bazel(a.name, d, ["shutdown"], os.path.join(d, "shutdown.log"), show=False)
+    out.append("- Row %s: %s" % (a.name, "PASS" if ok else "FAIL"))
+    log("\n".join(out))
+    summary(out + [""])
+    if not ok:
+        log("::error::row %s failed" % a.name)
+    return 0 if ok else 1
+
+
+def main():
+    if not WORK:
+        sys.exit("PROBE_WORK is not set")
+    if len(sys.argv) > 2 and sys.argv[1] == "trees":
+        cmd_trees(sys.argv[2:])
+        return 0
+    if len(sys.argv) > 2 and sys.argv[1] == "row":
+        return cmd_row(sys.argv[2:])
+    sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
