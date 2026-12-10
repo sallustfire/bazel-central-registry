@@ -1,13 +1,14 @@
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 # tests/Makefile.am's noinst_PROGRAMS, each linked against the library as its LDADD has it.
 # They include config.h, which automake's -I$(top_builddir) finds, and the library's headers as
 # "htscodecs/NAME.h", which its -I$(top_srcdir) finds. Upstream's TESTS are six shell scripts
-# and varint. varint is the one program that runs alone, so it is the test here. Each script
-# runs one of the six programs below with sh, cut, tr, wc and cmp, against data that sits beside
-# it in the release tarball; those programs are testonly binaries, which `bazel test //...`
-# builds with the rest of the pattern.
+# and varint. varint runs alone, so it is a cc_test. Each script runs one of the six programs
+# below with sh, cut, tr, wc and cmp, against data that sits beside it in the release tarball;
+# the sh_tests at the end of this file run them.
 cc_test(
     name = "varint",
     size = "small",
@@ -76,4 +77,166 @@ cc_binary(
         "//:config",
         "//:htscodecs",
     ],
+)
+
+# Upstream's six test scripts, as its check target runs them: from the tests directory, with
+# srcdir=. and the programs beside them. upstream_driver.sh copies the directory into TEST_TMPDIR,
+# links the program there, runs the script with sh, and then requires the number of case lines a
+# stock build prints: the third and second arguments. sh, cut, tr, wc, cmp and the other POSIX
+# tools come from the host, as for make check.
+
+filegroup(
+    name = "upstream_test_tree",
+    testonly = True,
+    srcs = glob([
+        "*.test",
+        "dat/**",
+        "names/**",
+    ]),
+    visibility = ["//visibility:private"],
+)
+
+# Overlay files arrive without the executable bit, which Bazel 7's test rules require of the script.
+copy_file(
+    name = "upstream_driver",
+    src = "upstream_driver.sh",
+    out = "upstream_driver_exe.sh",
+    is_executable = True,
+    visibility = ["//visibility:private"],
+)
+
+# Windows is left out: no Windows machine has run these tests under Bazel. The registry's Windows
+# workers build with MSVC; the scripts need sh and the POSIX tools, and the driver needs a
+# runfiles tree, which Windows doesn't make by default.
+NOT_ON_WINDOWS = select({
+    "@platforms//os:windows": ["@platforms//:incompatible"],
+    "//conditions:default": [],
+})
+
+# Without bzip2 (bz2 false), arith.test and tok3.test fail in a stock --disable-bz2 build too:
+# arith.test needs bzip2 to decode its stored dat/arith/u32.4, as configure's missing-libbz2 error
+# says, and tok3.test aborts in the arithmetic coder ("free(): invalid pointer"), an upstream bug.
+# Both run only with bzip2.
+NEEDS_BZ2 = select({
+    ":bz2_on": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
+config_setting(
+    name = "bz2_on",
+    flag_values = {"//:bz2": "true"},
+    visibility = ["//visibility:private"],
+)
+
+sh_test(
+    name = "entropy_test",
+    size = "small",
+    srcs = [":upstream_driver"],
+    # entropy prints no "Testing" lines: each case ends in a tab and "pass", or "FAIL". The script
+    # runs entropy twice and exits with the second run's status, so the count also catches a
+    # failure in the first.
+    args = [
+        "$(rlocationpath entropy.test)",
+        "100",
+        "[[:space:]]pass$$",
+        "$(rlocationpath :entropy)",
+    ],
+    data = [
+        "entropy.test",
+        ":entropy",
+        ":upstream_test_tree",
+    ],
+    target_compatible_with = NOT_ON_WINDOWS,
+)
+
+sh_test(
+    name = "rans4x8_test",
+    size = "small",
+    srcs = [":upstream_driver"],
+    args = [
+        "$(rlocationpath rans4x8.test)",
+        "8",
+        "^Testing",
+        "$(rlocationpath :rans4x8)",
+    ],
+    data = [
+        "rans4x8.test",
+        ":rans4x8",
+        ":upstream_test_tree",
+    ],
+    target_compatible_with = NOT_ON_WINDOWS,
+)
+
+sh_test(
+    name = "rans4x16_test",
+    size = "small",
+    srcs = [":upstream_driver"],
+    args = [
+        "$(rlocationpath rans4x16.test)",
+        "38",
+        "^Testing",
+        "$(rlocationpath :rans4x16pr)",
+    ],
+    data = [
+        "rans4x16.test",
+        ":rans4x16pr",
+        ":upstream_test_tree",
+    ],
+    target_compatible_with = NOT_ON_WINDOWS,
+)
+
+sh_test(
+    name = "arith_test",
+    size = "small",
+    srcs = [":upstream_driver"],
+    args = [
+        "$(rlocationpath arith.test)",
+        "33",
+        "^Testing",
+        "$(rlocationpath :arith_dynamic)",
+    ],
+    data = [
+        "arith.test",
+        ":arith_dynamic",
+        ":upstream_test_tree",
+    ],
+    target_compatible_with = NOT_ON_WINDOWS + NEEDS_BZ2,
+)
+
+sh_test(
+    name = "tok3_test",
+    size = "small",
+    srcs = [":upstream_driver"],
+    args = [
+        "$(rlocationpath tok3.test)",
+        "110",
+        "^Testing",
+        "$(rlocationpath :tokenise_name3)",
+    ],
+    data = [
+        "tok3.test",
+        ":tokenise_name3",
+        ":upstream_test_tree",
+    ],
+    target_compatible_with = NOT_ON_WINDOWS + NEEDS_BZ2,
+)
+
+# Upstream's fqzcomp.test runs no case: patches/fqzcomp_test_guard.patch mends its guard, and the
+# 16 cases below are what the mended script prints, in this build and in a stock one.
+sh_test(
+    name = "fqzcomp_test",
+    size = "small",
+    srcs = [":upstream_driver"],
+    args = [
+        "$(rlocationpath fqzcomp.test)",
+        "16",
+        "^Testing",
+        "$(rlocationpath :fqzcomp_qual)",
+    ],
+    data = [
+        "fqzcomp.test",
+        ":fqzcomp_qual",
+        ":upstream_test_tree",
+    ],
+    target_compatible_with = NOT_ON_WINDOWS,
 )

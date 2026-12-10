@@ -5,7 +5,7 @@
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
         "BUILD.bazel": "sha256-MI9cEaEGbMgXUrtIhmU6/+whfMsqnsAeq1asK0aSgRk=",
-        "MODULE.bazel": "sha256-hUhY+cXLVSqbcae44EjuL84zPV9J0ldmsjNf+bs+xsg=",
+        "MODULE.bazel": "sha256-xBhYUtVMX0Wio1nrrh59tdNwTwLcSbKRoAUKWQmbq+w=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
         "bcr_test/BUILD.bazel": "sha256-Z0vAigxncqgFt4Ig9WignOguO2q65+z0Q4/eSJVZceg=",
         "bcr_test/MODULE.bazel": "sha256-kYgW9CUAS7LswfCzofub0XiVKqtiIErBwd4ehs0TNJ8=",
@@ -21,6 +21,11 @@
         "msvc/pthread.h": "sha256-tDaA/o22wyOLBqOaJDHdJIdst7N64YRTkUUio1ghYG8=",
         "msvc/sys/time.h": "sha256-u4jncjYcRt2FQvybM9atuI1vKlC6C1gXyPuteT/CF3E=",
         "msvc/unistd.h": "sha256-MLU38xpiB8cpjdEgZ3Pwi6pCEFDu83NTwONXJyNF9qs=",
-        "tests/BUILD.bazel": "sha256-IJMDy+oRq6HGSf7Q/1xTRi5PCj/oOoBtvk1OxGpduhA="
+        "tests/BUILD.bazel": "sha256-3IMb5r1JgL+MUjhV6ZZzgZSYU4w+ECE0sTXfiPPymqA=",
+        "tests/upstream_driver.sh": "sha256-GJy3/UsSp4AH3BGAf0ML/iITTzO3EiKPoCn7isMjt28="
+    },
+    "patch_strip": 1,
+    "patches": {
+        "fqzcomp_test_guard.patch": "sha256-XH0lULabVAucsDKnCKdh9d8OXHu4N7rRgPyyG02JOn4="
     }
 }

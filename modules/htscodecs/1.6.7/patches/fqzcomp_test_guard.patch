@@ -1,0 +1,21 @@
+fqzcomp.test: skip only the inputs with no stored data for this strategy
+
+The guard added in upstream commit 448b1b9 tests "$comp.$o", but the
+script's loop variable is $s ($o belongs to arith.test and
+rans4x16.test). With $o unset, "$comp." never exists, so upstream's
+fqzcomp.test skips every input and strategy and passes having run no
+case. With "$comp.$s" it runs its 16 cases (q4, q40+dir, q8 and qvar,
+strategies 0 to 3) and still skips qsimd, which has no stored fqzcomp
+data. Only the test script changes; the library is untouched.
+
+--- a/tests/fqzcomp.test
++++ b/tests/fqzcomp.test
+@@ -11,7 +11,7 @@ do
+     cut -f 1 $f > $out/fqz
+     for s in 0 1 2 3
+     do
+-        if [ ! -e "$comp.$o" ]
++        if [ ! -e "$comp.$s" ]
+         then
+             continue
+         fi
