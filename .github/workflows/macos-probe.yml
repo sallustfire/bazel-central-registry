@@ -46,10 +46,12 @@ env:
   # top upstream's eight script-driven test suites (test.pl and the seven .tst drivers) as
   # sh_tests in @htslib//test. Its registry needs htscodecs 1.6.7 too, from the commit above.
   HTSLIB_REGISTRY_COMMIT: 636714e08b2a56b895944da78145a52bc72f71b0
-  # samtools-1.25-intel-mac, which carries its own htslib 1.25 entry.
-  SAMTOOLS_REGISTRY_COMMIT: 63f5cc690af075831b2a59fbca0bcef09c4050e7
-  # bcftools-1.25-intel-mac, which carries its own htslib 1.25 entry.
-  BCFTOOLS_REGISTRY_COMMIT: 47e025a015a3d0e5efa59bffcc1fb6e3db3d4e3c
+  # samtools-1.25-upstream-drivers: samtools-1.25-intel-mac, which carries its own htslib 1.25
+  # entry, with upstream's test.pl and six regression runs on top as tests in @samtools//test.
+  SAMTOOLS_REGISTRY_COMMIT: 463184b42a47213565b773b92f10d549676e8619
+  # bcftools-1.25-upstream-drivers: bcftools-1.25-intel-mac, which carries its own htslib 1.25
+  # entry, with upstream's test.pl on top as a test in @bcftools//test.
+  BCFTOOLS_REGISTRY_COMMIT: 80ac36a2639d9466bddb9333a5933feb53f1404f
   # Bazelisk, if the image lacks it: the release binary, checked against these SHA-256 sums.
   BAZELISK_VERSION: v1.28.1
   BAZELISK_SHA256_DARWIN_ARM64: dea3f3f5de2dbc5e269e0132cdd369d5efe738f7b973d5d4eb2b4f7055a97b39
@@ -99,11 +101,11 @@ jobs:
               FLAGS="$CXX17"; TM_FLAGS=""
               OFF="--@htslib//:bz2=false --@htslib//:lzma=false --@htslib//:libdeflate=false --@htslib//:libcurl=false" ;;
             samtools)
-              VERSION=1.25; PINS="$SAMTOOLS_REGISTRY_COMMIT"; TESTS=19
+              VERSION=1.25; PINS="$SAMTOOLS_REGISTRY_COMMIT"; TESTS=26
               FLAGS="$CXX17"; TM_FLAGS="--host_cxxopt=-std=c++17"
               OFF="--@samtools//:curses=false" ;;
             bcftools)
-              VERSION=1.25; PINS="$BCFTOOLS_REGISTRY_COMMIT"; TESTS=13
+              VERSION=1.25; PINS="$BCFTOOLS_REGISTRY_COMMIT"; TESTS=14
               FLAGS="$CXX17"; TM_FLAGS="--host_cxxopt=-std=c++17"
               OFF="--@bcftools//:bcftools-plugins=false" ;;
             *) echo "::error::unknown module $MODULE"; exit 1 ;;
@@ -247,7 +249,8 @@ jobs:
           [ "$rc" = 0 ] || exit $rc
           # Every one of the module's tests runs and passes, none skipped or served from a cache:
           # a test that became incompatible on macOS would otherwise drop out with the job green.
-          # htslib's 30 are its 22 and upstream's eight script-driven suites.
+          # htslib's 30 are its 22 and upstream's eight script-driven suites; samtools' 26 its 19,
+          # upstream's test.pl and six regression runs; bcftools' 14 its 13 and upstream's test.pl.
           if [ "$TESTS" = 1 ]; then WANT="Executed 1 out of 1 test: 1 test passes."
           else WANT="Executed $TESTS out of $TESTS tests: $TESTS tests pass."; fi
           grep -qxF "$WANT" "$W/test-count.txt" \
