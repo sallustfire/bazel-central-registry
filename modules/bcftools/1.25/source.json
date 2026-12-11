@@ -27,7 +27,7 @@
         "test/BUILD.bazel": "sha256-sS3efSvoNI254zt+MIT8B84YMHosxq6qOncEeVcnD+0=",
         "test/flag_wiring.c": "sha256-1waXvJ6ZC993n3F1VPxI3NRjDfcESDkfjhyExTqRGfk=",
         "test/plugin-lv.expected": "sha256-y98UOvQv5lvgKTx3gBVk+ZpXB365M5dNcxeJGkxyRbs=",
-        "test/staging_launcher.c": "sha256-Z21Ph8WnW+5ptiLY8m6rK3JhhazkueXlt/gfFX5Vxac=",
+        "test/staging_launcher.c": "sha256-kZpQW0K084aczn+sEYg+jj6jrNE3KBk5GFHrLaD4AYQ=",
         "test/upstream_driver.sh": "sha256-YayjNHfe7J+c36m6FrHV5cz/sveCVIx5VJKW0FBsQ04="
     }
 }

@@ -1,7 +1,7 @@
 /* Runs bcftools as upstream's test.pl runs it: from a source root that holds copies of its inputs,
- * with test.pl's arguments. Runfiles are read-only, and from a consumer they are rooted at the
- * consumer's workspace, so the inputs are copied into TEST_TMPDIR, which stands in for the source
- * root. It is the htslib 1.25 module's test/staging_launcher.c, unchanged but for this comment.
+ * with test.pl's arguments. From a consumer, runfiles are rooted at the consumer's workspace, so
+ * the inputs are copied into TEST_TMPDIR, which stands in for the source root. It is the htslib
+ * 1.25 module's test/staging_launcher.c, unchanged but for this comment.
  *
  *   staging_launcher [FILE AS]... STEP...
  *   STEP: --run [--stdin PATH] [--stdout PATH | COMPARE FILE] PROGRAM [ARG]...
