@@ -50,15 +50,17 @@ env:
   # which it links with -lpthread, bazel_compatibility >=8.0.0 and no Windows support. Its registry
   # needs nothing else from this fork.
   HTSLIB_REGISTRY_COMMIT: d0e43f9e3d4457819c7a95fa84664da8913de032
-  # samtools-1.25-on-d0e43f9e: that htslib commit, then samtools@1.25 with upstream's test.pl and
-  # six regression runs as tests in @samtools//test, no configure probe for a library the build
-  # graph supplies (curses, zlib, regcomp on Windows), and its floor raised to Bazel 8.0.0, the
-  # oldest this htslib resolves on. Its registry carries the htslib entry too, so it is read alone.
-  SAMTOOLS_REGISTRY_COMMIT: 9e54a0c54e609c1a0a1f3d92a2accdbb0bf1ee5a
-  # bcftools-1.25-on-d0e43f9e: the same htslib commit, then bcftools@1.25 with upstream's test.pl
-  # as a test in @bcftools//test, with the long timeout (900 seconds, in place of 300), and its
-  # floor raised to Bazel 8.0.0. Read alone, as samtools'.
-  BCFTOOLS_REGISTRY_COMMIT: 1782ab9791877639cda3e3b18e4629dc986ad499
+  # samtools-1.25-on-d0e43f9e-target-scope: that htslib commit, then samtools@1.25 with upstream's
+  # test.pl and six regression runs as tests in @samtools//test, no configure probe for a library
+  # the build graph supplies (curses, zlib, regcomp on Windows), its floor raised to Bazel 8.0.0,
+  # the oldest this htslib resolves on, and its curses flag at bazel_skylib's default scope. Its
+  # registry carries the htslib entry too, so it is read alone.
+  SAMTOOLS_REGISTRY_COMMIT: 5ec6145ccbb607160d189565210554f257bd9a07
+  # bcftools-1.25-on-d0e43f9e-target-scope: the same htslib commit, then bcftools@1.25 with
+  # upstream's test.pl as a test in @bcftools//test, with the long timeout (900 seconds, in place
+  # of 300), its floor raised to Bazel 8.0.0, and its plugins flag at bazel_skylib's default scope.
+  # Read alone, as samtools'.
+  BCFTOOLS_REGISTRY_COMMIT: 6d738dde296a6c06a576931d6f1ac2c74a864cbb
   # Bazelisk, if the image lacks it: the release binary, checked against these SHA-256 sums.
   BAZELISK_VERSION: v1.28.1
   BAZELISK_SHA256_DARWIN_ARM64: dea3f3f5de2dbc5e269e0132cdd369d5efe738f7b973d5d4eb2b4f7055a97b39
