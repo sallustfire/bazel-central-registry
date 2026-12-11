@@ -6,25 +6,43 @@
 # image's MinGW GCC: each consumer turns off Bazel's detection of a host C++ toolchain, and a step
 # checks Bazel's own action listing.
 #
-# htslib comes from the commit named below: the fork's htslib-1.25-tabix-crlf branch, one commit on
-# top of the htslib-1.25 branch head d0e43f9e (the head of the registry pull request for htslib 1.25,
-# number 12321) that folds CRLF in tabix_query's compare on Windows. The registry is read over
-# HTTPS ahead of the public registry, as a consumer of a registry would. The steps mirror the
-# module's presubmit task "Run test targets" and its test module, plus a fresh consumer program
-# that runs, and compare htslib's config.h with the one upstream's configure writes for MinGW-w64.
+# htslib comes from the commit named below: 560ae137, the head of the fork's htslib-1.25 branch and
+# of the registry pull request for htslib 1.25 (number 12321), whose last commit folds CRLF in
+# tabix_query's compare on Windows. The registry is read over HTTPS ahead of the public registry, as
+# a consumer of a registry would. The steps mirror the module's presubmit task "Run test targets"
+# and its test module, plus a fresh consumer program that runs, and compare htslib's config.h with
+# the one upstream's configure writes for MinGW-w64.
 #
-# samtools and bcftools come from their own commits, also named below: the fork's
-# samtools-1.25-on-d0e43f9e-windows-tests and bcftools-1.25-on-d0e43f9e-windows-tests, each that
-# same htslib-1.25 head d0e43f9e with the tool on top, its flag at bazel_skylib's default scope, and
-# its smoke tests made to run and pass on a Windows host (line endings, plugin file names). Each tool
-# row reads its own commit alone; its registry tree carries the
-# htslib entry too, byte for byte d0e43f9e's, so the tools build on that htslib, without the tabix
-# fix, which changes only one of htslib's own tests. Their jobs follow the tool's presubmit task
-# "Run test targets" and its test module, with the flags MinGW needs (see the tools job), check each
-# test's result by name, compare the tool's config.h with configure's MinGW-w64 header, and report,
-# without failing, two things the tools' rows leave out on Windows: samtools with curses on, and
-# the script tests, which samtools' commit marks incompatible with Windows and the bcftools row
-# leaves out of its test step by target pattern.
+# samtools and bcftools come from their own commits, also named below: the heads their registry
+# pull-request drafts open from, samtools-1.25-windows-script-tests and
+# bcftools-1.25-on-d0e43f9e-windows-script-tests. Each is htslib-1.25's d0e43f9e, the parent of
+# 560ae137, with the tool on top. Their jobs follow the tool's presubmit task "Run test targets" and
+# its test module, with the flags MinGW needs (see the tools job), check each test's result by name,
+# compare the tool's config.h with configure's MinGW-w64 header, and report, without failing,
+# samtools with curses on, which the rows turn off. The script tests (upstream's test.pl, and
+# samtools' regression runs), which neither tool marks incompatible with Windows any more, are left
+# out of the test step by target pattern and run in a step of their own, checked by name: on 9.x and
+# 8.x a failed script test fails the job; on rolling that step only reports.
+#
+# Which htslib and curl each tool row builds on (the tools job's "wiring"):
+# - 9.x and 8.x, and the first rolling row ("draft"): the tool's commit alone. Its registry tree
+#   carries the htslib entry too, byte for byte d0e43f9e's, so the tools build on that htslib, as
+#   their drafts do (it differs from 560ae137 only in htslib's own test launcher, which no tool row
+#   builds), and on the public registry's curl 8.23.0.
+# - Two more rolling rows. On Bazel 10 and later htslib's target-scoped libcurl flag takes its
+#   default (on) wherever htslib is built for the exec configuration, so a tool built as a tool
+#   compiles curl, whose 8.23.0 entry gives every Windows build Microsoft-style options. "curl"
+#   takes curl 8.23.0.bcr.1 from the fork's curl-8.23.0.bcr.1-mingw commit, whose options are keyed
+#   on the compiler, and htslib from 560ae137, the pull request's head. "curl-wincrypt" takes the
+#   same curl and htslib from the fork's htslib-1.25-wincrypt commit, 560ae137 plus one commit that
+#   compiles htslib with NOCRYPT on Windows, so wincrypt.h's X509_NAME macros don't break
+#   BoringSSL's headers in hfile_s3.c. Each comes in by single_version_override with that commit's
+#   tree as the module's only registry. On every rolling row a report-only step also builds the tool
+#   with htslib's libcurl on, as htslib's defaults have it: the two rows differ by that one htslib
+#   commit, so that step shows whether the NOCRYPT fix is needed.
+#
+# A row's facts (the commits it read, the first error of a failed build, the script tests' result,
+# the perl they ran with) are also written as annotations, which GitHub shows without a sign-in.
 #
 # The registry's CI has no MinGW runner, so MinGW was checked by cross-building on Linux and
 # running the programs under Wine. This runs them on Windows itself.
@@ -49,20 +67,30 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The registry tree under test, pinned: the fork's htslib-1.25-tabix-crlf commit, whose parent is
-  # the head of the registry pull request for htslib 1.25. htslib builds its bundled htscodecs, which
-  # links -lpthread itself; under MinGW-w64 pthreads live in winpthreads, not in the C library.
+  # The registry tree under test, pinned: 560ae137, the head of the fork's htslib-1.25 branch and of
+  # the registry pull request for htslib 1.25. htslib builds its bundled htscodecs, which links
+  # -lpthread itself; under MinGW-w64 pthreads live in winpthreads, not in the C library. The tools
+  # job's "curl" rows on rolling take htslib from this commit too.
   HTSLIB_REGISTRY_COMMIT: 560ae1378e64805bf98f088cb21922af9a775d3f
-  # samtools-1.25-on-d0e43f9e-windows-tests: htslib-1.25 at d0e43f9e, then samtools@1.25 with
-  # upstream's test.pl and six regression runs as tests in @samtools//test (marked incompatible with
-  # Windows), no configure probe for a library the build graph supplies, its floor raised to Bazel
-  # 8.0.0, its curses flag at the default scope, and wgsim's smoke outputs compared without CRs.
-  SAMTOOLS_REGISTRY_COMMIT: b28d7643752dfeb0bd6d52a7ad1661a059b30d78
-  # bcftools-1.25-on-d0e43f9e-windows-tests: the same htslib commit, then bcftools@1.25 with
-  # upstream's test.pl as a test in @bcftools//test (long timeout, no Windows marker), its floor
-  # raised to Bazel 8.0.0, its plugins flag at the default scope, the plugin smoke tests naming each
-  # plugin by the exec platform's file name, and the listings compared without CRs.
-  BCFTOOLS_REGISTRY_COMMIT: 4c42ac67abfdbf8eb616c3b280ff5159cd37bb78
+  # samtools-1.25-windows-script-tests, the head the samtools draft opens from: htslib-1.25 at
+  # d0e43f9e, then samtools@1.25 with upstream's test.pl and six regression runs as tests in
+  # @samtools//test (no Windows marker), no configure probe for a library the build graph supplies,
+  # its floor raised to Bazel 8.0.0, its curses flag at the default scope, its smoke tests as
+  # cc_tests through htslib's step launcher (24 tests in all), and the script tests' copied tree
+  # without the test's own files.
+  SAMTOOLS_REGISTRY_COMMIT: 81018a6ae52792bc300fec702fa02705945c8653
+  # bcftools-1.25-on-d0e43f9e-windows-script-tests, the head the bcftools draft opens from: the same
+  # htslib commit, then bcftools@1.25 with upstream's test.pl as a test in @bcftools//test (long
+  # timeout, no Windows marker), its floor raised to Bazel 8.0.0, its plugins flag at the default
+  # scope, its smoke tests as launcher cc_tests naming each plugin by the exec platform's file name,
+  # and test.pl's copied tree without its own files.
+  BCFTOOLS_REGISTRY_COMMIT: 589e75e2c9fdbe71e594a79c28231bf05861a09d
+  # The tools job's rolling rows only (see the header). htslib-1.25-wincrypt: 560ae137, then htslib
+  # compiled with NOCRYPT on Windows. curl-8.23.0.bcr.1-mingw: the public registry's 563e930e with
+  # curl 8.23.0.bcr.1, whose Microsoft-only options are keyed on the compiler.
+  HTSLIB_WINCRYPT_COMMIT: 28380dfbebae1ea046079965acc626f111dc348b
+  CURL_MINGW_REGISTRY_COMMIT: 8d738277bc5995d9b1c0898d58af2aec87eeba32
+  CURL_MINGW_VERSION: 8.23.0.bcr.1
   # The toolchain module and its version, as the consumer's MODULE.bazel asks for it.
   LLVM_MODULE: llvm@0.8.27
   # Git Bash must pass Bazel labels such as //... through unchanged.
@@ -340,9 +368,12 @@ jobs:
   # samtools and bcftools, one job per tool and Bazel release. Each follows its presubmit's "Run
   # test targets" task and its test module with the flags MinGW needs, on the commits pinned above.
   tools:
-    name: ${{ matrix.module }} MinGW (hermetic LLVM), Bazel ${{ matrix.bazel }}
+    name: >-
+      ${{ matrix.module }} MinGW (hermetic LLVM), Bazel ${{ matrix.bazel }}${{
+      matrix.wiring == 'curl' && ', curl 8.23.0.bcr.1, htslib 560ae137' ||
+      matrix.wiring == 'curl-wincrypt' && ', curl 8.23.0.bcr.1, htslib 28380dfb (NOCRYPT)' || '' }}
     runs-on: windows-latest
-    # The report-only script-test step may take an hour alone: bcftools' test.pl needs up to 900
+    # The script-test step may take an hour alone: bcftools' test.pl needs up to 900
     # seconds on slow Linux and macOS machines, and Windows starts processes several times slower.
     timeout-minutes: 180
     # Rolling is Bazel's pre-release line: a failure there is reported, not counted.
@@ -354,12 +385,22 @@ jobs:
         # The tools' presubmit tracks. Their floor, 8.0.0, is not here, as for htslib: llvm 0.8.27
         # resolves from Bazel 8.5.0.
         bazel: ["9.x", "8.x", "rolling"]
+        # Which htslib and curl the row builds on (see the header): the tool's commit alone, or, on
+        # rolling only, with curl 8.23.0.bcr.1 and htslib 560ae137, or with that curl and htslib's
+        # NOCRYPT commit.
+        wiring: [draft, curl, curl-wincrypt]
+        exclude:
+          - { bazel: "9.x", wiring: curl }
+          - { bazel: "9.x", wiring: curl-wincrypt }
+          - { bazel: "8.x", wiring: curl }
+          - { bazel: "8.x", wiring: curl-wincrypt }
     defaults:
       run:
         shell: bash
     env:
       MODULE: ${{ matrix.module }}
       USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      WIRING: ${{ matrix.wiring }}
     steps:
       - name: Fetch this branch's checks (plain git, no token)
         run: |
@@ -375,11 +416,11 @@ jobs:
           cp probe/check-tests.sh "$W/check-tests.sh"
           echo "W=$W" >> "$GITHUB_ENV"
           echo "Probe commit: $GITHUB_SHA"
-          echo "$MODULE registry commit under test: $([ "$MODULE" = samtools ] && echo "$SAMTOOLS_REGISTRY_COMMIT" || echo "$BCFTOOLS_REGISTRY_COMMIT")"
+          echo "$MODULE registry commit under test: $([ "$MODULE" = samtools ] && echo "$SAMTOOLS_REGISTRY_COMMIT" || echo "$BCFTOOLS_REGISTRY_COMMIT"); wiring: $WIRING"
 
       # Every one of the module's tests by name, with what it must do on Windows. A test is skipped
       # only where the module's own commit makes it incompatible on a Windows host; each such skip
-      # is named here with its reason.
+      # is named here with its reason. Then the row's htslib and curl.
       - name: Choose the row (registry, flags, tests)
         run: |
           case "$MODULE" in
@@ -392,18 +433,20 @@ jobs:
               FLAGS="--@htslib//:libcurl=false --@samtools//:curses=false"
               REFERENCE=config.h.mingw-x86_64-without-curses; ARMS=""
               REQUIRE=samtools,htslib,zlib,bzip2,xz,libdeflate,tre
-              # Skipped: flag_wiring and exec_flag_wiring (MinGW-w64 has no fork), and upstream's
-              # test.pl and six regression runs (script tests, marked incompatible with Windows by
-              # the module; a report-only step below runs them with that marker lifted).
+              # Skipped: flag_wiring and exec_flag_wiring (MinGW-w64 has no fork). The module gives
+              # upstream's test.pl and six regression runs (script tests) no Windows marker, so they
+              # build in the build step; they are left out of the test step by target pattern, and
+              # the script-test step below runs them.
               PASS="test_rtrans_build test_trans_tbl_init test_bam_translate test_count_rg
-                    test_expand_format_string test_filter_header_rg test_parse_args dict sort depth
-                    coverage idxstats merge view wgsim_read1 wgsim_read2 wgsim_mutations"
-              SKIP="flag_wiring exec_flag_wiring test_pl mpileup_reg depth_reg mpileup_cram_size_reg
-                    consensus_reg consensus_threads_reg cram_size_reg"
-              EXCLUDE=""
+                    test_expand_format_string test_filter_header_rg test_parse_args samtools_dict
+                    samtools_sort samtools_depth samtools_coverage samtools_idxstats samtools_merge
+                    samtools_view wgsim_reads"
+              SKIP="flag_wiring exec_flag_wiring"
+              EXCLUDE="test_pl mpileup_reg depth_reg mpileup_cram_size_reg consensus_reg
+                       consensus_threads_reg cram_size_reg"
               SCRIPT_TESTS="test_pl mpileup_reg depth_reg mpileup_cram_size_reg consensus_reg consensus_threads_reg cram_size_reg"
-              MARKED=7
-              SUMMARY="Executed 17 out of 26 tests: 17 tests pass and 9 were skipped."
+              MARKED=0
+              SUMMARY="Executed 15 out of 17 tests: 15 tests pass and 2 were skipped."
               # The test module names samtools, not htslib, so it gives htslib's flag by the
               # repository's canonical name.
               TM_FLAGS="--@@htslib+//:libcurl=false --@samtools//:curses=false"
@@ -415,7 +458,7 @@ jobs:
               REQUIRE=bcftools,htslib,zlib,bzip2,xz,libdeflate,tre
               # Skipped: flag_wiring (MinGW-w64 has no fork). The module gives test.pl no Windows
               # marker, so it builds in the build step; it is left out of the test step by target
-              # pattern, and a report-only step below runs it. The five plugin smoke tests run:
+              # pattern, and the script-test step below runs it. The five plugin smoke tests run:
               # their genrules name each plugin by an alias that picks the exec platform's file,
               # the .dll here.
               PASS="test-rbuf test-regidx view norm query missing2ref fill-tags split-vep setGT
@@ -428,6 +471,27 @@ jobs:
               TM_SUMMARY="Executed 4 out of 4 tests: 4 tests pass." ;;
             *) echo "::error::unknown module $MODULE"; exit 1 ;;
           esac
+          # The row's htslib and curl, as the header says. Lines for the consumer's MODULE.bazel and
+          # the test module's: each override reads that one module from the named commit alone.
+          RAW="https://raw.githubusercontent.com/$GITHUB_REPOSITORY"
+          case "$WIRING" in
+            draft) HTSLIB_PIN="$PIN"; CURL_VERSION=8.23.0; CURL_PIN="" ;;
+            curl) HTSLIB_PIN="$HTSLIB_REGISTRY_COMMIT"; CURL_VERSION="$CURL_MINGW_VERSION"; CURL_PIN="$CURL_MINGW_REGISTRY_COMMIT" ;;
+            curl-wincrypt) HTSLIB_PIN="$HTSLIB_WINCRYPT_COMMIT"; CURL_VERSION="$CURL_MINGW_VERSION"; CURL_PIN="$CURL_MINGW_REGISTRY_COMMIT" ;;
+            *) echo "::error::unknown wiring $WIRING"; exit 1 ;;
+          esac
+          {
+            echo
+            echo "# Added by the MinGW probe for this row ($WIRING), not part of the module."
+            if [ "$HTSLIB_PIN" != "$PIN" ]; then
+              echo "single_version_override(module_name = \"htslib\", version = \"1.25\", registry = \"$RAW/$HTSLIB_PIN\")"
+            fi
+            if [ -n "$CURL_PIN" ]; then
+              echo "single_version_override(module_name = \"curl\", version = \"$CURL_VERSION\", registry = \"$RAW/$CURL_PIN\")"
+            fi
+          } > "$W/wiring.bazel"
+          cat "$W/wiring.bazel"
+          bash "$W/tools/notice.sh" "Row" "$MODULE $PIN, htslib $HTSLIB_PIN, curl $CURL_VERSION${CURL_PIN:+ from $CURL_PIN}, Bazel $USE_BAZEL_VERSION ($WIRING)"
           {
             for t in $PASS; do echo "test:$t PASSED"; done
             for t in $SKIP; do echo "test:$t SKIPPED"; done
@@ -435,6 +499,9 @@ jobs:
           } > "$W/test-expected.txt"
           {
             echo "PIN=$PIN"
+            echo "HTSLIB_PIN=$HTSLIB_PIN"
+            echo "CURL_VERSION=$CURL_VERSION"
+            echo "CURL_PIN=$CURL_PIN"
             echo "FLAGS=$FLAGS"
             echo "TM_FLAGS=$TM_FLAGS"
             echo "REFERENCE=$REFERENCE"
@@ -463,11 +530,13 @@ jobs:
             echo "### $MODULE 1.25, MinGW-w64 with $LLVM_MODULE, Bazel $USE_BAZEL_VERSION"
             echo "- Bazel: $(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p')"
             echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
-            echo "- Registry commit: \`$PIN\`; flags: \`$FLAGS\`"
+            echo "- Registry commit: \`$PIN\`; htslib from \`$HTSLIB_PIN\`; curl $CURL_VERSION${CURL_PIN:+ from \`$CURL_PIN\`}; flags: \`$FLAGS\`"
           } >> "$GITHUB_STEP_SUMMARY"
+          bash "$W/tools/notice.sh" "Bazel" "$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p')"
 
       # A fresh consumer that names the tool and htslib (only so that it may pass htslib's flag), with
-      # the htslib job's toolchain and platforms, and reads the registry from the tool's commit alone.
+      # the htslib job's toolchain and platforms, and reads the registry from the tool's commit alone,
+      # but for the row's overrides of htslib and curl, if any.
       - name: Write a fresh consumer of the module
         working-directory: ${{ env.W }}/consumer
         run: |
@@ -477,6 +546,7 @@ jobs:
             echo "bazel_dep(name = \"$MODULE\", version = \"1.25\")"
             echo "bazel_dep(name = \"htslib\", version = \"1.25\")"
             cat "$W/htslib/bcr_test_toolchain.bazel"
+            cat "$W/wiring.bazel"
           } > MODULE.bazel
           : > BUILD.bazel
           {
@@ -490,9 +560,10 @@ jobs:
           } > .bazelrc
           cat MODULE.bazel .bazelrc
 
-      # These tool commits build on htslib at d0e43f9e, which bundles htscodecs: no htscodecs module
-      # may be in the graph.
+      # Every htslib these rows take (d0e43f9e, 560ae137, 28380dfb) bundles htscodecs: no htscodecs
+      # module may be in the graph.
       - name: Resolve the module graph
+        id: graph
         working-directory: ${{ env.W }}/consumer
         run: |
           bazelisk $BZL_STARTUP mod graph > "$W/graph.txt"
@@ -516,6 +587,11 @@ jobs:
             echo "- Build: exit $rc, $(wc -l < "$W/build-failures.txt") failed actions"
             head -60 "$W/build-errors.txt" | sed 's/^/  - /'
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" != 0 ]; then
+            first="$(head -1 "$W/build-errors.txt")"
+            [ -n "$first" ] || first="$({ grep -m1 -E '^ERROR: ' "$W/build.txt" || true; } | tr -d '\r')"
+            bash "$W/tools/notice.sh" "Build" "exit $rc, $(wc -l < "$W/build-failures.txt") failed actions; first error: ${first:-none printed}"
+          fi
           exit $rc
 
       # Every C and C++ compile of the tool and what it is built with, its tests' programs and the
@@ -564,30 +640,38 @@ jobs:
           bash "$W/check-tests.sh" "$MODULE" "$W/test.txt" "$W/test-expected.txt" "$SUMMARY" "$W/test-targets.txt"
           exit $rc
 
-      # The tool and the htslib it builds on both come from the tool's commit, and no htscodecs
-      # module was read, since this htslib bundles the codecs.
-      - name: Check the registry files came from the pinned commit
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+      # The tool comes from the tool's commit, htslib and curl from the row's commits (htslib from the
+      # tool's commit too, unless overridden), and no htscodecs module was read, since every htslib
+      # here bundles the codecs. Run once the graph has resolved, so a row whose build fails still
+      # shows what it read.
+      - name: Check the registry files came from the pinned commits
+        if: ${{ !cancelled() && steps.graph.outcome == 'success' }}
         working-directory: ${{ env.W }}/consumer
         run: |
-          python - "MODULE.bazel.lock" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$PIN/" "$MODULE/1.25" "htslib/1.25" <<'PY'
+          RAW="https://raw.githubusercontent.com/$GITHUB_REPOSITORY"
+          set -- "$MODULE/1.25=$RAW/$PIN/" "htslib/1.25=$RAW/$HTSLIB_PIN/"
+          if [ -n "$CURL_PIN" ]; then set -- "$@" "curl/$CURL_VERSION=$RAW/$CURL_PIN/"; fi
+          rc=0
+          python - "MODULE.bazel.lock" "$@" <<'PY' 2>&1 | tee "$W/registry-check.txt" || rc=$?
           import json, sys
           hashes = json.load(open(sys.argv[1])).get("registryFileHashes", {})
-          want = sys.argv[2]
           read = [u for u, v in hashes.items() if v and v != "not found"]
           bad = [u for u in read if "/modules/htscodecs/" in u]
           if bad:
               print("an htscodecs module's registry files were read: %r" % bad)
-          for entry in sys.argv[3:]:
+          for arg in sys.argv[2:]:
+              entry, want = arg.split("=", 1)
               urls = [u for u in read if "/modules/%s/" % entry in u]
               for u in urls: print(u)
               wrong = [u for u in urls if not u.startswith(want)]
               if not urls or wrong:
-                  bad.append("%s was not read from the pinned commit: %r" % (entry, wrong or "no entries"))
+                  bad.append("%s was not read from %s: %r" % (entry, want, wrong or "no entries"))
               else:
-                  print("%s: %d registry files, all from the pinned commit" % (entry, len(urls)))
+                  print("%s: %d registry files, all from %s" % (entry, len(urls), want.rstrip("/").rsplit("/", 1)[-1][:8]))
           if bad: sys.exit("; ".join(map(str, bad)))
           PY
+          bash "$W/tools/notice.sh" "Registry files" "exit $rc; $({ grep -E ' registry files, all from |was not read from|htscodecs' "$W/registry-check.txt" || true; } | tr '\n' ';')"
+          exit $rc
 
       # The module's own test module, with the same toolchain added to its MODULE.bazel (the BCR
       # presubmit can't add one), and the row's flags.
@@ -607,7 +691,7 @@ jobs:
           cp -RL "$SRC/." "$W/src/"; rm -f "$W/src/MODULE.bazel.lock"
           test ! -L "$W/src/bcr_test/MODULE.bazel" || { echo "::error::the copy is a link"; exit 1; }
           cp .bazelrc "$W/src/bcr_test/.bazelrc"
-          cat "$W/htslib/bcr_test_toolchain.bazel" >> "$W/src/bcr_test/MODULE.bazel"
+          cat "$W/htslib/bcr_test_toolchain.bazel" "$W/wiring.bazel" >> "$W/src/bcr_test/MODULE.bazel"
           cd "$W/src/bcr_test"
           cat MODULE.bazel
           rc=0
@@ -634,16 +718,41 @@ jobs:
           echo "- samtools with curses on: build exit $rc, $n failed actions ($first)" >> "$GITHUB_STEP_SUMMARY"
           exit $rc
 
-      # Report only: the script tests (upstream's test.pl, and samtools' regression runs). samtools'
-      # commit marks them incompatible with Windows: a copy of the fetched module with that marker
-      # lifted stands in for it. bcftools' commit gives test.pl no marker: it runs as fetched. The
-      # run shows whether on a Windows host they build (Bazel takes a prebuilt launcher for a
-      # Windows sh_test there, where a cross-build can't build one) and run (bash, perl and the
-      # POSIX tools from the shell Bazel runs them with). Nothing here changes a module's commit.
-      - name: Script tests on a Windows host, Windows markers lifted (report only)
+      # Report only, on rolling: the tool with htslib's libcurl on, as htslib's defaults have it, and
+      # curl's ssl_lib at its default, BoringSSL. Run whether or not the row's build passed, it shows
+      # whether curl compiles for MinGW-w64 (not with curl 8.23.0's Microsoft-style options) and
+      # whether htslib's hfile_s3.c does, which the "curl" and "curl-wincrypt" rows differ in.
+      - name: Build the tool with htslib's libcurl on (report only, rolling)
+        if: ${{ matrix.bazel == 'rolling' && !cancelled() && steps.graph.outcome == 'success' }}
+        continue-on-error: true
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          CURSES=""; [ "$MODULE" = samtools ] && CURSES="--@samtools//:curses=false"
+          # shellcheck disable=SC2086 # CURSES is empty or one flag.
+          bazelisk $BZL_STARTUP build --keep_going --@htslib//:libcurl=true $CURSES \
+            -- "@$MODULE//:$MODULE" 2>&1 | tee "$W/libcurl-on.txt" || rc=$?
+          n="$({ grep -E '^ERROR: .* failed: ' "$W/libcurl-on.txt" || true; } | wc -l)"
+          first="$({ grep -m1 -E ': (fatal )?error: ' "$W/libcurl-on.txt" || true; } | tr -d '\r' | cut -c1-200)"
+          where="$({ grep -m1 -E '^ERROR: .* failed: ' "$W/libcurl-on.txt" || true; } | tr -d '\r' | cut -c1-200)"
+          echo "libcurl on: build exit $rc, $n failed actions; first failed action: $where; first error: $first"
+          echo "- $MODULE with htslib's libcurl on: build exit $rc, $n failed actions ($where; $first)" >> "$GITHUB_STEP_SUMMARY"
+          bash "$W/tools/notice.sh" "libcurl on" "build exit $rc, $n failed actions${where:+; first failed action: $where}${first:+; first error: $first}"
+          exit $rc
+
+      # The script tests (upstream's test.pl, and samtools' regression runs). Neither tool's commit
+      # marks them incompatible with Windows any more, so they run as fetched; with MARKED above 0,
+      # a copy of the fetched module with that many markers lifted would stand in for it. On a
+      # Windows host they build with the prebuilt launcher Bazel takes for a Windows sh_test (a
+      # cross-build can't build one), and run with bash, perl and the POSIX tools of the shell Bazel
+      # runs them with. Each must run and pass, checked by name with check-tests.sh: every script
+      # test PASSED, every other test of the module without a line. On 9.x and 8.x a failure here
+      # fails the job; on rolling it only reports, so a rolling row's conclusion still answers only
+      # for its build, tests and test module. Nothing here changes a module's commit.
+      - name: Script tests on a Windows host (fail the job on 9.x and 8.x, report only on rolling)
         id: script_tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        continue-on-error: true
+        continue-on-error: ${{ matrix.bazel == 'rolling' }}
         timeout-minutes: 75
         working-directory: ${{ env.W }}/consumer
         run: |
@@ -657,7 +766,12 @@ jobs:
             "$SHU" -lc 'pacman -S --noconfirm --needed perl || { pacman -Sy --noconfirm && pacman -S --noconfirm --needed perl; }' \
               || echo "::warning::MSYS2's perl didn't install"
           fi
-          echo "In $BAZEL_SH: perl $("$SHU" -lc 'command -v perl || echo missing'), awk $("$SHU" -lc 'command -v awk || echo missing'), gunzip $("$SHU" -lc 'command -v gunzip || echo missing')"
+          # Which perl the tests will take, its version, and MSYS2's package of it, if any.
+          PERL="$("$SHU" -lc 'command -v perl || echo missing' | tr -d '\r')"
+          PERLV="$("$SHU" -lc 'perl -e "print \$^V" 2>/dev/null || echo none' | tr -d '\r')"
+          PERLPKG="$("$SHU" -lc 'pacman -Q perl 2>/dev/null || echo "no pacman package"' | tr -d '\r')"
+          echo "In $BAZEL_SH: perl $PERL (version $PERLV; $PERLPKG), awk $("$SHU" -lc 'command -v awk || echo missing'), gunzip $("$SHU" -lc 'command -v gunzip || echo missing')"
+          bash "$W/tools/notice.sh" "perl" "$PERL, version $PERLV, $PERLPKG (BAZEL_SH $BAZEL_SH)"
           OB="$(bazelisk $BZL_STARTUP info output_base 2>/dev/null | tr -d '\r')"
           SRC="$(ls -d "$(cygpath -u "$OB")/external/$MODULE+" "$(cygpath -u "$OB")/external/$MODULE~" 2>/dev/null | head -1 || true)"
           test -n "$SRC" || { echo "::error::fetched $MODULE tree not found"; exit 1; }
@@ -674,11 +788,29 @@ jobs:
             --test_timeout=3600 --test_tmpdir="$W/scripttmp" $OVERRIDE \
             -- $labels 2>&1 | tee "$W/script-tests.txt" || rc=$?
           tr -d '\r' < "$W/script-tests.txt" > "$W/script-tests.lf"
+          # Each script test by name: the module's tests as the test step expects them, with the
+          # script tests PASSED and every other test EXCLUDED (no line), and all of them passing.
+          n=0; for t in $SCRIPT_TESTS; do n=$((n + 1)); done
+          awk -v s=" $SCRIPT_TESTS " '{ split($1, p, ":"); print $1, (index(s, " " p[2] " ") ? "PASSED" : "EXCLUDED") }' \
+            "$W/test-expected.txt" > "$W/script-expected.txt"
+          if [ "$n" = 1 ]; then ssum="Executed 1 out of 1 test: 1 test passes."; else ssum="Executed $n out of $n tests: $n tests pass."; fi
+          bazelisk $BZL_STARTUP query $OVERRIDE "tests(@$MODULE//...)" > "$W/script-targets.txt" || rc=1
+          crc=0
+          bash "$W/check-tests.sh" "$MODULE" "$W/script-tests.txt" "$W/script-expected.txt" "$ssum" "$W/script-targets.txt" \
+            | tee "$W/script-check.txt" || crc=$?
+          [ "$crc" = 0 ] || [ "$rc" != 0 ] || rc=$crc
+          if [ "$USE_BAZEL_VERSION" = rolling ]; then GATE="report only on rolling"; else GATE="fails the job"; fi
           {
-            echo "- Script tests on a Windows host (report only; $MARKED markers lifted): exit $rc; $({ grep -E '^Executed .* tests?' "$W/script-tests.lf" || echo 'no test summary'; } | tail -1)"
+            echo "- Script tests on a Windows host ($GATE; $MARKED markers lifted): exit $rc, by-name check exit $crc; $({ grep -E '^Executed .* tests?' "$W/script-tests.lf" || echo 'no test summary'; } | tail -1)"
             { grep -E '^@.*//test:[^ ]+ +(PASSED|FAILED|TIMEOUT|NO STATUS|SKIPPED)' "$W/script-tests.lf" || true; } | sed 's/^/  - /'
             { grep -E '^ERROR: ' "$W/script-tests.lf" || true; } | head -10 | cut -c1-240 | sed 's/^/  - /'
           } >> "$GITHUB_STEP_SUMMARY"
+          results="$({ grep -E '^@.*//test:[^ ]+ +(PASSED|FAILED|TIMEOUT|NO STATUS|SKIPPED)' "$W/script-tests.lf" || true; } | sed -E 's#^@@?[^/]*//test:##; s/ +in [0-9.]+s$//; s/ +/ /g' | tr '\n' ';')"
+          bash "$W/tools/notice.sh" "Script tests" "exit $rc ($GATE), by-name check exit $crc; $({ grep -E '^Executed .* tests?' "$W/script-tests.lf" || echo 'no test summary'; } | tail -1); ${results:-no result lines}"
+          if [ "$rc" != 0 ]; then
+            err="$({ grep -h -m1 -E '^(ERROR: |::error::)' "$W/script-tests.lf" "$W/script-check.txt" 2>/dev/null || true; } | head -1 | sed 's/^::error:://' | cut -c1-240)"
+            [ -z "$err" ] || bash "$W/tools/notice.sh" "Script tests, first error" "$err"
+          fi
           exit $rc
 
       # On a failure, or when the script tests failed, the test logs of the module, its test module
@@ -706,7 +838,7 @@ jobs:
         if: ${{ failure() || steps.script_tests.outcome == 'failure' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: testlogs-${{ matrix.module }}-bazel-${{ matrix.bazel }}
+          name: testlogs-${{ matrix.module }}-bazel-${{ matrix.bazel }}-${{ matrix.wiring }}
           path: ${{ env.W }}/testlogs
           if-no-files-found: warn
           retention-days: 14

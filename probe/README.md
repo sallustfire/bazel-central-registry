@@ -3,7 +3,8 @@
 A CI probe, not a module draft. This branch holds only a GitHub Actions workflow, a small consumer
 and the checks it runs. When this branch is updated on the fork, the workflow builds and tests
 htslib, samtools and bcftools 1.25 as MinGW-w64 (`x86_64-w64-windows-gnu`) on `windows-latest`
-runners, on Bazel 9.x, 8.x and rolling: nine jobs, one per module and release.
+runners, on Bazel 9.x, 8.x and rolling: one job per module and release, and for the tools two more
+on rolling with other htslib and curl commits (see below), thirteen in all.
 
 ## Why
 
@@ -43,9 +44,9 @@ stays with the cross-build on Linux.
 
 ## htslib 1.25 (`consumer/`, `htslib/`)
 
-From this fork's `htslib-1.25-tabix-crlf` commit pinned in the workflow: one commit on top of the
-`htslib-1.25` head that is the head of the registry pull request for htslib 1.25, which makes
-tabix_query's compare drop the CR of each CRLF on Windows. It builds its bundled htscodecs, so the graph check fails if any htscodecs module is
+From this fork's `htslib-1.25` head pinned in the workflow, 560ae137, the head of the registry pull
+request for htslib 1.25, whose last commit makes tabix_query's compare drop the CR of each CRLF on
+Windows. It builds its bundled htscodecs, so the graph check fails if any htscodecs module is
 in the graph. The job mirrors the module's presubmit task "Run test targets" and its test module,
 with `--@htslib//:libcurl=false`, and:
 
@@ -72,11 +73,27 @@ TEST_TMPDIR, where the test launcher leaves the output it compared, as the artif
 
 ## samtools and bcftools 1.25 (`samtools/`, `bcftools/`, `tools/`)
 
-From this fork's `samtools-1.25-on-d0e43f9e-windows-tests` and
-`bcftools-1.25-on-d0e43f9e-windows-tests` commits pinned in the workflow: each is the `htslib-1.25`
-head d0e43f9e with the tool on top, and each tool job reads its
-own commit alone, whose htslib entry is d0e43f9e's (without the tabix fix above, which changes only
-one of htslib's own tests). A fresh consumer names the tool and htslib, with the same toolchain.
+From this fork's `samtools-1.25-windows-script-tests` and
+`bcftools-1.25-on-d0e43f9e-windows-script-tests` heads pinned in the workflow, the heads the tools'
+registry pull-request drafts open from: each is `htslib-1.25`'s d0e43f9e, the parent of 560ae137,
+with the tool on top. A fresh consumer names the tool and htslib, with the same toolchain. Which
+htslib and curl a row builds on is its "wiring":
+
+- `draft` (9.x, 8.x and rolling): the tool's commit alone, whose htslib entry is d0e43f9e's (without
+  the tabix fix above, which changes only htslib's own test launcher), and the public registry's
+  curl 8.23.0.
+- `curl` (rolling only): curl 8.23.0.bcr.1 from the fork's `curl-8.23.0.bcr.1-mingw` commit,
+  8d738277, whose Microsoft-only options are keyed on the compiler, and htslib from 560ae137.
+- `curl-wincrypt` (rolling only): the same curl, and htslib from the fork's `htslib-1.25-wincrypt`
+  commit, 28380dfb: 560ae137 plus one commit that compiles htslib with NOCRYPT on Windows.
+
+Each override is a `single_version_override` with that commit's tree as the module's registry,
+added to the consumer's and the test module's `MODULE.bazel`. They matter on rolling: from Bazel
+10, htslib's target-scoped libcurl flag takes its default (on) where htslib is built for the exec
+configuration, so a tool built as a tool compiles curl, and htslib's hfile_s3.c compiles too, with
+BoringSSL's headers, which wincrypt.h's macros break without NOCRYPT. Both faults were found in a
+Linux cross-build; these rows check them on Windows.
+
 The jobs mirror the tool's presubmit task "Run test targets" and its test module, and:
 
 - pass `--@htslib//:libcurl=false`, as the htslib job does, and for samtools
@@ -89,22 +106,34 @@ The jobs mirror the tool's presubmit task "Run test targets" and its test module
   each tool's `config_diff.py`, which reuses htslib's;
 - run the tool's tests and check each by name with `check-tests.sh`. On a Windows host the module's
   own commit makes some of them incompatible, and the job expects exactly those to be skipped:
-  for samtools `flag_wiring` and `exec_flag_wiring` (no `fork`), `test_pl` and the six regression
-  runs (script tests, marked incompatible with Windows); for bcftools `flag_wiring`. bcftools'
-  `test_pl` has no Windows marker: the build step builds it, and the test step leaves it out by
-  target pattern (`check-tests.sh` expects it EXCLUDED). samtools runs 17 of its 26 tests,
-  bcftools 12 of its 14;
-- check that the tool's and htslib's registry files came from the tool's pinned commit;
-- run the tool's test module with the toolchain added: samtools 3 of 3, bcftools 4 of 4;
-- report, without failing, the script tests: samtools' with the Windows marker lifted
-  (`tools/unmark_script_tests.py` edits a copy of the fetched module, which `--override_module`
-  stands in for it), and bcftools' `test_pl`, which its commit doesn't mark and the test step
-  leaves out by target pattern, as fetched: whether on a Windows host they build, with the
-  prebuilt launcher Bazel takes there, and run, with the bash, perl and POSIX tools of the shell
-  Bazel uses.
+  for samtools `flag_wiring` and `exec_flag_wiring` (no `fork`), for bcftools `flag_wiring`. The
+  script tests (bcftools' `test_pl`; samtools' `test_pl` and six regression runs) have no Windows
+  marker: the build step builds them, and the test step leaves them out by target pattern
+  (`check-tests.sh` expects them EXCLUDED). samtools runs 15 of its 24 tests, bcftools 12 of its
+  14;
+- check that the tool's registry files came from its pinned commit, and htslib's and curl's from
+  the row's commits, once the graph has resolved, so a row whose build fails still shows them;
+- run the tool's test module with the toolchain and the row's overrides added: samtools 3 of 3,
+  bcftools 4 of 4;
+- on rolling, report, without failing, a build of the tool program with htslib's libcurl on, as
+  htslib's defaults have it: the `curl` and `curl-wincrypt` rows differ in one htslib commit, so
+  this shows whether the NOCRYPT fix is needed;
+- run the script tests, as fetched (`tools/unmark_script_tests.py` remains for a commit that marks
+  them, with `MARKED` above 0), on a Windows host, with the prebuilt launcher Bazel takes there and
+  the bash, perl and POSIX tools of the shell Bazel uses, and check each by name with
+  `check-tests.sh`: every script test PASSED, no other test run. On 9.x and 8.x a failed script
+  test fails the job; on rolling the step only reports, so a rolling row's conclusion answers only
+  for its build, tests and test module. When the runner's MSYS2 is that shell, the step installs
+  MSYS2's own perl with pacman first, and reports which perl the tests take, its version and its
+  package.
+
+A row's facts (the commits it read, the first error of a failed build, the libcurl-on build, the
+script tests' result and the perl they took) are also written as annotations by
+`tools/notice.sh`: GitHub's API serves those for a public repository without a sign-in, where the
+job log needs one.
 
 When a step fails, or the script tests fail, the job uploads the test logs as
-`testlogs-<tool>-bazel-<version>`.
+`testlogs-<tool>-bazel-<version>-<wiring>`.
 
 To test other commits, change the `*_REGISTRY_COMMIT` lines in
 `.github/workflows/htslib-mingw-llvm-probe.yml` and update the branch again. Delete the branch
