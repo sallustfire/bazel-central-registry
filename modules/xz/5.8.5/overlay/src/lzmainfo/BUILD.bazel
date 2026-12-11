@@ -1,0 +1,26 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+cc_binary(
+    name = "lzmainfo",
+    srcs = [
+        # lzmainfo_SOURCES (Makefile.am), in its order.
+        "lzmainfo.c",
+        "//src:common/tuklib_progname.c",
+        "//src:common/tuklib_mbstr_nonprint.c",
+        "//src:common/tuklib_mbstr_width.c",
+        "//src:common/tuklib_mbstr_wrap.c",
+        "//src:common/tuklib_exit.c",
+    ],
+    # configure's default localedir, under the default prefix /usr/local.
+    local_defines = ['LOCALEDIR=\\"/usr/local/share/locale\\"'],
+    visibility = ["//:__pkg__"],
+    deps = [
+        "//:config",
+        "//:lzma",
+        "//src:common",
+    ] + select({
+        "//:windows_clang_cl": ["//lib:gnu"],
+        "//:windows_msvc_cl": ["//lib:gnu"],
+        "//conditions:default": [],
+    }),
+)

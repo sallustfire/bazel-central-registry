@@ -1,0 +1,3 @@
+The C code is based on the public domain SHA-256 code found from
+Crypto++ Library 5.5.1 released in 2007: https://www.cryptopp.com/
+A few minor tweaks have been made in liblzma.

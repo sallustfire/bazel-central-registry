@@ -7,6 +7,11 @@ load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
 load("@rules_cc_autoconf//autoconf:autoconf_package_info.bzl", "autoconf_package_info")
 load("@rules_cc_autoconf//autoconf:checks.bzl", "checks", "macros", "utils")
 
+exports_files(
+    ["COPYING.LGPLv2.1"],
+    visibility = ["//lib:__pkg__"],
+)
+
 license(
     name = "license",
     kind = "@package_metadata//licenses/spdx:0BSD",
@@ -27,6 +32,21 @@ config_setting(
     name = "debug",
     values = {"compilation_mode": "dbg"},
     visibility = ["//visibility:private"],
+)
+
+# Microsoft's compilers, which get getopt_long from lib/.
+config_setting(
+    name = "windows_clang_cl",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {"@rules_cc//cc/compiler:compiler": "clang-cl"},
+    visibility = ["//src:__subpackages__"],
+)
+
+config_setting(
+    name = "windows_msvc_cl",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {"@rules_cc//cc/compiler:compiler": "msvc-cl"},
+    visibility = ["//src:__subpackages__"],
 )
 
 config_setting(
@@ -1114,6 +1134,60 @@ autoconf_hdr(
 cc_library(
     name = "config",
     hdrs = [":config_h"],
+    # Upstream's DEFS, on every compile that reads config.h.
+    defines = ["HAVE_CONFIG_H"],
     strip_include_prefix = "private",
-    visibility = ["//visibility:private"],
+    visibility = [
+        "//lib:__pkg__",
+        "//src:__subpackages__",
+        "//tests:__pkg__",
+    ],
+)
+
+# liblzma. Its code is //src/liblzma, a static archive on Windows. The headers are what
+# src/liblzma/api's Makefile.am installs, served as <lzma.h> and <lzma/NAME.h>.
+cc_library(
+    name = "lzma",
+    hdrs = ["//src/liblzma/api:headers"],
+    # Every consumer on Windows links the static library, so lzma.h must not declare the API
+    # __declspec(dllimport), as it does under Microsoft's compilers without this. CMake publishes
+    # the same define for its static library.
+    defines = select({
+        "@platforms//os:windows": ["LZMA_API_STATIC"],
+        "//conditions:default": [],
+    }),
+    implementation_deps = ["//src/liblzma"],
+    includes = ["src/liblzma/api"],
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "xz",
+    actual = "//src/xz",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "xzdec",
+    actual = "//src/xzdec",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "lzmadec",
+    actual = "//src/xzdec:lzmadec",
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "lzmainfo",
+    actual = "//src/lzmainfo",
+    visibility = ["//visibility:public"],
+)
+
+# tests/Makefile.am's C tests. The script tests, which run the programs, are not here.
+test_suite(
+    name = "all_tests",
+    tests = ["//tests"],
+    visibility = ["//visibility:public"],
 )

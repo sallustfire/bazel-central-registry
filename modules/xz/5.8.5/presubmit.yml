@@ -1,4 +1,4 @@
-matrix:
+matrix: &matrix
   platform:
     - debian13
     - macos
@@ -17,5 +17,20 @@ tasks:
     name: Verify build targets
     platform: ${{ platform }}
     bazel: ${{ bazel }}
+    build_flags:
+      - "--incompatible_disallow_empty_glob"
     build_targets:
-      - "@xz//:config_h"
+      - "@xz//:lzma"
+bcr_test_module:
+  module_path: ""
+  matrix: *matrix
+  tasks:
+    run_test_module:
+      name: Run test module
+      platform: ${{ platform }}
+      bazel: ${{ bazel }}
+      test_flags:
+        - "--incompatible_disallow_empty_glob"
+        - "--enable_runfiles"
+      test_targets:
+        - all_tests

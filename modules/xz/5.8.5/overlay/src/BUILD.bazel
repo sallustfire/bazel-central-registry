@@ -1,0 +1,57 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+# src/Makefile.am distributes common/; the Makefiles below it compile its sources into each
+# program and into liblzma, each with that target's own defines.
+exports_files(
+    [
+        "common/tuklib_cgroup.c",
+        "common/tuklib_cpucores.c",
+        "common/tuklib_physmem.c",
+    ],
+    visibility = ["//src/liblzma:__pkg__"],
+)
+
+exports_files(
+    [
+        "common/tuklib_exit.c",
+        "common/tuklib_mbstr_fw.c",
+        "common/tuklib_mbstr_nonprint.c",
+        "common/tuklib_mbstr_width.c",
+        "common/tuklib_mbstr_wrap.c",
+        "common/tuklib_open_stdxxx.c",
+        "common/tuklib_progname.c",
+    ],
+    visibility = [
+        "//src/lzmainfo:__pkg__",
+        "//src/xz:__pkg__",
+        "//src/xzdec:__pkg__",
+    ],
+)
+
+# The -I$(top_srcdir)/src/common of every Makefile that compiles them.
+cc_library(
+    name = "common",
+    hdrs = [
+        "common/my_landlock.h",
+        "common/mythread.h",
+        "common/sysdefs.h",
+        "common/tuklib_cgroup.h",
+        "common/tuklib_common.h",
+        "common/tuklib_config.h",
+        "common/tuklib_cpucores.h",
+        "common/tuklib_exit.h",
+        "common/tuklib_gettext.h",
+        "common/tuklib_integer.h",
+        "common/tuklib_mbstr.h",
+        "common/tuklib_mbstr_nonprint.h",
+        "common/tuklib_mbstr_wrap.h",
+        "common/tuklib_open_stdxxx.h",
+        "common/tuklib_physmem.h",
+        "common/tuklib_progname.h",
+    ],
+    includes = ["common"],
+    visibility = [
+        "//src:__subpackages__",
+        "//tests:__pkg__",
+    ],
+)

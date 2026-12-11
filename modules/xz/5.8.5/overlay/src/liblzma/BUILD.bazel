@@ -1,0 +1,229 @@
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//licenses/rules:license_kind.bzl", "license_kind")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+license_kind(
+    name = "public_domain",
+    full_name = "Public Domain",
+    identifier = "LicenseRef-scancode-public-domain",
+)
+
+license(
+    name = "cryptopp_sha256_license",
+    kind = ":public_domain",
+    text = "LICENSE.cryptopp-sha256",
+)
+
+package_metadata(
+    name = "cryptopp_sha256_metadata",
+    attributes = [":cryptopp_sha256_license"],
+    purl = "pkg:github/weidai11/cryptopp",
+)
+
+filegroup(
+    name = "cryptopp_sha256_srcs",
+    srcs = ["check/sha256.c"],
+    applicable_licenses = [
+        ":cryptopp_sha256_metadata",
+        "//:package_metadata",
+    ],
+)
+
+# liblzma_la_SOURCES' C files, as Makefile.am and the Makefile.inc files it includes add them for a
+# stock configure: threads, every filter, encoder and decoder, MicroLZMA, the lzip decoder, the
+# fast CRCs without the 32-bit x86 assembler, and the internal SHA-256. Their headers are in
+# :internal_hdrs.
+cc_library(
+    name = "liblzma",
+    srcs = [
+        "//src:common/tuklib_physmem.c",
+        "//src:common/tuklib_cgroup.c",
+        "//src:common/tuklib_cpucores.c",
+        "common/common.c",
+        "common/block_util.c",
+        "common/easy_preset.c",
+        "common/filter_common.c",
+        "common/hardware_physmem.c",
+        "common/index.c",
+        "common/stream_flags_common.c",
+        "common/string_conversion.c",
+        "common/vli_size.c",
+        "common/hardware_cputhreads.c",
+        "common/outqueue.c",
+        "common/alone_encoder.c",
+        "common/block_buffer_encoder.c",
+        "common/block_encoder.c",
+        "common/block_header_encoder.c",
+        "common/easy_buffer_encoder.c",
+        "common/easy_encoder.c",
+        "common/easy_encoder_memusage.c",
+        "common/filter_buffer_encoder.c",
+        "common/filter_encoder.c",
+        "common/filter_flags_encoder.c",
+        "common/index_encoder.c",
+        "common/stream_buffer_encoder.c",
+        "common/stream_encoder.c",
+        "common/stream_flags_encoder.c",
+        "common/vli_encoder.c",
+        "common/stream_encoder_mt.c",
+        "common/microlzma_encoder.c",
+        "common/alone_decoder.c",
+        "common/auto_decoder.c",
+        "common/block_buffer_decoder.c",
+        "common/block_decoder.c",
+        "common/block_header_decoder.c",
+        "common/easy_decoder_memusage.c",
+        "common/file_info.c",
+        "common/filter_buffer_decoder.c",
+        "common/filter_decoder.c",
+        "common/filter_flags_decoder.c",
+        "common/index_decoder.c",
+        "common/index_hash.c",
+        "common/stream_buffer_decoder.c",
+        "common/stream_decoder.c",
+        "common/stream_flags_decoder.c",
+        "common/vli_decoder.c",
+        "common/stream_decoder_mt.c",
+        "common/microlzma_decoder.c",
+        "common/lzip_decoder.c",
+        "check/check.c",
+        "check/crc32_fast.c",
+        "check/crc64_fast.c",
+        ":cryptopp_sha256_srcs",
+        "lz/lz_encoder.c",
+        "lz/lz_encoder_mf.c",
+        "lz/lz_decoder.c",
+        "lzma/lzma_encoder_presets.c",
+        "lzma/lzma_encoder.c",
+        "lzma/lzma_encoder_optimum_fast.c",
+        "lzma/lzma_encoder_optimum_normal.c",
+        "lzma/fastpos_table.c",
+        "lzma/lzma_decoder.c",
+        "lzma/lzma2_encoder.c",
+        "lzma/lzma2_decoder.c",
+        "rangecoder/price_table.c",
+        "delta/delta_common.c",
+        "delta/delta_encoder.c",
+        "delta/delta_decoder.c",
+        "simple/simple_coder.c",
+        "simple/simple_encoder.c",
+        "simple/simple_decoder.c",
+        "simple/x86.c",
+        "simple/powerpc.c",
+        "simple/ia64.c",
+        "simple/arm.c",
+        "simple/armthumb.c",
+        "simple/arm64.c",
+        "simple/sparc.c",
+        "simple/riscv.c",
+    ],
+    # configure's AM_CFLAGS outside Windows, where gl_VISIBILITY finds the flag: a shared object
+    # built from liblzma exports only the API that lzma.h marks.
+    copts = select({
+        "@platforms//os:windows": [],
+        "//conditions:default": ["-fvisibility=hidden"],
+    }),
+    implementation_deps = [
+        "//:config",
+        ":internal_hdrs",
+        "//src:common",
+    ],
+    linkopts = select({
+        "@platforms//os:windows": [],
+        "//conditions:default": ["-lpthread"],
+    }),
+    # Static on Windows, for every program, test and consumer that links it, so that it matches
+    # the LZMA_API_STATIC that //:lzma gives them: built without DLL_EXPORT, a DLL of liblzma would
+    # export nothing.
+    linkstatic = select({
+        "@platforms//os:windows": True,
+        "//conditions:default": False,
+    }),
+    local_defines = ["TUKLIB_SYMBOL_PREFIX=lzma_"],
+    visibility = ["//:__pkg__"],
+)
+
+# liblzma_la_CPPFLAGS' directories in this package, in its order.
+cc_library(
+    name = "internal_hdrs",
+    hdrs = [
+        ":headers",
+        "//src/liblzma/api:headers",
+    ],
+    includes = [
+        "api",
+        "common",
+        "check",
+        "lz",
+        "rangecoder",
+        "lzma",
+        "delta",
+        "simple",
+    ],
+    visibility = ["//visibility:private"],
+)
+
+# tests/Makefile.am's -I$(top_srcdir)/src/liblzma, for its #include "common/index.h".
+cc_library(
+    name = "test_hdrs",
+    hdrs = [":headers"],
+    includes = ["."],
+    visibility = ["//tests:__pkg__"],
+)
+
+filegroup(
+    name = "headers",
+    srcs = [
+        "common/common.h",
+        "common/memcmplen.h",
+        "common/easy_preset.h",
+        "common/filter_common.h",
+        "common/index.h",
+        "common/stream_flags_common.h",
+        "common/outqueue.h",
+        "common/block_buffer_encoder.h",
+        "common/block_encoder.h",
+        "common/filter_encoder.h",
+        "common/index_encoder.h",
+        "common/alone_decoder.h",
+        "common/block_decoder.h",
+        "common/filter_decoder.h",
+        "common/index_decoder.h",
+        "common/stream_decoder.h",
+        "common/lzip_decoder.h",
+        "check/check.h",
+        "check/crc_common.h",
+        "check/crc_x86_clmul.h",
+        "check/crc32_arm64.h",
+        "check/crc32_loongarch.h",
+        "check/crc32_table_le.h",
+        "check/crc32_table_be.h",
+        "check/crc64_table_le.h",
+        "check/crc64_table_be.h",
+        "lz/lz_encoder.h",
+        "lz/lz_encoder_hash.h",
+        "lz/lz_encoder_hash_table.h",
+        "lz/lz_decoder.h",
+        "lzma/lzma_common.h",
+        "lzma/fastpos.h",
+        "lzma/lzma_encoder.h",
+        "lzma/lzma_encoder_private.h",
+        "lzma/lzma_decoder.h",
+        "lzma/lzma2_encoder.h",
+        "lzma/lzma2_decoder.h",
+        "rangecoder/range_common.h",
+        "rangecoder/range_encoder.h",
+        "rangecoder/price.h",
+        "rangecoder/range_decoder.h",
+        "delta/delta_common.h",
+        "delta/delta_private.h",
+        "delta/delta_encoder.h",
+        "delta/delta_decoder.h",
+        "simple/simple_coder.h",
+        "simple/simple_private.h",
+        "simple/simple_encoder.h",
+        "simple/simple_decoder.h",
+    ],
+    visibility = ["//visibility:private"],
+)

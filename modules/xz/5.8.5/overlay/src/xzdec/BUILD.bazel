@@ -1,0 +1,48 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+cc_binary(
+    name = "xzdec",
+    srcs = [
+        # xzdec_SOURCES (Makefile.am), in its order.
+        "xzdec.c",
+        "//src:common/tuklib_progname.c",
+        "//src:common/tuklib_mbstr_nonprint.c",
+        "//src:common/tuklib_exit.c",
+    ],
+    local_defines = ["TUKLIB_GETTEXT=0"],
+    visibility = ["//:__pkg__"],
+    deps = [
+        "//:config",
+        "//:lzma",
+        "//src:common",
+    ] + select({
+        "//:windows_clang_cl": ["//lib:gnu"],
+        "//:windows_msvc_cl": ["//lib:gnu"],
+        "//conditions:default": [],
+    }),
+)
+
+cc_binary(
+    name = "lzmadec",
+    srcs = [
+        # lzmadec_SOURCES (Makefile.am), in its order.
+        "xzdec.c",
+        "//src:common/tuklib_progname.c",
+        "//src:common/tuklib_mbstr_nonprint.c",
+        "//src:common/tuklib_exit.c",
+    ],
+    local_defines = [
+        "TUKLIB_GETTEXT=0",
+        "LZMADEC",
+    ],
+    visibility = ["//:__pkg__"],
+    deps = [
+        "//:config",
+        "//:lzma",
+        "//src:common",
+    ] + select({
+        "//:windows_clang_cl": ["//lib:gnu"],
+        "//:windows_msvc_cl": ["//lib:gnu"],
+        "//conditions:default": [],
+    }),
+)

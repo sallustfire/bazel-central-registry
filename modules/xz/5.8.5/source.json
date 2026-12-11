@@ -3,8 +3,23 @@
     "integrity": "sha256-c5O9QeusecmBdUfye1maVdtVdJePWQJFP1qeZmX+x4k=",
     "strip_prefix": "xz-5.8.5",
     "overlay": {
-        "BUILD.bazel": "sha256-HpREOGmVMfzDhmhdVb0GjX/rPMaxovlWIreABQfRAsA=",
-        "MODULE.bazel": "sha256-TUOhU1erPOZHP60ywgM287KZVo8yRQdeRM8Mh5EYnXE=",
-        "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0="
+        ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
+        "BUILD.bazel": "sha256-ruxxbexoxg5D7SA/WbFrTlZAT76aNvrjydMcePhw0mg=",
+        "MODULE.bazel": "sha256-RdLjC3uZ0iF4zjJEHay3cmIgUnDjMGlmesJ1hDLeSCY=",
+        "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
+        "bcr_test/BUILD.bazel": "sha256-V2U3L9V08J93J67GLe/kenfOvJNRlkLCGdYaOADnNsc=",
+        "bcr_test/MODULE.bazel": "sha256-PqmdXrIgKNEsig2r5BP0UKTT3As0v8FXWFDHXWzR6mU=",
+        "bcr_test/round_trip_test.c": "sha256-uMPf47SXEey9FlPt90MnoNuQ5g1RTmRifnS3ZhSrz60=",
+        "bcr_test/threaded_round_trip_test.c": "sha256-/4CYWRtEMCCUGbJxmR1AadcSJlJSnsolFziTwiRyARg=",
+        "lib/BUILD.bazel": "sha256-iSjoyERTO+ufobZLYXllmV9PV8fpEfXqgWLEcMrlv/w=",
+        "src/BUILD.bazel": "sha256-+D9Ry/BLqiJ5/4SMmtIBHgKbc97pGwWyEvh9c2JlL9w=",
+        "src/liblzma/BUILD.bazel": "sha256-TnrXhff4uFXBKdZa5Ec4kBE4XuCXZbOpiCHL5+mXBgw=",
+        "src/liblzma/LICENSE.cryptopp-sha256": "sha256-nYHDsE3XFNIJi0KUxXbZMyIZW/qlvtugXbgOxQMjdTA=",
+        "src/liblzma/api/BUILD.bazel": "sha256-N0gaLMfU4wNeQ3s5gIG9xdZG9xyNLEH5QVHI7rMrV6s=",
+        "src/lzmainfo/BUILD.bazel": "sha256-1tRdUijtxYNZBJRfvVdMTsnDdxUCHYWpimvSrVRtE+g=",
+        "src/xz/BUILD.bazel": "sha256-qtSu3SPsimYBD46OXoMsyjOQdPx16p2PhGCFH9gvdmQ=",
+        "src/xzdec/BUILD.bazel": "sha256-8zf4U2ntk3HlZf79X+hi8WgJNPEHbrgwbyNgI6A30YY=",
+        "tests/BUILD.bazel": "sha256-I7LknlmM5FGA7QcQBMtaU6kvT2vtv0vsVZr79buzqrg=",
+        "tests/srcdir_launcher.c": "sha256-aTN1HEwovQw44hhZpoFUCyxH5+cuBFjTyHuZXjtygu0="
     }
 }

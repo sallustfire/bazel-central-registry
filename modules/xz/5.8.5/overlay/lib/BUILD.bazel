@@ -1,0 +1,48 @@
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+package(default_package_metadata = [":package_metadata"])
+
+license(
+    name = "license",
+    kind = "@package_metadata//licenses/spdx:LGPL-2.1-or-later",
+    text = "//:COPYING.LGPLv2.1",
+)
+
+package_metadata(
+    name = "package_metadata",
+    attributes = [":license"],
+    purl = "pkg:generic/gnulib",
+)
+
+# Makefile.am's getopt.h, a copy of the template.
+copy_file(
+    name = "getopt_h",
+    src = "getopt.in.h",
+    out = "getopt.h",
+    allow_symlink = True,
+)
+
+# GNU getopt_long, which the programs link where the C library lacks it: under Microsoft's
+# compilers, as upstream's CMake finds it there. The prefix is the one m4/getopt.m4 sets.
+cc_library(
+    name = "gnu",
+    srcs = [
+        "getopt.c",
+        "getopt1.c",
+        "getopt_int.h",
+    ],
+    hdrs = [
+        "getopt-cdefs.h",
+        "getopt-core.h",
+        "getopt-ext.h",
+        "getopt-pfx-core.h",
+        "getopt-pfx-ext.h",
+        ":getopt_h",
+    ],
+    defines = ["__GETOPT_PREFIX=rpl_"],
+    includes = ["."],
+    visibility = ["//src:__subpackages__"],
+)
