@@ -17,7 +17,7 @@
         "bcr_test/reference.fa": "sha256-hiyyA1RX3pM7QuL0FxIqEwq8KJBcydVw2C1QmLh6S14=",
         "lz4/BUILD.bazel": "sha256-4T24X4oUcju6Z21zWYavIu7QeHi/s4KcFejUQ7MzDI4=",
         "misc/BUILD.bazel": "sha256-KP882OW5hmdhiit4cppe2fXmg7AdxJeC3y19NM7P+4M=",
-        "test/BUILD.bazel": "sha256-OkxKfV1aVY99NhrbB+VS1AoGZWsLQ9g9YDKxPGwzY8Y=",
+        "test/BUILD.bazel": "sha256-0r/TSpJbMXvCAxShFtbtJEXEitezKHJL5ErA8aNclvI=",
         "test/flag_wiring.c": "sha256-uwnvclrmbGwGgPeui1p1dmWinKAJI3WELSPX5m1gyyI=",
         "test/staging_launcher.c": "sha256-U2srMok4nOFreZU1/H/ONjpmy4vbku3lphfLoUfSXWw=",
         "test/upstream_driver.sh": "sha256-SNTy5hejk2DLugTInT1gHX1NuwhcHF6PAe22QMtzDL0=",
