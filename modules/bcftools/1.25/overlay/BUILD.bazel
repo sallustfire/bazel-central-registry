@@ -12,6 +12,27 @@ load("@rules_cc_autoconf//autoconf:autoconf_package_info.bzl", "autoconf_package
 load("@rules_cc_autoconf//autoconf:checks.bzl", "checks", "utils")
 load(":headers_only.bzl", "headers_only")
 
+# The script test.pl runs to merge stats files (test/BUILD.bazel's test_pl).
+exports_files(
+    ["misc/plot-vcfstats"],
+    visibility = ["//test:__pkg__"],
+)
+
+# Program sources that plugins/*.mk also compile into plugins.
+exports_files(
+    [
+        "HMM.c",
+        "bin.c",
+        "convert.c",
+        "filter.c",
+        "ploidy.c",
+        "regidx.c",
+        "smpl_ilist.c",
+        "version.c",
+    ],
+    visibility = ["//:__subpackages__"],
+)
+
 # LICENSE offers the MIT/Expat license or the GPL, and makes the GPL binding only on a build with the
 # GNU Scientific Library, which this module never makes.
 license(
@@ -139,273 +160,6 @@ bool_flag(
     name = "bcftools-plugins",
     build_setting_default = True,
     visibility = ["//visibility:public"],
-)
-
-cc_binary(
-    name = "bcftools",
-    # Sources, not an internal library: plugins load against the program's symbols, and a link
-    # drops any archive member that only plugins reference.
-    srcs = [
-        # OBJS (Makefile), in its order.
-        "main.c",
-        "vcfindex.c",
-        "tabix.c",
-        "vcfstats.c",
-        "vcfisec.c",
-        "vcfmerge.c",
-        "vcfquery.c",
-        "vcffilter.c",
-        "filter.c",
-        "vcfsom.c",
-        "vcfnorm.c",
-        "vcfgtcheck.c",
-        "vcfview.c",
-        "vcfannotate.c",
-        "vcfroh.c",
-        "vcfconcat.c",
-        "vcfcall.c",
-        "mcall.c",
-        "vcmp.c",
-        "gvcf.c",
-        "reheader.c",
-        "convert.c",
-        "vcfconvert.c",
-        "tsv2vcf.c",
-        "vcfcnv.c",
-        "vcfhead.c",
-        "HMM.c",
-        "consensus.c",
-        "ploidy.c",
-        "bin.c",
-        "hclust.c",
-        "version.c",
-        "regidx.c",
-        "smpl_ilist.c",
-        "csq.c",
-        "vcfbuf.c",
-        "mpileup.c",
-        "bam2bcf.c",
-        "bam2bcf_indel.c",
-        "bam2bcf_iaux.c",
-        "bam2bcf_edlib.c",
-        "read_consensus.c",
-        "bam_sample.c",
-        "vcfsort.c",
-        "cols.c",
-        "extsort.c",
-        "dist.c",
-        "abuf.c",
-        "ccall.c",
-        "em.c",
-        "prob1.c",
-        ":klib_srcs",
-        "str_finder.c",
-        "gff.c",
-        ":edlib_srcs",
-        "mpileup2/mpileup.c",
-    ] + select({
-        # PLUGIN_OBJS, which the Makefile appends to OBJS.
-        ":plugins_on": ["vcfplugin.c"],
-        "//conditions:default": [],
-    }),
-    linkopts = select({
-        "@rules_cc//cc/compiler:clang-cl": [],
-        "@rules_cc//cc/compiler:msvc-cl": [],
-        # The Makefile links both without a probe.
-        "//conditions:default": [
-            "-lm",
-            "-lpthread",
-        ],
-    }) + select({
-        # Plugins take bcftools' and HTSlib's symbols from the program. On Windows they are fully
-        # linked instead, and the Makefile omits the flag.
-        ":plugins_on_windows": [],
-        ":plugins_on": ["-rdynamic"],
-        "//conditions:default": [],
-    }),
-    # configure adds it to CPPFLAGS on MinGW, on both plugin arms, for C99 printf and snprintf.
-    local_defines = select({
-        "@platforms//os:windows": ["_XOPEN_SOURCE=600"],
-        "//conditions:default": [],
-    }),
-    visibility = ["//visibility:public"],
-    deps = [
-        ":config",
-        ":headers",
-        ":linkopts",
-        ":version",
-        "@htslib",
-        "@zlib",
-    ] + select({
-        # filter.c includes <regex.h>, which MinGW lacks.
-        "@platforms//os:windows": ["@tre//:posix"],
-        "//conditions:default": [],
-    }),
-)
-
-# Upstream's libbcftools.a: every object of the program, main.o included. Plugins on Windows link it,
-# because a DLL can't leave symbols for the program to resolve.
-cc_library(
-    name = "libbcftools",
-    srcs = [
-        "main.c",
-        "vcfindex.c",
-        "tabix.c",
-        "vcfstats.c",
-        "vcfisec.c",
-        "vcfmerge.c",
-        "vcfquery.c",
-        "vcffilter.c",
-        "filter.c",
-        "vcfsom.c",
-        "vcfnorm.c",
-        "vcfgtcheck.c",
-        "vcfview.c",
-        "vcfannotate.c",
-        "vcfroh.c",
-        "vcfconcat.c",
-        "vcfcall.c",
-        "mcall.c",
-        "vcmp.c",
-        "gvcf.c",
-        "reheader.c",
-        "convert.c",
-        "vcfconvert.c",
-        "tsv2vcf.c",
-        "vcfcnv.c",
-        "vcfhead.c",
-        "HMM.c",
-        "consensus.c",
-        "ploidy.c",
-        "bin.c",
-        "hclust.c",
-        "version.c",
-        "regidx.c",
-        "smpl_ilist.c",
-        "csq.c",
-        "vcfbuf.c",
-        "mpileup.c",
-        "bam2bcf.c",
-        "bam2bcf_indel.c",
-        "bam2bcf_iaux.c",
-        "bam2bcf_edlib.c",
-        "read_consensus.c",
-        "bam_sample.c",
-        "vcfsort.c",
-        "cols.c",
-        "extsort.c",
-        "dist.c",
-        "abuf.c",
-        "ccall.c",
-        "em.c",
-        "prob1.c",
-        ":klib_srcs",
-        "str_finder.c",
-        "gff.c",
-        ":edlib_srcs",
-        "mpileup2/mpileup.c",
-        # PLUGIN_OBJS.
-        "vcfplugin.c",
-    ],
-    local_defines = ["_XOPEN_SOURCE=600"],
-    target_compatible_with = select({
-        ":plugins_on_windows": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
-    visibility = ["//:__subpackages__"],
-    deps = [
-        ":config",
-        ":headers",
-        ":linkopts",
-        ":version",
-        "@htslib",
-        "@tre//:posix",
-        "@zlib",
-    ],
-)
-
-cc_library(
-    name = "headers",
-    hdrs = [
-        "HMM.h",
-        "abuf.h",
-        "bam2bcf.h",
-        "bam_sample.h",
-        "bcftools.h",
-        "bin.h",
-        "call.h",
-        "cigar_state.h",
-        "cols.h",
-        "convert.h",
-        "dbuf.h",
-        "dist.h",
-        "extsort.h",
-        "filter.h",
-        "gff.h",
-        "gvcf.h",
-        "hclust.h",
-        "khash_str2str.h",
-        "kheap.h",
-        "mpileup2/mpileup.h",
-        "mw.h",
-        "ploidy.h",
-        "prob1.h",
-        "rbuf.h",
-        "read_consensus.h",
-        "regidx.h",
-        "smpl_ilist.h",
-        "str_finder.h",
-        "tsv2vcf.h",
-        "vcfbuf.h",
-        "vcmp.h",
-        ":edlib_hdrs",
-        ":klib_hdrs",
-        ":uthash_hdrs",
-        ":variantkey_hdrs",
-    ],
-    # As :configure, for the unit tests, which don't read config.h.
-    target_compatible_with = select({
-        "@rules_cc//cc/compiler:clang-cl": ["@platforms//:incompatible"],
-        "@rules_cc//cc/compiler:msvc-cl": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
-    visibility = ["//:__subpackages__"],
-)
-
-# HTSlib's headers and defines without its library, for plugins: they take HTSlib's functions from
-# the program, so linking HTSlib into each would carry a second, unused copy.
-headers_only(
-    name = "htslib_headers",
-    library = "@htslib",
-    # Only the .so plugins use it, and none builds under MSVC or clang-cl (as :configure), so a
-    # wildcard there doesn't run HTSlib's configure for this view either.
-    target_compatible_with = select({
-        "@rules_cc//cc/compiler:clang-cl": ["@platforms//:incompatible"],
-        "@rules_cc//cc/compiler:msvc-cl": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
-    visibility = ["//:__subpackages__"],
-)
-
-# The script test.pl runs to merge stats files (test/BUILD.bazel's test_pl).
-exports_files(
-    ["misc/plot-vcfstats"],
-    visibility = ["//test:__pkg__"],
-)
-
-# Program sources that plugins/*.mk also compile into plugins.
-exports_files(
-    [
-        "HMM.c",
-        "bin.c",
-        "convert.c",
-        "filter.c",
-        "ploidy.c",
-        "regidx.c",
-        "smpl_ilist.c",
-        "version.c",
-    ],
-    visibility = ["//:__subpackages__"],
 )
 
 config_setting(
@@ -604,4 +358,194 @@ autoconf_linkopts(
         "//conditions:default": [],
     }),
     deps = [":configure"],
+)
+
+cc_library(
+    name = "headers",
+    hdrs = [
+        "HMM.h",
+        "abuf.h",
+        "bam2bcf.h",
+        "bam_sample.h",
+        "bcftools.h",
+        "bin.h",
+        "call.h",
+        "cigar_state.h",
+        "cols.h",
+        "convert.h",
+        "dbuf.h",
+        "dist.h",
+        "extsort.h",
+        "filter.h",
+        "gff.h",
+        "gvcf.h",
+        "hclust.h",
+        "khash_str2str.h",
+        "kheap.h",
+        "mpileup2/mpileup.h",
+        "mw.h",
+        "ploidy.h",
+        "prob1.h",
+        "rbuf.h",
+        "read_consensus.h",
+        "regidx.h",
+        "smpl_ilist.h",
+        "str_finder.h",
+        "tsv2vcf.h",
+        "vcfbuf.h",
+        "vcmp.h",
+        ":edlib_hdrs",
+        ":klib_hdrs",
+        ":uthash_hdrs",
+        ":variantkey_hdrs",
+    ],
+    # As :configure, for the unit tests, which don't read config.h.
+    target_compatible_with = select({
+        "@rules_cc//cc/compiler:clang-cl": ["@platforms//:incompatible"],
+        "@rules_cc//cc/compiler:msvc-cl": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//:__subpackages__"],
+)
+
+# HTSlib's headers and defines without its library, for plugins: they take HTSlib's functions from
+# the program, so linking HTSlib into each would carry a second, unused copy.
+headers_only(
+    name = "htslib_headers",
+    library = "@htslib",
+    # Only the .so plugins use it, and none builds under MSVC or clang-cl (as :configure), so a
+    # wildcard there doesn't run HTSlib's configure for this view either.
+    target_compatible_with = select({
+        "@rules_cc//cc/compiler:clang-cl": ["@platforms//:incompatible"],
+        "@rules_cc//cc/compiler:msvc-cl": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//:__subpackages__"],
+)
+
+# OBJS (Makefile:37-47), in its order, before the Makefile appends PLUGIN_OBJS.
+_OBJS = [
+    "main.c",
+    "vcfindex.c",
+    "tabix.c",
+    "vcfstats.c",
+    "vcfisec.c",
+    "vcfmerge.c",
+    "vcfquery.c",
+    "vcffilter.c",
+    "filter.c",
+    "vcfsom.c",
+    "vcfnorm.c",
+    "vcfgtcheck.c",
+    "vcfview.c",
+    "vcfannotate.c",
+    "vcfroh.c",
+    "vcfconcat.c",
+    "vcfcall.c",
+    "mcall.c",
+    "vcmp.c",
+    "gvcf.c",
+    "reheader.c",
+    "convert.c",
+    "vcfconvert.c",
+    "tsv2vcf.c",
+    "vcfcnv.c",
+    "vcfhead.c",
+    "HMM.c",
+    "consensus.c",
+    "ploidy.c",
+    "bin.c",
+    "hclust.c",
+    "version.c",
+    "regidx.c",
+    "smpl_ilist.c",
+    "csq.c",
+    "vcfbuf.c",
+    "mpileup.c",
+    "bam2bcf.c",
+    "bam2bcf_indel.c",
+    "bam2bcf_iaux.c",
+    "bam2bcf_edlib.c",
+    "read_consensus.c",
+    "bam_sample.c",
+    "vcfsort.c",
+    "cols.c",
+    "extsort.c",
+    "dist.c",
+    "abuf.c",
+    "ccall.c",
+    "em.c",
+    "prob1.c",
+    ":klib_srcs",
+    "str_finder.c",
+    "gff.c",
+    ":edlib_srcs",
+    "mpileup2/mpileup.c",
+]
+
+# Upstream's libbcftools.a: every object of the program, main.o included. Plugins on Windows link it,
+# because a DLL can't leave symbols for the program to resolve.
+cc_library(
+    name = "libbcftools",
+    # libbcftools.a takes OBJS (Makefile:201), PLUGIN_OBJS included on this arm (Makefile:169).
+    srcs = _OBJS + ["vcfplugin.c"],
+    local_defines = ["_XOPEN_SOURCE=600"],
+    target_compatible_with = select({
+        ":plugins_on_windows": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    visibility = ["//:__subpackages__"],
+    deps = [
+        ":config",
+        ":headers",
+        ":linkopts",
+        ":version",
+        "@htslib",
+        "@tre//:posix",
+        "@zlib",
+    ],
+)
+
+cc_binary(
+    name = "bcftools",
+    # Sources, not an internal library: plugins load against the program's symbols, and a link
+    # drops any archive member that only plugins reference.
+    srcs = _OBJS + select({
+        # PLUGIN_OBJS, which the Makefile appends to OBJS (Makefile:169).
+        ":plugins_on": ["vcfplugin.c"],
+        "//conditions:default": [],
+    }),
+    linkopts = select({
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        # The Makefile links both without a probe.
+        "//conditions:default": [
+            "-lm",
+            "-lpthread",
+        ],
+    }) + select({
+        # Plugins take bcftools' and HTSlib's symbols from the program. On Windows they are fully
+        # linked instead, and the Makefile omits the flag.
+        ":plugins_on_windows": [],
+        ":plugins_on": ["-rdynamic"],
+        "//conditions:default": [],
+    }),
+    # configure adds it to CPPFLAGS on MinGW, on both plugin arms, for C99 printf and snprintf.
+    local_defines = select({
+        "@platforms//os:windows": ["_XOPEN_SOURCE=600"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:public"],
+    deps = [
+        ":config",
+        ":headers",
+        ":linkopts",
+        ":version",
+        "@htslib",
+        "@zlib",
+    ] + select({
+        # filter.c includes <regex.h>, which MinGW lacks.
+        "@platforms//os:windows": ["@tre//:posix"],
+        "//conditions:default": [],
+    }),
 )
