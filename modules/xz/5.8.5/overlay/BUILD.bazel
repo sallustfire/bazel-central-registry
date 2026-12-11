@@ -955,6 +955,7 @@ autoconf(
             "_mm_movemask_epi8",
             compile_defines = _SYSTEM_EXTENSIONS + ["HAVE_IMMINTRIN_H"],
             includes = [
+                # do not sort: these are preprocessor lines, in order.
                 "#ifdef HAVE_IMMINTRIN_H",
                 "#include <immintrin.h>",
                 "#endif",
