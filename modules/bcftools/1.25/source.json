@@ -24,10 +24,10 @@
         "plugins/BUILD.bazel": "sha256-/3b2h+Ej637t+Lrv7VdOhfx5dLYxBb/nfN1ezLdxhYo=",
         "plugins/LICENSE.bankers": "sha256-otuvoRCRHgdtuJtD4WzEMEHkQsDRg3AsOk7tDhN/tpQ=",
         "plugins/plugins.bzl": "sha256-6B2Ghr8N7Zy3cLV0ZOZCDBwIQkWEVumK8EiUTjl3kVs=",
-        "test/BUILD.bazel": "sha256-rTs41Tv7hePpGFsoq+Zmy92aoYybmaOV5mcgtJv7vWw=",
+        "test/BUILD.bazel": "sha256-sS3efSvoNI254zt+MIT8B84YMHosxq6qOncEeVcnD+0=",
         "test/flag_wiring.c": "sha256-1waXvJ6ZC993n3F1VPxI3NRjDfcESDkfjhyExTqRGfk=",
         "test/plugin-lv.expected": "sha256-y98UOvQv5lvgKTx3gBVk+ZpXB365M5dNcxeJGkxyRbs=",
         "test/staging_launcher.c": "sha256-Z21Ph8WnW+5ptiLY8m6rK3JhhazkueXlt/gfFX5Vxac=",
-        "test/upstream_driver.sh": "sha256-cmAeJQjI64jxQaCZZaFnpHJthS6GAdtDXtoDxg/zOTA="
+        "test/upstream_driver.sh": "sha256-YayjNHfe7J+c36m6FrHV5cz/sveCVIx5VJKW0FBsQ04="
     }
 }
