@@ -2,7 +2,8 @@
 # check-tests.sh MODULE LOG EXPECTED SUMMARY TARGETS: checks one `bazel test @MODULE//...` run.
 #
 #   LOG       what bazel test printed (CRs are dropped)
-#   EXPECTED  one line per test of the module, "PACKAGE:NAME PASSED" or "PACKAGE:NAME SKIPPED"
+#   EXPECTED  one line per test of the module, "PACKAGE:NAME PASSED", "PACKAGE:NAME SKIPPED" or
+#             "PACKAGE:NAME EXCLUDED" (left out of the run by target pattern)
 #   SUMMARY   the exact "Executed ..." line Bazel must print last
 #   TARGETS   what `bazel query 'tests(@MODULE//...)'` printed: the module's tests, run or not
 #
@@ -12,7 +13,8 @@
 # print no line for a skipped test (11.0.0-pre.20261202.2), no line at all, and none of them ran;
 # no other test of the module has a line; and the last "Executed" line is SUMMARY. With no line
 # for the skipped tests, the summary's counts and the query's list of tests together show that
-# those, and only those, were skipped.
+# those, and only those, were skipped. A test expected EXCLUDED is still one of the module's tests,
+# by the query, but must have no line at all, and the summary doesn't count it.
 set -u
 module="$1"; log="$2"; expected="$3"; summary="$4"; targets="$5"
 tmp="$(mktemp -d)"
@@ -25,11 +27,12 @@ labels() {
           sub(/^[^\/]*\/\//, "", l); $1 = l; print }'
 }
 labels < "$log" | awk '{ print $1, $2 }' | LC_ALL=C sort > "$tmp/got"
-LC_ALL=C sort "$expected" > "$tmp/all"
+LC_ALL=C sort "$expected" > "$tmp/expected"
+grep -v ' EXCLUDED$' "$tmp/expected" > "$tmp/all" || true
 grep ' PASSED$' "$tmp/all" > "$tmp/run" || true
 nskip=$(grep -c ' SKIPPED$' "$tmp/all" || true)
 labels < "$targets" | awk '{ print $1 }' | LC_ALL=C sort > "$tmp/targets"
-awk '{ print $1 }' "$tmp/all" > "$tmp/names"
+awk '{ print $1 }' "$tmp/expected" > "$tmp/names"
 fail=0
 if cmp -s "$tmp/got" "$tmp/all"; then
     echo "$module: each test has its line: $(wc -l < "$tmp/run") PASSED, $nskip SKIPPED"

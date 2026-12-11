@@ -61,8 +61,9 @@ TEST_TMPDIR, where the test launcher leaves the output it compared, as the artif
 
 ## samtools and bcftools 1.25 (`samtools/`, `bcftools/`, `tools/`)
 
-From this fork's `samtools-1.25-on-d0e43f9e` and `bcftools-1.25-on-d0e43f9e` commits pinned in the
-workflow: each is the `htslib-1.25` head d0e43f9e with the tool on top, and each tool job reads its
+From this fork's `samtools-1.25-on-d0e43f9e-windows-tests` and
+`bcftools-1.25-on-d0e43f9e-windows-tests` commits pinned in the workflow: each is the `htslib-1.25`
+head d0e43f9e with the tool on top, and each tool job reads its
 own commit alone, whose htslib entry is d0e43f9e's (without the tabix fix above, which changes only
 one of htslib's own tests). A fresh consumer names the tool and htslib, with the same toolchain.
 The jobs mirror the tool's presubmit task "Run test targets" and its test module, and:
@@ -78,18 +79,18 @@ The jobs mirror the tool's presubmit task "Run test targets" and its test module
 - run the tool's tests and check each by name with `check-tests.sh`. On a Windows host the module's
   own commit makes some of them incompatible, and the job expects exactly those to be skipped:
   for samtools `flag_wiring` and `exec_flag_wiring` (no `fork`), `test_pl` and the six regression
-  runs (script tests, marked incompatible with Windows); for bcftools `flag_wiring`, `test_pl`, and
-  five plugin smoke tests whose genrules name a plugin's `.so` target, incompatible with Windows,
-  where the module builds `.dll` plugins. The genrules build their tools for the exec platform, so
-  those five drop out on a Windows host alone; a cross-build from Linux keeps them. samtools runs
-  17 of its 26 tests, bcftools 7 of its 14;
+  runs (script tests, marked incompatible with Windows); for bcftools `flag_wiring`. bcftools'
+  `test_pl` has no Windows marker: the build step builds it, and the test step leaves it out by
+  target pattern (`check-tests.sh` expects it EXCLUDED). samtools runs 17 of its 26 tests,
+  bcftools 12 of its 14;
 - check that the tool's and htslib's registry files came from the tool's pinned commit;
-- run the tool's test module with the toolchain added: samtools 3 of 3, bcftools 2 of 4 (its two
-  fill-tags tests name the `.so` plugin too);
-- report, without failing, the script tests with the Windows marker lifted
+- run the tool's test module with the toolchain added: samtools 3 of 3, bcftools 4 of 4;
+- report, without failing, the script tests: samtools' with the Windows marker lifted
   (`tools/unmark_script_tests.py` edits a copy of the fetched module, which `--override_module`
-  stands in for it): whether on a Windows host they build, with the prebuilt launcher Bazel takes
-  there, and run, with the bash, perl and POSIX tools of the shell Bazel uses.
+  stands in for it), and bcftools' `test_pl`, which its commit doesn't mark and the test step
+  leaves out by target pattern, as fetched: whether on a Windows host they build, with the
+  prebuilt launcher Bazel takes there, and run, with the bash, perl and POSIX tools of the shell
+  Bazel uses.
 
 When a step fails, or the script tests fail, the job uploads the test logs as
 `testlogs-<tool>-bazel-<version>`.

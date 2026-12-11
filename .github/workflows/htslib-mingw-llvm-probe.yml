@@ -14,14 +14,17 @@
 # that runs, and compare htslib's config.h with the one upstream's configure writes for MinGW-w64.
 #
 # samtools and bcftools come from their own commits, also named below: the fork's
-# samtools-1.25-on-d0e43f9e and bcftools-1.25-on-d0e43f9e, each that same htslib-1.25 head d0e43f9e
-# with the tool on top. Each tool row reads its own commit alone; its registry tree carries the
+# samtools-1.25-on-d0e43f9e-windows-tests and bcftools-1.25-on-d0e43f9e-windows-tests, each that
+# same htslib-1.25 head d0e43f9e with the tool on top, its flag at bazel_skylib's default scope, and
+# its smoke tests made to run and pass on a Windows host (line endings, plugin file names). Each tool
+# row reads its own commit alone; its registry tree carries the
 # htslib entry too, byte for byte d0e43f9e's, so the tools build on that htslib, without the tabix
 # fix, which changes only one of htslib's own tests. Their jobs follow the tool's presubmit task
 # "Run test targets" and its test module, with the flags MinGW needs (see the tools job), check each
 # test's result by name, compare the tool's config.h with configure's MinGW-w64 header, and report,
-# without failing, two things the tools' commits leave out on Windows: samtools with curses on, and
-# the script tests that those commits mark incompatible with Windows.
+# without failing, two things the tools' rows leave out on Windows: samtools with curses on, and
+# the script tests, which samtools' commit marks incompatible with Windows and the bcftools row
+# leaves out of its test step by target pattern.
 #
 # The registry's CI has no MinGW runner, so MinGW was checked by cross-building on Linux and
 # running the programs under Wine. This runs them on Windows itself.
@@ -50,14 +53,16 @@ env:
   # the head of the registry pull request for htslib 1.25. htslib builds its bundled htscodecs, which
   # links -lpthread itself; under MinGW-w64 pthreads live in winpthreads, not in the C library.
   HTSLIB_REGISTRY_COMMIT: 560ae1378e64805bf98f088cb21922af9a775d3f
-  # samtools-1.25-on-d0e43f9e: htslib-1.25 at d0e43f9e, then samtools@1.25 with upstream's test.pl
-  # and six regression runs as tests in @samtools//test (marked incompatible with Windows), no
-  # configure probe for a library the build graph supplies, and its floor raised to Bazel 8.0.0.
-  SAMTOOLS_REGISTRY_COMMIT: 9e54a0c54e609c1a0a1f3d92a2accdbb0bf1ee5a
-  # bcftools-1.25-on-d0e43f9e: the same htslib commit, then bcftools@1.25 with upstream's test.pl
-  # as a test in @bcftools//test (marked incompatible with Windows, long timeout), and its floor
-  # raised to Bazel 8.0.0.
-  BCFTOOLS_REGISTRY_COMMIT: 1782ab9791877639cda3e3b18e4629dc986ad499
+  # samtools-1.25-on-d0e43f9e-windows-tests: htslib-1.25 at d0e43f9e, then samtools@1.25 with
+  # upstream's test.pl and six regression runs as tests in @samtools//test (marked incompatible with
+  # Windows), no configure probe for a library the build graph supplies, its floor raised to Bazel
+  # 8.0.0, its curses flag at the default scope, and wgsim's smoke outputs compared without CRs.
+  SAMTOOLS_REGISTRY_COMMIT: b28d7643752dfeb0bd6d52a7ad1661a059b30d78
+  # bcftools-1.25-on-d0e43f9e-windows-tests: the same htslib commit, then bcftools@1.25 with
+  # upstream's test.pl as a test in @bcftools//test (long timeout, no Windows marker), its floor
+  # raised to Bazel 8.0.0, its plugins flag at the default scope, the plugin smoke tests naming each
+  # plugin by the exec platform's file name, and the listings compared without CRs.
+  BCFTOOLS_REGISTRY_COMMIT: 4c42ac67abfdbf8eb616c3b280ff5159cd37bb78
   # The toolchain module and its version, as the consumer's MODULE.bazel asks for it.
   LLVM_MODULE: llvm@0.8.27
   # Git Bash must pass Bazel labels such as //... through unchanged.
@@ -387,7 +392,9 @@ jobs:
                     coverage idxstats merge view wgsim_read1 wgsim_read2 wgsim_mutations"
               SKIP="flag_wiring exec_flag_wiring test_pl mpileup_reg depth_reg mpileup_cram_size_reg
                     consensus_reg consensus_threads_reg cram_size_reg"
+              EXCLUDE=""
               SCRIPT_TESTS="test_pl mpileup_reg depth_reg mpileup_cram_size_reg consensus_reg consensus_threads_reg cram_size_reg"
+              MARKED=7
               SUMMARY="Executed 17 out of 26 tests: 17 tests pass and 9 were skipped."
               # The test module names samtools, not htslib, so it gives htslib's flag by the
               # repository's canonical name.
@@ -398,24 +405,25 @@ jobs:
               FLAGS="--@htslib//:libcurl=false"
               REFERENCE=config.h.mingw-x86_64-default; ARMS=""
               REQUIRE=bcftools,htslib,zlib,bzip2,xz,libdeflate,tre
-              # Skipped: flag_wiring (MinGW-w64 has no fork); test.pl (a script test, marked
-              # incompatible with Windows by the module; a report-only step below runs it with that
-              # marker lifted); and five plugin smoke tests, whose genrules name a plugin's .so
-              # target, incompatible with Windows, where the module builds .dll plugins in their
-              # place. The genrules build their tools for the exec platform, Windows here, so those
-              # five drop out on a Windows host alone; a cross-build from Linux keeps them.
-              PASS="test-rbuf test-regidx view norm query plugin_list flag_wiring_exec"
-              SKIP="flag_wiring test_pl missing2ref fill-tags split-vep setGT fixploidy"
-              SCRIPT_TESTS=test_pl
-              SUMMARY="Executed 7 out of 14 tests: 7 tests pass and 7 were skipped."
+              # Skipped: flag_wiring (MinGW-w64 has no fork). The module gives test.pl no Windows
+              # marker, so it builds in the build step; it is left out of the test step by target
+              # pattern, and a report-only step below runs it. The five plugin smoke tests run:
+              # their genrules name each plugin by an alias that picks the exec platform's file,
+              # the .dll here.
+              PASS="test-rbuf test-regidx view norm query missing2ref fill-tags split-vep setGT
+                    fixploidy plugin_list flag_wiring_exec"
+              SKIP="flag_wiring"
+              EXCLUDE="test_pl"
+              SCRIPT_TESTS=test_pl; MARKED=0
+              SUMMARY="Executed 12 out of 13 tests: 12 tests pass and 1 was skipped."
               TM_FLAGS="--@@htslib+//:libcurl=false"
-              # Its two fill-tags tests name the .so plugin too.
-              TM_SUMMARY="Executed 2 out of 4 tests: 2 tests pass and 2 were skipped." ;;
+              TM_SUMMARY="Executed 4 out of 4 tests: 4 tests pass." ;;
             *) echo "::error::unknown module $MODULE"; exit 1 ;;
           esac
           {
             for t in $PASS; do echo "test:$t PASSED"; done
             for t in $SKIP; do echo "test:$t SKIPPED"; done
+            for t in $EXCLUDE; do echo "test:$t EXCLUDED"; done
           } > "$W/test-expected.txt"
           {
             echo "PIN=$PIN"
@@ -425,12 +433,15 @@ jobs:
             echo "ARMS=$ARMS"
             echo "REQUIRE=$REQUIRE"
             echo "SCRIPT_TESTS=$SCRIPT_TESTS"
+            echo "MARKED=$MARKED"
+            # Tests the module builds on Windows but this run leaves out of the test step.
+            echo "EXCLUDE_PATTERNS=$(for t in $EXCLUDE; do printf -- ' -@%s//test:%s' "$MODULE" "$t"; done)"
             echo "SUMMARY=$SUMMARY"
             echo "TM_SUMMARY=$TM_SUMMARY"
             # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
             echo "BZL_STARTUP=--nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b"
           } | tee -a "$GITHUB_ENV"
-          echo "Tests: $(grep -c PASSED "$W/test-expected.txt") to pass, $(grep -c SKIPPED "$W/test-expected.txt") skipped"
+          echo "Tests: $(grep -c PASSED "$W/test-expected.txt") to pass, $(grep -c SKIPPED "$W/test-expected.txt") skipped, $(grep -c EXCLUDED "$W/test-expected.txt") left out by pattern"
 
       - name: Record the runner, bash and Bazel
         run: |
@@ -532,13 +543,14 @@ jobs:
           set -o pipefail
           rc=0
           bazelisk $BZL_STARTUP test --keep_going $FLAGS --enable_runfiles --test_output=errors \
-            --test_tmpdir="$W/testtmp" -- "@$MODULE//..." 2>&1 | tee "$W/test.txt" || rc=$?
+            --test_tmpdir="$W/testtmp" -- "@$MODULE//..." $EXCLUDE_PATTERNS 2>&1 | tee "$W/test.txt" || rc=$?
           tr -d '\r' < "$W/test.txt" > "$W/test.lf"
           { grep -E '^Executed .* tests?' "$W/test.lf" || true; } | tail -1 | tee "$W/test-count.txt"
           echo "- Module tests: exit $rc; $(cat "$W/test-count.txt")" >> "$GITHUB_STEP_SUMMARY"
           { grep -E ' (FAILED|TIMEOUT|NO STATUS)( |$)' "$W/test.lf" || true; } | head -40 | sed 's/^/  - /' >> "$GITHUB_STEP_SUMMARY"
           # Each test by name, as chosen above: those expected to pass ran and passed (not cached),
-          # those expected to be skipped were, and no other test exists.
+          # those expected to be skipped were, those left out by pattern have no line, and no other
+          # test exists.
           bazelisk $BZL_STARTUP query "tests(@$MODULE//...)" > "$W/test-targets.txt"
           bash "$W/check-tests.sh" "$MODULE" "$W/test.txt" "$W/test-expected.txt" "$SUMMARY" "$W/test-targets.txt"
           exit $rc
@@ -613,13 +625,13 @@ jobs:
           echo "- samtools with curses on: build exit $rc, $n failed actions ($first)" >> "$GITHUB_STEP_SUMMARY"
           exit $rc
 
-      # Report only: the script tests (upstream's test.pl, and samtools' regression runs), which the
-      # module marks incompatible with Windows. A copy of the fetched module with that marker lifted
-      # stands in for it, so the run shows whether on a Windows host they build (Bazel takes a
-      # prebuilt launcher for a Windows sh_test there, where a cross-build can't build one) and run
-      # (bash, perl and the POSIX tools from the shell Bazel runs them with). The module's commit
-      # keeps its markers; nothing here changes it.
-      - name: Script tests with the Windows marker lifted (report only)
+      # Report only: the script tests (upstream's test.pl, and samtools' regression runs). samtools'
+      # commit marks them incompatible with Windows: a copy of the fetched module with that marker
+      # lifted stands in for it. bcftools' commit gives test.pl no marker: it runs as fetched. The
+      # run shows whether on a Windows host they build (Bazel takes a prebuilt launcher for a
+      # Windows sh_test there, where a cross-build can't build one) and run (bash, perl and the
+      # POSIX tools from the shell Bazel runs them with). Nothing here changes a module's commit.
+      - name: Script tests on a Windows host, Windows markers lifted (report only)
         id: script_tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         continue-on-error: true
@@ -632,17 +644,21 @@ jobs:
           OB="$(bazelisk $BZL_STARTUP info output_base 2>/dev/null | tr -d '\r')"
           SRC="$(ls -d "$(cygpath -u "$OB")/external/$MODULE+" "$(cygpath -u "$OB")/external/$MODULE~" 2>/dev/null | head -1 || true)"
           test -n "$SRC" || { echo "::error::fetched $MODULE tree not found"; exit 1; }
-          rm -rf "$W/override"; mkdir -p "$W/override"
-          cp -RL "$SRC/." "$W/override/"; rm -f "$W/override/MODULE.bazel.lock"
-          python -I "$W/tools/unmark_script_tests.py" "$W/override/test/BUILD.bazel" "$(echo $SCRIPT_TESTS | wc -w)"
+          OVERRIDE=""
+          if [ "$MARKED" -gt 0 ]; then
+            rm -rf "$W/override"; mkdir -p "$W/override"
+            cp -RL "$SRC/." "$W/override/"; rm -f "$W/override/MODULE.bazel.lock"
+            python -I "$W/tools/unmark_script_tests.py" "$W/override/test/BUILD.bazel" "$MARKED"
+            OVERRIDE="--override_module=$MODULE=$W/override"
+          fi
           labels=""; for t in $SCRIPT_TESTS; do labels="$labels @$MODULE//test:$t"; done
           rc=0
           bazelisk $BZL_STARTUP test --keep_going $FLAGS --enable_runfiles --test_output=errors \
-            --test_timeout=3600 --test_tmpdir="$W/scripttmp" --override_module="$MODULE=$W/override" \
+            --test_timeout=3600 --test_tmpdir="$W/scripttmp" $OVERRIDE \
             -- $labels 2>&1 | tee "$W/script-tests.txt" || rc=$?
           tr -d '\r' < "$W/script-tests.txt" > "$W/script-tests.lf"
           {
-            echo "- Script tests, Windows marker lifted (report only): exit $rc; $({ grep -E '^Executed .* tests?' "$W/script-tests.lf" || echo 'no test summary'; } | tail -1)"
+            echo "- Script tests on a Windows host (report only; $MARKED markers lifted): exit $rc; $({ grep -E '^Executed .* tests?' "$W/script-tests.lf" || echo 'no test summary'; } | tail -1)"
             { grep -E '^@.*//test:[^ ]+ +(PASSED|FAILED|TIMEOUT|NO STATUS|SKIPPED)' "$W/script-tests.lf" || true; } | sed 's/^/  - /'
             { grep -E '^ERROR: ' "$W/script-tests.lf" || true; } | head -10 | cut -c1-240 | sed 's/^/  - /'
           } >> "$GITHUB_STEP_SUMMARY"
