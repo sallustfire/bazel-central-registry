@@ -6,40 +6,41 @@
 # image's MinGW GCC: each consumer turns off Bazel's detection of a host C++ toolchain, and a step
 # checks Bazel's own action listing.
 #
-# htslib comes from the commit named below: 560ae137, the head of the fork's htslib-1.25 branch and
-# of the registry pull request for htslib 1.25 (number 12321), whose last commit folds CRLF in
-# tabix_query's compare on Windows. The registry is read over HTTPS ahead of the public registry, as
-# a consumer of a registry would. The steps mirror the module's presubmit task "Run test targets"
-# and its test module, plus a fresh consumer program that runs, and compare htslib's config.h with
-# the one upstream's configure writes for MinGW-w64.
+# htslib comes from the commit named below: d13deffa, the registry's main at ece87fc8 with the
+# htslib 1.25 entry of the fork's htslib-1.25 branch at 560ae137 laid in, as if the registry pull
+# request for htslib 1.25 (number 12321), whose head that is, had merged. 560ae137's last commit
+# folds CRLF in tabix_query's compare on Windows. The registry is read over HTTPS ahead of the
+# public registry, as a consumer of a registry would. The steps mirror the module's presubmit task
+# "Run test targets" and its test module, plus a fresh consumer program that runs, and compare
+# htslib's config.h with the one upstream's configure writes for MinGW-w64.
 #
-# samtools and bcftools come from their own commits, also named below: the heads their registry
-# pull-request drafts open from, samtools-1.25-windows-script-tests and
-# bcftools-1.25-on-d0e43f9e-windows-script-tests. Each is htslib-1.25's d0e43f9e, the parent of
-# 560ae137, with the tool on top. Their jobs follow the tool's presubmit task "Run test targets" and
-# its test module, with the flags MinGW needs (see the tools job), check each test's result by name,
-# compare the tool's config.h with configure's MinGW-w64 header, and report, without failing,
-# samtools with curses on, which the rows turn off. The script tests (upstream's test.pl, and
-# samtools' regression runs), which neither tool marks incompatible with Windows any more, are left
-# out of the test step by target pattern and run in a step of their own, checked by name: on 9.x and
-# 8.x a failed script test fails the job; on rolling that step only reports.
+# samtools and bcftools come from their own commits, also named below: the heads of
+# samtools-1.25-on-main-ece87fc8 and bcftools-1.25-on-main-ece87fc8, their registry pull-request
+# drafts rebased onto d13deffa. Each is d13deffa with the tool on top. Their jobs follow the tool's
+# presubmit task "Run test targets" and its test module, with the flags MinGW needs (see the tools
+# job), check each test's result by name, compare the tool's config.h with configure's MinGW-w64
+# header, and report, without failing, samtools with curses on, which the rows turn off. The script
+# tests (upstream's test.pl, and samtools' regression runs), which neither tool marks incompatible
+# with Windows any more, are left out of the test step by target pattern and run in a step of their
+# own, checked by name: on 9.x and 8.x a failed script test fails the job; on rolling that step only
+# reports.
 #
 # Which htslib and curl each tool row builds on (the tools job's "wiring"):
 # - 9.x and 8.x, and the first rolling row ("draft"): the tool's commit alone. Its registry tree
-#   carries the htslib entry too, byte for byte d0e43f9e's, so the tools build on that htslib, as
-#   their drafts do (it differs from 560ae137 only in htslib's own test launcher, which no tool row
-#   builds), and on the public registry's curl 8.23.0.
+#   carries the htslib entry too, byte for byte d13deffa's (and so 560ae137's), so the tools build
+#   on that htslib, as their drafts do, and on the registry's curl 8.23.0.
 # - Two more rolling rows. On Bazel 10 and later htslib's target-scoped libcurl flag takes its
 #   default (on) wherever htslib is built for the exec configuration, so a tool built as a tool
 #   compiles curl, whose 8.23.0 entry gives every Windows build Microsoft-style options. "curl"
 #   takes curl 8.23.0.bcr.1 from the fork's curl-8.23.0.bcr.1-mingw commit, whose options are keyed
-#   on the compiler, and htslib from 560ae137, the pull request's head. "curl-wincrypt" takes the
-#   same curl and htslib from the fork's htslib-1.25-wincrypt commit, 560ae137 plus one commit that
-#   compiles htslib with NOCRYPT on Windows, so wincrypt.h's X509_NAME macros don't break
-#   BoringSSL's headers in hfile_s3.c. Each comes in by single_version_override with that commit's
-#   tree as the module's only registry. On every rolling row a report-only step also builds the tool
-#   with htslib's libcurl on, as htslib's defaults have it: the two rows differ by that one htslib
-#   commit, so that step shows whether the NOCRYPT fix is needed.
+#   on the compiler, and htslib from d13deffa, whose htslib entry is the pull request's head's.
+#   "curl-wincrypt" takes the same curl and htslib from the fork's htslib-1.25-wincrypt commit,
+#   560ae137 plus one commit that compiles htslib with NOCRYPT on Windows, so wincrypt.h's
+#   X509_NAME macros don't break BoringSSL's headers in hfile_s3.c. Each comes in by
+#   single_version_override with that commit's tree as the module's only registry. On every rolling
+#   row a report-only step also builds the tool with htslib's libcurl on, as htslib's defaults have
+#   it: the two rows' htslib entries differ by that one htslib commit, so that step shows whether
+#   the NOCRYPT fix is needed.
 #
 # A row's facts (the commits it read, the first error of a failed build, the script tests' result,
 # the perl they ran with) are also written as annotations, which GitHub shows without a sign-in.
@@ -55,39 +56,46 @@ name: MinGW probe (htslib, samtools, bcftools 1.25, hermetic LLVM)
 on:
   push:
     branches:
-      - ci-probe/mingw-llvm-1.25-tools
+      - ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8
 
 permissions:
   contents: read
 
-# A group of its own: a run here never cancels or queues behind the MSVC, macOS or Arm probes, or
-# the htslib-only MinGW probes.
+# A group of its own: a run here never cancels or queues behind the MSVC, macOS or Arm probes, the
+# htslib-only MinGW probes, or ci-probe/mingw-llvm-1.25-tools, which keeps these rows at the tools'
+# heads before their rebase onto main ece87fc8.
 concurrency:
-  group: mingw-llvm-probe-tools-${{ github.ref }}
+  group: mingw-llvm-probe-tools-on-main-ece87fc8-${{ github.ref }}
   cancel-in-progress: true
 
 env:
-  # The registry tree under test, pinned: 560ae137, the head of the fork's htslib-1.25 branch and of
-  # the registry pull request for htslib 1.25. htslib builds its bundled htscodecs, which links
-  # -lpthread itself; under MinGW-w64 pthreads live in winpthreads, not in the C library. The tools
-  # job's "curl" rows on rolling take htslib from this commit too.
-  HTSLIB_REGISTRY_COMMIT: 560ae1378e64805bf98f088cb21922af9a775d3f
-  # samtools-1.25-windows-script-tests, the head the samtools draft opens from: htslib-1.25 at
-  # d0e43f9e, then samtools@1.25 with upstream's test.pl and six regression runs as tests in
-  # @samtools//test (no Windows marker), no configure probe for a library the build graph supplies,
-  # its floor raised to Bazel 8.0.0, its curses flag at the default scope, its smoke tests as
-  # cc_tests through htslib's step launcher (24 tests in all), and the script tests' copied tree
-  # without the test's own files.
-  SAMTOOLS_REGISTRY_COMMIT: 81018a6ae52792bc300fec702fa02705945c8653
-  # bcftools-1.25-on-d0e43f9e-windows-script-tests, the head the bcftools draft opens from: the same
-  # htslib commit, then bcftools@1.25 with upstream's test.pl as a test in @bcftools//test (long
-  # timeout, no Windows marker), its floor raised to Bazel 8.0.0, its plugins flag at the default
-  # scope, its smoke tests as launcher cc_tests naming each plugin by the exec platform's file name,
-  # and test.pl's copied tree without its own files.
-  BCFTOOLS_REGISTRY_COMMIT: 589e75e2c9fdbe71e594a79c28231bf05861a09d
+  # The registry tree under test, pinned: d13deffa, a CI base for this fork, not for the registry:
+  # the registry's main (bazelbuild/bazel-central-registry) at ece87fc8, with the htslib 1.25 entry
+  # of the fork's htslib-1.25 branch at 560ae137, the head of the registry pull request for htslib
+  # 1.25, laid in as if it had merged; its modules/htslib is byte for byte 560ae137's. htslib builds
+  # its bundled htscodecs, which links -lpthread itself; under MinGW-w64 pthreads live in
+  # winpthreads, not in the C library. The tools job's "curl" rows on rolling take htslib from this
+  # commit too.
+  HTSLIB_REGISTRY_COMMIT: d13deffa345e1312fe6bd8dab5bb5c49d94f19c3
+  # samtools-1.25-on-main-ece87fc8: d13deffa, then samtools@1.25 with upstream's test.pl and six
+  # regression runs as tests in @samtools//test (no Windows marker), no configure probe for a
+  # library the build graph supplies, its floor raised to Bazel 8.0.0, its curses flag at the
+  # default scope, its smoke tests as cc_tests through htslib's step launcher (24 tests in all), and
+  # the script tests' copied tree without the test's own files: samtools-1.25-windows-script-tests'
+  # 13 commits (to 81018a6a) replayed, then two that change only comments.
+  SAMTOOLS_REGISTRY_COMMIT: cf95fd986f705e09f811dde32de7e5c39184c01b
+  # bcftools-1.25-on-main-ece87fc8: the same d13deffa, then bcftools@1.25 with upstream's test.pl as
+  # a test in @bcftools//test (long timeout, no Windows marker), its floor raised to Bazel 8.0.0,
+  # its plugins flag at the default scope, its smoke tests as launcher cc_tests naming each plugin
+  # by the exec platform's file name, and test.pl's copied tree without its own files:
+  # bcftools-1.25-on-d0e43f9e-windows-script-tests' 14 commits (to 589e75e2) replayed, then one
+  # that changes only a comment.
+  BCFTOOLS_REGISTRY_COMMIT: 128281c4e303d13d0cbb62aa3cc701e7c58cdc0e
   # The tools job's rolling rows only (see the header). htslib-1.25-wincrypt: 560ae137, then htslib
-  # compiled with NOCRYPT on Windows. curl-8.23.0.bcr.1-mingw: the public registry's 563e930e with
-  # curl 8.23.0.bcr.1, whose Microsoft-only options are keyed on the compiler.
+  # compiled with NOCRYPT on Windows; its htslib entry is d13deffa's but for that one change.
+  # curl-8.23.0.bcr.1-mingw: the public registry's 563e930e with curl 8.23.0.bcr.1, whose
+  # Microsoft-only options are keyed on the compiler. Main at ece87fc8 still has no curl newer than
+  # 8.23.0.
   HTSLIB_WINCRYPT_COMMIT: 28380dfbebae1ea046079965acc626f111dc348b
   CURL_MINGW_REGISTRY_COMMIT: 8d738277bc5995d9b1c0898d58af2aec87eeba32
   CURL_MINGW_VERSION: 8.23.0.bcr.1
@@ -370,7 +378,7 @@ jobs:
   tools:
     name: >-
       ${{ matrix.module }} MinGW (hermetic LLVM), Bazel ${{ matrix.bazel }}${{
-      matrix.wiring == 'curl' && ', curl 8.23.0.bcr.1, htslib 560ae137' ||
+      matrix.wiring == 'curl' && ', curl 8.23.0.bcr.1, htslib d13deffa' ||
       matrix.wiring == 'curl-wincrypt' && ', curl 8.23.0.bcr.1, htslib 28380dfb (NOCRYPT)' || '' }}
     runs-on: windows-latest
     # The script-test step may take an hour alone: bcftools' test.pl needs up to 900
@@ -386,7 +394,7 @@ jobs:
         # resolves from Bazel 8.5.0.
         bazel: ["9.x", "8.x", "rolling"]
         # Which htslib and curl the row builds on (see the header): the tool's commit alone, or, on
-        # rolling only, with curl 8.23.0.bcr.1 and htslib 560ae137, or with that curl and htslib's
+        # rolling only, with curl 8.23.0.bcr.1 and htslib d13deffa, or with that curl and htslib's
         # NOCRYPT commit.
         wiring: [draft, curl, curl-wincrypt]
         exclude:
@@ -560,7 +568,7 @@ jobs:
           } > .bazelrc
           cat MODULE.bazel .bazelrc
 
-      # Every htslib these rows take (d0e43f9e, 560ae137, 28380dfb) bundles htscodecs: no htscodecs
+      # Every htslib these rows take (d13deffa's, and 28380dfb) bundles htscodecs: no htscodecs
       # module may be in the graph.
       - name: Resolve the module graph
         id: graph

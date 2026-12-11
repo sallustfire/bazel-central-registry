@@ -44,11 +44,13 @@ stays with the cross-build on Linux.
 
 ## htslib 1.25 (`consumer/`, `htslib/`)
 
-From this fork's `htslib-1.25` head pinned in the workflow, 560ae137, the head of the registry pull
-request for htslib 1.25, whose last commit makes tabix_query's compare drop the CR of each CRLF on
-Windows. It builds its bundled htscodecs, so the graph check fails if any htscodecs module is
-in the graph. The job mirrors the module's presubmit task "Run test targets" and its test module,
-with `--@htslib//:libcurl=false`, and:
+From the commit pinned in the workflow, d13deffa: the registry's main at ece87fc8 with the htslib
+1.25 entry of this fork's `htslib-1.25` head, 560ae137, laid in as if the registry pull request for
+htslib 1.25, whose head that is, had merged. d13deffa is a CI base for this fork, not for the
+registry. 560ae137's last commit makes tabix_query's compare drop the CR of each CRLF on Windows.
+It builds its bundled htscodecs, so the graph check fails if any htscodecs module is in the graph.
+The job mirrors the module's presubmit task "Run test targets" and its test module, with
+`--@htslib//:libcurl=false`, and:
 
 - builds `@htslib//...` and the consumer with `--keep_going`, so one run shows every failing compile;
 - checks the compiler, as above;
@@ -73,17 +75,16 @@ TEST_TMPDIR, where the test launcher leaves the output it compared, as the artif
 
 ## samtools and bcftools 1.25 (`samtools/`, `bcftools/`, `tools/`)
 
-From this fork's `samtools-1.25-windows-script-tests` and
-`bcftools-1.25-on-d0e43f9e-windows-script-tests` heads pinned in the workflow, the heads the tools'
-registry pull-request drafts open from: each is `htslib-1.25`'s d0e43f9e, the parent of 560ae137,
-with the tool on top. A fresh consumer names the tool and htslib, with the same toolchain. Which
-htslib and curl a row builds on is its "wiring":
+From this fork's `samtools-1.25-on-main-ece87fc8` and `bcftools-1.25-on-main-ece87fc8` heads
+pinned in the workflow, the tools' registry pull-request drafts rebased onto d13deffa: each is
+d13deffa with the tool on top. The rows at the drafts' heads before that rebase stay on the
+`ci-probe/mingw-llvm-1.25-tools` branch. A fresh consumer names the tool and htslib, with the same
+toolchain. Which htslib and curl a row builds on is its "wiring":
 
-- `draft` (9.x, 8.x and rolling): the tool's commit alone, whose htslib entry is d0e43f9e's (without
-  the tabix fix above, which changes only htslib's own test launcher), and the public registry's
-  curl 8.23.0.
+- `draft` (9.x, 8.x and rolling): the tool's commit alone, whose htslib entry is d13deffa's, and so
+  560ae137's, and the registry's curl 8.23.0.
 - `curl` (rolling only): curl 8.23.0.bcr.1 from the fork's `curl-8.23.0.bcr.1-mingw` commit,
-  8d738277, whose Microsoft-only options are keyed on the compiler, and htslib from 560ae137.
+  8d738277, whose Microsoft-only options are keyed on the compiler, and htslib from d13deffa.
 - `curl-wincrypt` (rolling only): the same curl, and htslib from the fork's `htslib-1.25-wincrypt`
   commit, 28380dfb: 560ae137 plus one commit that compiles htslib with NOCRYPT on Windows.
 
