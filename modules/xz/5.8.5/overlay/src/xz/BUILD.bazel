@@ -47,8 +47,14 @@ cc_binary(
         "//:lzma",
         "//src:common",
     ] + select({
-        "//:windows_clang_cl": ["//lib:gnu"],
-        "//:windows_msvc_cl": ["//lib:gnu"],
+        "//:windows_clang_cl": [
+            "//lib:gnu",
+            "//src:w32_application_manifest",
+        ],
+        "//:windows_msvc_cl": [
+            "//lib:gnu",
+            "//src:w32_application_manifest",
+        ],
         "//conditions:default": [],
     }),
 )

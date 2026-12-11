@@ -34,7 +34,7 @@ config_setting(
     visibility = ["//visibility:private"],
 )
 
-# Microsoft's compilers, which get getopt_long from lib/.
+# Microsoft's compilers, which get the programs' manifest from the linker and getopt_long from lib/.
 config_setting(
     name = "windows_clang_cl",
     constraint_values = ["@platforms//os:windows"],

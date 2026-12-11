@@ -55,3 +55,26 @@ cc_library(
         "//tests:__pkg__",
     ],
 )
+
+# The manifest that common_w32res.rc embeds in each program. It sets the UTF-8 code page, so Windows
+# doesn't best-fit map a command line's characters to ASCII look-alikes (CVE-2024-47611). The
+# rules_cc toolchains compile no .rc file, but Microsoft's linker embeds a manifest under its own
+# options. Other Windows toolchains get none.
+cc_library(
+    name = "w32_application_manifest",
+    additional_linker_inputs = ["common/w32_application.manifest"],
+    linkopts = select({
+        "//:windows_clang_cl": [
+            "/MANIFEST:EMBED",
+            "/MANIFESTINPUT:$(execpath common/w32_application.manifest)",
+            "/MANIFESTUAC:NO",
+        ],
+        "//:windows_msvc_cl": [
+            "/MANIFEST:EMBED",
+            "/MANIFESTINPUT:$(execpath common/w32_application.manifest)",
+            "/MANIFESTUAC:NO",
+        ],
+        "//conditions:default": [],
+    }),
+    visibility = ["//src:__subpackages__"],
+)
