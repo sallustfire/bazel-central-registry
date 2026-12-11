@@ -330,9 +330,13 @@ copy_file(
     visibility = ["//visibility:private"],
 )
 
-# bash, perl and the usual POSIX tools come from the host, as for make check. Windows is left out:
-# the registry's Windows workers build with MSVC, where bcftools is unsupported, and upstream runs
-# test.pl on Windows only under MSYS2.
+# bash, perl and the usual POSIX tools come from the host, as for make check. It carries no Windows
+# marker. A Windows sh_test needs Bazel's launcher: on a Windows host Bazel registers a prebuilt one,
+# so it should build there (not tried). Off Windows, Bazel compiles that launcher from source, which
+# a MinGW-w64 toolchain can't, so a cross-build from Linux to MinGW must leave it out by target
+# pattern. Whether it runs under Bazel on Windows is untried; upstream's own Windows CI runs make
+# check, test.pl included, under MSYS2. Presubmit has no Windows task. Under MSVC and clang-cl it
+# is incompatible through //:bcftools.
 sh_test(
     name = "test_pl",
     size = "medium",
@@ -381,9 +385,5 @@ sh_test(
             "REF_PATH": ":",
         },
         "//conditions:default": {"REF_PATH": ":"},
-    }),
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
     }),
 )
