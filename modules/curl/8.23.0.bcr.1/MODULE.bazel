@@ -1,6 +1,6 @@
 module(
     name = "curl",
-    version = "8.23.0",
+    version = "8.23.0.bcr.1",
     bazel_compatibility = [">=7.2.1"],
     compatibility_level = 0,
 )
