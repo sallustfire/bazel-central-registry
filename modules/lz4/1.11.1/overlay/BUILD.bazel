@@ -1,0 +1,149 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//purl:purl.bzl", "purl")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+# This package holds the library alone, whose sources in lib/ carry lib/LICENSE. programs/ and
+# tests/ carry the GPL text of their own COPYING files.
+package(default_package_metadata = [":package_metadata"])
+
+license(
+    name = "license",
+    kind = "@package_metadata//licenses/spdx:BSD-2-Clause",
+    text = "lib/LICENSE",
+)
+
+package_metadata(
+    name = "package_metadata",
+    attributes = [":license"],
+    purl = purl.bazel(
+        module_name(),
+        module_version(),
+    ),
+    visibility = ["//visibility:public"],
+)
+
+# Multithreaded frame compression, which a caller asks for with LZ4F_preferences_t.nbWorkers. On
+# by default, as upstream builds its shared library and its lz4 program, which since 1.11 asks the
+# library how many workers it may start. Threads start only when a caller asks for workers; with
+# the flag false, such a request runs on the calling thread and writes the same output.
+bool_flag(
+    name = "multithreading",
+    build_setting_default = True,
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "multithreading_on",
+    flag_values = {":multithreading": "true"},
+    visibility = ["//visibility:private"],
+)
+
+config_setting(
+    name = "multithreading_on_windows",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {":multithreading": "true"},
+    visibility = ["//visibility:private"],
+)
+
+# HAZARD: static on Windows, on each target that compiles a part of the library. Without
+# LZ4_DLL_EXPORT, which only upstream's DLL build sets, the headers export nothing, so a DLL that
+# Bazel links for a dynamically linked test would leave every call unresolved.
+_LINKSTATIC = select({
+    "@platforms//os:windows": True,
+    "//conditions:default": False,
+})
+
+cc_library(
+    name = "lz4",
+    srcs = [
+        "lib/lz4.c",
+        # lz4frame.c's checksums; the programs use it too.
+        "lib/xxhash.c",
+    ],
+    hdrs = ["lib/lz4.h"],
+    implementation_deps = [":lz4_xxhash_include"],
+    linkstatic = _LINKSTATIC,
+    strip_include_prefix = "lib",
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
+    name = "lz4_hc",
+    srcs = ["lib/lz4hc.c"],
+    hdrs = ["lib/lz4hc.h"],
+    implementation_deps = [":lz4_lz4c_include"],
+    linkstatic = _LINKSTATIC,
+    strip_include_prefix = "lib",
+    visibility = ["//visibility:public"],
+    # lz4hc.h includes lz4.h.
+    deps = [":lz4"],
+)
+
+cc_library(
+    name = "lz4_frame",
+    srcs = ["lib/lz4frame.c"],
+    hdrs = [
+        "lib/lz4frame.h",
+        # Installed by upstream's Makefile beside the static library. It only defines
+        # LZ4F_STATIC_LINKING_ONLY and includes lz4frame.h.
+        "lib/lz4frame_static.h",
+    ],
+    # Upstream's MT_FLAGS. On Windows lz4frame.c uses Windows threads, which need no flag.
+    copts = select({
+        ":multithreading_on_windows": [],
+        ":multithreading_on": ["-pthread"],
+        "//conditions:default": [],
+    }),
+    implementation_deps = [":lz4_xxhash_include"],
+    linkopts = select({
+        ":multithreading_on_windows": [],
+        ":multithreading_on": ["-pthread"],
+        "//conditions:default": [],
+    }),
+    linkstatic = _LINKSTATIC,
+    # Read by lz4frame.c alone: lz4frame.h declares the same API either way.
+    local_defines = select({
+        ":multithreading_on": ["LZ4F_MULTITHREAD=1"],
+        "//conditions:default": [],
+    }),
+    strip_include_prefix = "lib",
+    visibility = ["//visibility:public"],
+    # lz4frame.h includes neither, but users of 1.10.0 reach lz4.h and lz4hc.h through this target.
+    deps = [
+        ":lz4",
+        ":lz4_hc",
+    ],
+)
+
+# Upstream installs lz4file.h since 1.10.0 and calls its API experimental.
+cc_library(
+    name = "lz4_file",
+    srcs = ["lib/lz4file.c"],
+    hdrs = ["lib/lz4file.h"],
+    implementation_deps = [":lz4"],
+    linkstatic = _LINKSTATIC,
+    strip_include_prefix = "lib",
+    visibility = ["//visibility:public"],
+    # lz4file.h includes lz4frame.h.
+    deps = [":lz4_frame"],
+)
+
+# lz4hc.c includes lz4.c whole, with LZ4_COMMONDEFS_ONLY, for its common definitions.
+cc_library(
+    name = "lz4_lz4c_include",
+    textual_hdrs = ["lib/lz4.c"],
+    visibility = ["//visibility:private"],
+)
+
+# The bundled xxhash, with its symbols renamed LZ4_XXH*, as all of upstream's builds do, so they
+# can't clash with another copy of xxhash in the same program. The define travels with the header,
+# so every file that includes it agrees with xxhash.c on the names.
+cc_library(
+    name = "lz4_xxhash_include",
+    hdrs = ["lib/xxhash.h"],
+    defines = ["XXH_NAMESPACE=LZ4_"],
+    strip_include_prefix = "lib",
+    visibility = ["//:__subpackages__"],
+)
