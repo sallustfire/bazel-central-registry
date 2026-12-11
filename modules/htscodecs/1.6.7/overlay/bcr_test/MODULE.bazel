@@ -1,7 +1,9 @@
 bazel_dep(name = "htscodecs")
 
 # The first registry version whose bool_flag defaults to target scope (bazel_skylib 1.9.1 made the
-# change), so flag_wiring checks the bz2 flag's exec side under it.
+# change), so the rolling task in presubmit.yml builds the exec side under the default that a
+# consumer gets once its graph resolves bazel_skylib 1.9.1 or later. A project that uses htscodecs
+# alone resolves 1.9.0 on rolling, where the flag still reaches tools.
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
 bazel_dep(name = "rules_cc", version = "0.2.17")
 

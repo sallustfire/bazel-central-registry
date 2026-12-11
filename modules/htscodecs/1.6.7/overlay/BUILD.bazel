@@ -25,13 +25,10 @@ package_metadata(
     visibility = ["//visibility:public"],
 )
 
-# configure --disable-bz2: without it, configure fails unless libbz2 is found. Universal scope
-# lets a setting reach the exec configuration (genrule tools) on Bazel's rolling release, which
-# keeps it out under bazel_skylib 1.9.1's default, target (1.9.2 in the registry).
+# configure --disable-bz2: without it, configure fails unless libbz2 is found.
 bool_flag(
     name = "bz2",
     build_setting_default = True,
-    scope = "universal",
     visibility = ["//visibility:public"],
 )
 
