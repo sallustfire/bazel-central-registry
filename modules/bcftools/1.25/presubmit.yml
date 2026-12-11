@@ -51,8 +51,8 @@ tasks:
     test_targets:
       - "@bcftools//..."
   # The same on rolling, which keeps a flag at bazel_skylib's default scope (target from 1.9.1) out
-  # of the exec configuration: the smoke tests' genrules there run a bcftools built with plugins,
-  # and test:flag_wiring_exec checks that it matches the arm its own configuration selects.
+  # of the exec configuration: test:flag_wiring_exec builds bcftools there, as a consumer's genrule
+  # would, and checks that it matches the arm its own configuration selects.
   plugins_off_rolling:
     name: "Build/test with every flag false on rolling"
     platform: ubuntu2404
@@ -84,8 +84,8 @@ bcr_test_module:
       bazel: ${{ bazel }}
       test_targets:
         - "//..."
-    # On Intel macOS with run_tests_macos_intel's flag: the genrules build bcftools, and BoringSSL
-    # through htslib's default arm, for the exec configuration.
+    # On Intel macOS with run_tests_macos_intel's flag: the tests build bcftools, and BoringSSL
+    # through htslib's default arm.
     run_tests_macos_intel:
       name: Run test module on Intel macOS
       platform: macos

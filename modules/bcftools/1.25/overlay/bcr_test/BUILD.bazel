@@ -1,86 +1,154 @@
-load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@bcftools//plugins:plugins.bzl", "PLUGINS")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
 
-genrule(
-    name = "round_trip_run",
-    srcs = ["calls.vcf"],
-    outs = [
-        "calls.bcf",
-        "calls.round_trip.vcf",
-    ],
-    cmd = "$(execpath @bcftools) view --no-version -Ob -o $(execpath calls.bcf) $(execpath calls.vcf) && $(execpath @bcftools) view --no-version -o $(execpath calls.round_trip.vcf) $(execpath calls.bcf)",
-    tools = ["@bcftools"],
-)
+# Each test runs @bcftools as a consumer's test runs a program it takes as data, through the
+# module's test/staging_launcher.c, which copies the inputs into TEST_TMPDIR and runs each step
+# there. Each is built in the test's own configuration, so the platform it selects on is the one it
+# runs on.
 
-diff_test(
+# VCF to BCF and back; the program writes both through HTSlib, so the compare is byte for byte.
+cc_test(
     name = "round_trip_test",
     size = "small",
-    file1 = "calls.round_trip.vcf",
-    file2 = "calls.vcf",
-)
-
-# The fill-tags plugin by the file name of the platform it runs on: a .dll on Windows, a .so
-# elsewhere. As a genrule's tool it is configured for the exec platform, where bcftools loads it,
-# and its select() reads that platform rather than the target's.
-alias(
-    name = "fill_tags_plugin",
-    actual = select({
-        "@platforms//os:windows": "@bcftools//plugins:fill-tags.dll",
-        "//conditions:default": "@bcftools//plugins:fill-tags.so",
-    }),
-)
-
-genrule(
-    name = "fill_tags_by_path_run",
-    srcs = ["calls.vcf"],
-    outs = ["calls.fill_tags_by_path.vcf"],
-    cmd = "$(execpath @bcftools) +$(execpath :fill_tags_plugin) --no-version $(execpath calls.vcf) -- -t AN,AC > $@",
-    tools = [
+    srcs = ["@bcftools//test:staging_launcher.c"],
+    args = [
+        "$(rlocationpath calls.vcf)",
+        "calls.vcf",
+        "--run",
+        "$(rlocationpath @bcftools)",
+        "view",
+        "--no-version",
+        "-Ob",
+        "-o",
+        "calls.bcf",
+        "calls.vcf",
+        "--run",
+        "--cmp",
+        "$(rlocationpath calls.vcf)",
+        "$(rlocationpath @bcftools)",
+        "view",
+        "--no-version",
+        "calls.bcf",
+    ],
+    data = [
+        "calls.vcf",
         "@bcftools",
-        ":fill_tags_plugin",
     ],
 )
 
-diff_test(
+# The fill-tags plugin by the file name of the platform the test runs on, copied to plugins/.
+_FILL_TAGS = select({
+    "@platforms//os:windows": ["@bcftools//plugins:fill-tags.dll"],
+    "//conditions:default": ["@bcftools//plugins:fill-tags.so"],
+})
+
+_STAGED_FILL_TAGS = select({
+    "@platforms//os:windows": [
+        "$(rlocationpath @bcftools//plugins:fill-tags.dll)",
+        "plugins/fill-tags.dll",
+    ],
+    "//conditions:default": [
+        "$(rlocationpath @bcftools//plugins:fill-tags.so)",
+        "plugins/fill-tags.so",
+    ],
+})
+
+# The plugin named by its path.
+cc_test(
     name = "fill_tags_by_path_test",
     size = "small",
-    file1 = "calls.fill_tags_by_path.vcf",
-    file2 = "fill-tags.expected.vcf",
-)
-
-genrule(
-    name = "fill_tags_by_variable_run",
-    srcs = ["calls.vcf"],
-    outs = ["calls.fill_tags_by_variable.vcf"],
-    cmd = "p=$(execpath :fill_tags_plugin); BCFTOOLS_PLUGINS=$${p%/*} $(execpath @bcftools) +fill-tags --no-version $(execpath calls.vcf) -- -t AN,AC > $@",
-    tools = [
-        "@bcftools",
-        ":fill_tags_plugin",
+    srcs = ["@bcftools//test:staging_launcher.c"],
+    args = [
+        "$(rlocationpath calls.vcf)",
+        "calls.vcf",
+    ] + _STAGED_FILL_TAGS + [
+        "--run",
+        "--cmp",
+        "$(rlocationpath fill-tags.expected.vcf)",
+        "$(rlocationpath @bcftools)",
+    ] + select({
+        "@platforms//os:windows": ["+plugins/fill-tags.dll"],
+        "//conditions:default": ["+plugins/fill-tags.so"],
+    }) + [
+        "--no-version",
+        "calls.vcf",
+        "--",
+        "-t",
+        "AN,AC",
     ],
+    data = [
+        "calls.vcf",
+        "fill-tags.expected.vcf",
+        "@bcftools",
+    ] + _FILL_TAGS,
 )
 
-diff_test(
+# The plugin named alone, found through BCFTOOLS_PLUGINS.
+cc_test(
     name = "fill_tags_by_variable_test",
     size = "small",
-    file1 = "calls.fill_tags_by_variable.vcf",
-    file2 = "fill-tags.expected.vcf",
+    srcs = ["@bcftools//test:staging_launcher.c"],
+    args = [
+        "$(rlocationpath calls.vcf)",
+        "calls.vcf",
+    ] + _STAGED_FILL_TAGS + [
+        "--run",
+        "--cmp",
+        "$(rlocationpath fill-tags.expected.vcf)",
+        "$(rlocationpath @bcftools)",
+        "+fill-tags",
+        "--no-version",
+        "calls.vcf",
+        "--",
+        "-t",
+        "AN,AC",
+    ],
+    data = [
+        "calls.vcf",
+        "fill-tags.expected.vcf",
+        "@bcftools",
+    ] + _FILL_TAGS,
+    env = {"BCFTOOLS_PLUGINS": "plugins"},
 )
 
 # plugin -l lists only the plugins it can load, so one that fails to load drops out of the list. It
 # prints with C stdio, which ends each line with CRLF on Windows, where stdout starts in text mode;
-# the CRs are dropped, as upstream's test.pl turns CRLF into LF before it compares.
-genrule(
-    name = "plugin_list_run",
-    outs = ["plugin-l.out"],
-    cmd = "set -- $(execpaths @bcftools//plugins:all); BCFTOOLS_PLUGINS=$${1%/*} $(execpath @bcftools) plugin -l | tr -d '\\r' > $@",
-    tools = [
-        "@bcftools",
-        "@bcftools//plugins:all",
-    ],
-)
-
-diff_test(
+# --expect turns CRLF into LF, as upstream's test.pl does before it compares.
+cc_test(
     name = "plugin_list_test",
     size = "small",
-    file1 = "plugin-l.out",
-    file2 = "plugin-l.expected",
+    srcs = ["@bcftools//test:staging_launcher.c"],
+    args = select({
+        "@platforms//os:windows": [
+            arg
+            for plugin in PLUGINS
+            for arg in [
+                "$(rlocationpath @bcftools//plugins:%s.dll)" % plugin,
+                "plugins/%s.dll" % plugin,
+            ]
+        ],
+        "//conditions:default": [
+            arg
+            for plugin in PLUGINS
+            for arg in [
+                "$(rlocationpath @bcftools//plugins:%s.so)" % plugin,
+                "plugins/%s.so" % plugin,
+            ]
+        ],
+    }) + [
+        "--run",
+        "--expect",
+        "$(rlocationpath plugin-l.expected)",
+        "$(rlocationpath @bcftools)",
+        "plugin",
+        "-l",
+    ],
+    data = [
+        "plugin-l.expected",
+        "@bcftools",
+    ] + select({
+        "@platforms//os:windows": ["@bcftools//plugins:%s.dll" % plugin for plugin in PLUGINS],
+        "//conditions:default": ["@bcftools//plugins:%s.so" % plugin for plugin in PLUGINS],
+    }),
+    env = {"BCFTOOLS_PLUGINS": "plugins"},
 )

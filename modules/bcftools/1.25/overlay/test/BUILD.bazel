@@ -2,6 +2,13 @@ load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//plugins:plugins.bzl", "PLUGINS")
+
+# For the test module, whose tests run bcftools through it too.
+exports_files(
+    ["staging_launcher.c"],
+    visibility = ["//visibility:public"],
+)
 
 # make check's two test programs, run bare as its Makefile runs them. test-rbuf prints the buffer's
 # contents and compares them with nothing, so it goes red only if it crashes or hangs.
@@ -35,201 +42,324 @@ cc_test(
     ],
 )
 
-# Smoke tests: each runs one bcftools command or plugin on upstream's test data and compares the
-# output with the file upstream's test.pl expects. The genrules build bcftools and its plugins for
-# the exec configuration, which takes this module's flags but not --dynamic_mode.
+# Smoke tests: each runs one bcftools command or plugin from upstream's test.pl, cited on each, on
+# upstream's test data, and compares its output with the file test.pl expects. Each is a test of
+# its own configuration, so bcftools and its plugins are built as the test is, flags and
+# --dynamic_mode included. The plugin tests load their plugin by name from plugins/, as test.pl's
+# test_vcf_plugin does (BCFTOOLS_PLUGINS=$bin/plugins, test.pl:2051), and are incompatible where
+# their plugin is.
 #
 # On Windows a program's inherited stdout starts in text mode, so text it prints with C stdio ends
 # each line with CRLF; output written through HTSlib, which switches stdout to binary, doesn't.
-# skylib's diff_test compares byte for byte, while test.pl turns CRLF into LF in both files before
-# it compares (test_cmd). The genrules whose program prints with stdio drop the CRs to match; the
-# expected files hold none.
+# The tests whose output goes through HTSlib compare byte for byte (staging_launcher.c's --cmp), so
+# a CR there fails them. query and plugin_list, which print with stdio, compare as test.pl's
+# test_cmd does (--expect, which turns CRLF into LF in both); the expected files hold no CRs.
 
-# The plugins the smoke tests run, by the file name of the platform they run on: a .dll on Windows,
-# a .so elsewhere. Each alias is a genrule's tool, so it is configured for the exec platform, where
-# bcftools loads the plugin, and its select() reads that platform rather than the target's.
-[
-    alias(
-        name = "%s_plugin" % plugin,
-        actual = select({
-            "@platforms//os:windows": "//plugins:%s.dll" % plugin,
-            "//conditions:default": "//plugins:%s.so" % plugin,
-        }),
-        visibility = ["//visibility:private"],
-    )
-    for plugin in [
-        "fill-tags",
-        "fixploidy",
-        "missing2ref",
-        "setGT",
-        "split-vep",
-    ]
-]
+# Each plugin a test stages, by its file name on the platform the test runs on: copied from its
+# runfile to plugins/<name><PLUGIN_EXT>, where bcftools looks for it under BCFTOOLS_PLUGINS=plugins.
+_PLUGIN_DATA = {
+    plugin: select({
+        "@platforms//os:windows": ["//plugins:%s.dll" % plugin],
+        "//conditions:default": ["//plugins:%s.so" % plugin],
+    })
+    for plugin in PLUGINS
+}
 
-genrule(
-    name = "view_run",
-    srcs = ["view.types.vcf"],
-    outs = ["smoke/view.types.out"],
-    cmd = "$(execpath //:bcftools) view --no-version -Hv snps $(execpath view.types.vcf) > $@",
-    tools = ["//:bcftools"],
-)
+_STAGED_PLUGIN = {
+    plugin: select({
+        "@platforms//os:windows": [
+            "$(rlocationpath //plugins:%s.dll)" % plugin,
+            "plugins/%s.dll" % plugin,
+        ],
+        "//conditions:default": [
+            "$(rlocationpath //plugins:%s.so)" % plugin,
+            "plugins/%s.so" % plugin,
+        ],
+    })
+    for plugin in PLUGINS
+}
 
-diff_test(
+_ALL_PLUGIN_DATA = select({
+    "@platforms//os:windows": ["//plugins:%s.dll" % plugin for plugin in PLUGINS],
+    "//conditions:default": ["//plugins:%s.so" % plugin for plugin in PLUGINS],
+})
+
+_STAGED_ALL_PLUGINS = select({
+    "@platforms//os:windows": [
+        arg
+        for plugin in PLUGINS
+        for arg in [
+            "$(rlocationpath //plugins:%s.dll)" % plugin,
+            "plugins/%s.dll" % plugin,
+        ]
+    ],
+    "//conditions:default": [
+        arg
+        for plugin in PLUGINS
+        for arg in [
+            "$(rlocationpath //plugins:%s.so)" % plugin,
+            "plugins/%s.so" % plugin,
+        ]
+    ],
+})
+
+# test.pl:396, through test_vcf_view (test.pl:1758) on the VCF itself.
+cc_test(
     name = "view",
     size = "small",
-    file1 = "smoke/view.types.out",
-    file2 = "view.types.2.out",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath view.types.vcf)",
+        "view.types.vcf",
+        "--run",
+        "--cmp",
+        "$(rlocationpath view.types.2.out)",
+        "$(rlocationpath //:bcftools)",
+        "view",
+        "--no-version",
+        "-Hv",
+        "snps",
+        "view.types.vcf",
+    ],
+    data = [
+        "view.types.2.out",
+        "view.types.vcf",
+        "//:bcftools",
+    ],
 )
 
-genrule(
-    name = "norm_run",
-    srcs = ["norm.atom-multiallelic.vcf"],
-    outs = ["smoke/norm.atom-multiallelic.out"],
-    cmd = "$(execpath //:bcftools) norm --no-version -a --atom-overlaps . $(execpath norm.atom-multiallelic.vcf) > $@",
-    tools = ["//:bcftools"],
-)
-
-diff_test(
+# test.pl:301, through test_vcf_norm (test.pl:1725-1737).
+cc_test(
     name = "norm",
     size = "small",
-    file1 = "smoke/norm.atom-multiallelic.out",
-    file2 = "norm.atom-multiallelic.out",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath norm.atom-multiallelic.vcf)",
+        "norm.atom-multiallelic.vcf",
+        "--run",
+        "--cmp",
+        "$(rlocationpath norm.atom-multiallelic.out)",
+        "$(rlocationpath //:bcftools)",
+        "norm",
+        "--no-version",
+        "-a",
+        "--atom-overlaps",
+        ".",
+        "norm.atom-multiallelic.vcf",
+    ],
+    data = [
+        "norm.atom-multiallelic.out",
+        "norm.atom-multiallelic.vcf",
+        "//:bcftools",
+    ],
 )
 
-genrule(
-    name = "query_run",
-    srcs = ["filter.regex.vcf"],
-    outs = ["smoke/filter.regex.out"],
-    cmd = "$(execpath //:bcftools) query -f '%ID \\t %ANN' -i 'ANN~\"MODIFIER\"' $(execpath filter.regex.vcf) | tr -d '\\r' > $@",
-    tools = ["//:bcftools"],
-)
-
-diff_test(
+# test.pl:127, through test_vcf_query (test.pl:1675). The quotes are for args' shell-style
+# tokenizing, as test.pl's are for its shell.
+cc_test(
     name = "query",
     size = "small",
-    file1 = "smoke/filter.regex.out",
-    file2 = "filter.regex.1.out",
-)
-
-genrule(
-    name = "missing2ref_run",
-    srcs = ["plugin1.vcf"],
-    outs = ["smoke/missing2ref.out"],
-    # Through BCFTOOLS_PLUGINS; the other plugin pairs name their plugin by path.
-    cmd = "p=$(execpath :missing2ref_plugin); BCFTOOLS_PLUGINS=$${p%/*} $(execpath //:bcftools) +missing2ref --no-version $(execpath plugin1.vcf) > $@",
-    tools = [
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath filter.regex.vcf)",
+        "filter.regex.vcf",
+        "--run",
+        "--expect",
+        "$(rlocationpath filter.regex.1.out)",
+        "$(rlocationpath //:bcftools)",
+        "query",
+        "-f",
+        "'%ID \\t %ANN'",
+        "-i",
+        "'ANN~\"MODIFIER\"'",
+        "filter.regex.vcf",
+    ],
+    data = [
+        "filter.regex.1.out",
+        "filter.regex.vcf",
         "//:bcftools",
-        ":missing2ref_plugin",
     ],
 )
 
-diff_test(
+# test.pl:695, through test_vcf_plugin (test.pl:2051).
+cc_test(
     name = "missing2ref",
     size = "small",
-    file1 = "smoke/missing2ref.out",
-    file2 = "missing2ref.out",
-)
-
-genrule(
-    name = "fill-tags_run",
-    srcs = [
-        "fill-tags.smpl.1.txt",
-        "fill-tags.smpl.1.vcf",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath plugin1.vcf)",
+        "plugin1.vcf",
+    ] + _STAGED_PLUGIN["missing2ref"] + [
+        "--run",
+        "--cmp",
+        "$(rlocationpath missing2ref.out)",
+        "$(rlocationpath //:bcftools)",
+        "+missing2ref",
+        "--no-version",
+        "plugin1.vcf",
     ],
-    outs = ["smoke/fill-tags.smpl.1.out"],
-    cmd = "$(execpath //:bcftools) +$(execpath :fill-tags_plugin) --no-version $(execpath fill-tags.smpl.1.vcf) -- -S $(execpath fill-tags.smpl.1.txt) -t AN,AC > $@",
-    tools = [
+    data = [
+        "missing2ref.out",
+        "plugin1.vcf",
         "//:bcftools",
-        ":fill-tags_plugin",
-    ],
+    ] + _PLUGIN_DATA["missing2ref"],
+    env = {"BCFTOOLS_PLUGINS": "plugins"},
 )
 
-diff_test(
+# test.pl:731.
+cc_test(
     name = "fill-tags",
     size = "small",
-    file1 = "smoke/fill-tags.smpl.1.out",
-    file2 = "fill-tags.smpl.1.1.out",
-)
-
-genrule(
-    name = "split-vep_run",
-    srcs = [
-        "split-vep.icase.1.severity",
-        "split-vep.icase.1.vcf",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath fill-tags.smpl.1.txt)",
+        "fill-tags.smpl.1.txt",
+        "$(rlocationpath fill-tags.smpl.1.vcf)",
+        "fill-tags.smpl.1.vcf",
+    ] + _STAGED_PLUGIN["fill-tags"] + [
+        "--run",
+        "--cmp",
+        "$(rlocationpath fill-tags.smpl.1.1.out)",
+        "$(rlocationpath //:bcftools)",
+        "+fill-tags",
+        "--no-version",
+        "fill-tags.smpl.1.vcf",
+        "--",
+        "-S",
+        "fill-tags.smpl.1.txt",
+        "-t",
+        "AN,AC",
     ],
-    outs = ["smoke/split-vep.icase.1.out"],
-    cmd = "$(execpath //:bcftools) +$(execpath :split-vep_plugin) $(execpath split-vep.icase.1.vcf) --csq-field Annotation_Impact -S $(execpath split-vep.icase.1.severity) -s :MODERATE+ -f '%Annotation_Impact\\n' > $@",
-    tools = [
+    data = [
+        "fill-tags.smpl.1.1.out",
+        "fill-tags.smpl.1.txt",
+        "fill-tags.smpl.1.vcf",
         "//:bcftools",
-        ":split-vep_plugin",
-    ],
+    ] + _PLUGIN_DATA["fill-tags"],
+    env = {"BCFTOOLS_PLUGINS": "plugins"},
 )
 
-diff_test(
+# test.pl:842.
+cc_test(
     name = "split-vep",
     size = "small",
-    file1 = "smoke/split-vep.icase.1.out",
-    file2 = "split-vep.icase.1.1.out",
-)
-
-genrule(
-    name = "setGT_run",
-    srcs = ["setGT.2.vcf"],
-    outs = ["smoke/setGT.2.out"],
-    cmd = "$(execpath //:bcftools) +$(execpath :setGT_plugin) --no-version $(execpath setGT.2.vcf) -- -t a -n i > $@",
-    tools = [
-        "//:bcftools",
-        ":setGT_plugin",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath split-vep.icase.1.severity)",
+        "split-vep.icase.1.severity",
+        "$(rlocationpath split-vep.icase.1.vcf)",
+        "split-vep.icase.1.vcf",
+    ] + _STAGED_PLUGIN["split-vep"] + [
+        "--run",
+        "--cmp",
+        "$(rlocationpath split-vep.icase.1.1.out)",
+        "$(rlocationpath //:bcftools)",
+        "+split-vep",
+        "split-vep.icase.1.vcf",
+        "--csq-field",
+        "Annotation_Impact",
+        "-S",
+        "split-vep.icase.1.severity",
+        "-s",
+        ":MODERATE+",
+        "-f",
+        "'%Annotation_Impact\\n'",
     ],
+    data = [
+        "split-vep.icase.1.1.out",
+        "split-vep.icase.1.severity",
+        "split-vep.icase.1.vcf",
+        "//:bcftools",
+    ] + _PLUGIN_DATA["split-vep"],
+    env = {"BCFTOOLS_PLUGINS": "plugins"},
 )
 
-diff_test(
+# test.pl:700.
+cc_test(
     name = "setGT",
     size = "small",
-    file1 = "smoke/setGT.2.out",
-    file2 = "setGT.2.1.out",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath setGT.2.vcf)",
+        "setGT.2.vcf",
+    ] + _STAGED_PLUGIN["setGT"] + [
+        "--run",
+        "--cmp",
+        "$(rlocationpath setGT.2.1.out)",
+        "$(rlocationpath //:bcftools)",
+        "+setGT",
+        "--no-version",
+        "setGT.2.vcf",
+        "--",
+        "-t",
+        "a",
+        "-n",
+        "i",
+    ],
+    data = [
+        "setGT.2.1.out",
+        "setGT.2.vcf",
+        "//:bcftools",
+    ] + _PLUGIN_DATA["setGT"],
+    env = {"BCFTOOLS_PLUGINS": "plugins"},
 )
 
-genrule(
-    name = "fixploidy_run",
-    srcs = [
+# test.pl:719.
+cc_test(
+    name = "fixploidy",
+    size = "small",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath fixploidy.ploidy)",
+        "fixploidy.ploidy",
+        "$(rlocationpath fixploidy.samples)",
+        "fixploidy.samples",
+        "$(rlocationpath fixploidy.vcf)",
+        "fixploidy.vcf",
+    ] + _STAGED_PLUGIN["fixploidy"] + [
+        "--run",
+        "--cmp",
+        "$(rlocationpath fixploidy.out)",
+        "$(rlocationpath //:bcftools)",
+        "+fixploidy",
+        "--no-version",
+        "fixploidy.vcf",
+        "--",
+        "-s",
+        "fixploidy.samples",
+        "-p",
+        "fixploidy.ploidy",
+    ],
+    data = [
+        "fixploidy.out",
         "fixploidy.ploidy",
         "fixploidy.samples",
         "fixploidy.vcf",
-    ],
-    outs = ["smoke/fixploidy.out"],
-    cmd = "$(execpath //:bcftools) +$(execpath :fixploidy_plugin) --no-version $(execpath fixploidy.vcf) -- -s $(execpath fixploidy.samples) -p $(execpath fixploidy.ploidy) > $@",
-    tools = [
         "//:bcftools",
-        ":fixploidy_plugin",
-    ],
+    ] + _PLUGIN_DATA["fixploidy"],
+    env = {"BCFTOOLS_PLUGINS": "plugins"},
 )
 
-diff_test(
-    name = "fixploidy",
-    size = "small",
-    file1 = "smoke/fixploidy.out",
-    file2 = "fixploidy.out",
-)
-
-# plugin -lv lists only the plugins it can load, so this also fails on a plugin missing from :all
-# and on one that doesn't load, such as one whose imports the program doesn't export.
-genrule(
-    name = "plugin_list_run",
-    outs = ["smoke/plugin-lv.out"],
-    cmd = "set -- $(execpaths //plugins:all); BCFTOOLS_PLUGINS=$${1%/*} $(execpath //:bcftools) plugin -lv | tr -d '\\r' > $@",
-    tools = [
-        "//:bcftools",
-        "//plugins:all",
-    ],
-)
-
-diff_test(
+# Not in test.pl. plugin -lv lists only the plugins it can load, so this also fails on one that
+# doesn't load, such as one whose imports the program doesn't export, and on one missing from
+# plugins.bzl. plugin-lv.expected is the output of upstream's configure-built program and plugins.
+cc_test(
     name = "plugin_list",
     size = "small",
-    file1 = "smoke/plugin-lv.out",
-    # The output of upstream's configure-built program and plugins.
-    file2 = "plugin-lv.expected",
+    srcs = ["staging_launcher.c"],
+    args = _STAGED_ALL_PLUGINS + [
+        "--run",
+        "--expect",
+        "$(rlocationpath plugin-lv.expected)",
+        "$(rlocationpath //:bcftools)",
+        "plugin",
+        "-lv",
+    ],
+    data = [
+        "plugin-lv.expected",
+        "//:bcftools",
+    ] + _ALL_PLUGIN_DATA,
+    env = {"BCFTOOLS_PLUGINS": "plugins"},
 )
 
 # Runs bcftools in the target configuration, so it follows --dynamic_mode.
@@ -251,12 +381,12 @@ cc_test(
     }),
 )
 
-# The same check for the bcftools the genrules run, built for the exec configuration. The flag
-# sets no scope, so it has bazel_skylib's default (target from 1.9.1), and the value that
-# configuration holds depends on the versions: the command line's through Bazel 9, the flag's
-# default from Bazel 10. This checks that the program built there matches the arm its own
-# configuration selects, whichever that is: flag_wiring_exec_selected, a tool too, is built for
-# the same configuration.
+# The same check for bcftools built for the exec configuration, as a consumer's genrule builds it
+# to run it as a tool. The flag sets no scope, so it has bazel_skylib's default (target from
+# 1.9.1), and the value that configuration holds depends on the versions: the command line's
+# through Bazel 9, the flag's default from Bazel 10. This checks that the program built there
+# matches the arm its own configuration selects, whichever that is: flag_wiring_exec_selected, a
+# tool too, is built for the same configuration.
 genrule(
     name = "flag_wiring_exec_selected",
     outs = ["smoke/flag_wiring_exec.selected"],
@@ -317,6 +447,7 @@ filegroup(
             "BUILD.bazel",
             "flag_wiring.c",
             "plugin-lv.expected",
+            "staging_launcher.c",
             "upstream_driver.sh",
         ],
     ),
