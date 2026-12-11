@@ -71,15 +71,10 @@ filegroup(
 )
 
 # A stock ./configure requires curses unless given --without-curses, and @ncurses is in the
-# registry, so the flag can only subtract. Without curses, tview falls back to its text view. The
-# scope is universal, so a setting also reaches the exec configuration, where a genrule that names
-# @samtools in its tools builds it: bazel_skylib 1.9.1 (1.9.2 in the registry) made target the
-# default scope, and Bazel's rolling release keeps a target-scoped flag out of the exec
-# configuration.
+# registry, so the flag can only subtract. Without curses, tview falls back to its text view.
 bool_flag(
     name = "curses",
     build_setting_default = True,
-    scope = "universal",
     visibility = ["//visibility:public"],
 )
 

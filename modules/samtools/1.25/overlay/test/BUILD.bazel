@@ -443,31 +443,50 @@ cc_test(
     }),
 )
 
-# The same check on samtools built for the exec configuration, as the smoke tests' genrules and a
-# consumer's genrule build it, copied out so that a test can run it: a flag that stops reaching
-# that configuration turns this test red.
+# The samtools that the smoke tests' genrules and a consumer's genrule run is built for the exec
+# configuration. The curses flag sets no scope, so it has bazel_skylib's default (target from
+# 1.9.1), and the value that configuration holds depends on the versions: the command line's
+# through Bazel 9, the flag's default from Bazel 10. This checks that the program built there
+# reports the arm its own configuration selects, whichever that is: exec_curses_selected, a tool
+# too, is built for the same configuration.
 genrule(
-    name = "exec_samtools",
+    name = "exec_curses_selected",
     testonly = True,
-    outs = ["exec/samtools"],
-    cmd = "cp $(execpath //:samtools) $@",
-    executable = True,
+    outs = ["exec/curses.selected"],
+    cmd = select({
+        ":curses_on": "echo curses=yes > $@",
+        "//conditions:default": "echo curses=no > $@",
+    }),
+)
+
+genrule(
+    name = "exec_curses_run",
+    testonly = True,
+    outs = [
+        "exec/curses.expected",
+        "exec/curses.reported",
+    ],
+    # The first Features line reports samtools' own configuration.
+    cmd = """
+v=$$($(execpath //:samtools) --version)
+sed -n '/Features:/{s/.* \\(curses=[a-z]*\\).*/\\1/p;q;}' <<< "$$v" > $(execpath exec/curses.reported)
+cp $(execpath :exec_curses_selected) $(execpath exec/curses.expected)
+""",
     target_compatible_with = select({
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],
     }),
-    tools = ["//:samtools"],
+    tools = [
+        ":exec_curses_selected",
+        "//:samtools",
+    ],
 )
 
-cc_test(
+diff_test(
     name = "exec_flag_wiring",
     size = "small",
-    srcs = ["flag_wiring.c"],
-    args = ["$(rlocationpath :exec_samtools)"] + select({
-        ":curses_on": ["curses=yes"],
-        "//conditions:default": ["curses=no"],
-    }),
-    data = [":exec_samtools"],
+    file1 = "exec/curses.reported",
+    file2 = "exec/curses.expected",
     target_compatible_with = select({
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],
