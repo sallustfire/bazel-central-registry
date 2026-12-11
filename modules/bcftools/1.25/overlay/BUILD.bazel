@@ -138,10 +138,6 @@ filegroup(
 bool_flag(
     name = "bcftools-plugins",
     build_setting_default = True,
-    # The value reaches the exec configuration too, where genrules build the program and its
-    # plugins as tools. bazel_skylib 1.9.1 and later default the scope to "target", and Bazel
-    # versions that apply it then build tools with this flag at its default, true.
-    scope = "universal",
     visibility = ["//visibility:public"],
 )
 
