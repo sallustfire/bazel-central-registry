@@ -18,10 +18,10 @@
         "bcr_test/staging_launcher.c": "sha256-mqVeBfOH1UMY03XT1yw4Lnzi8iQxKV1sG/rmLzrGH1o=",
         "lz4/BUILD.bazel": "sha256-H2avatryco12Vua65LtFbf/Z/QHoBG/YGY1gs7k03zg=",
         "misc/BUILD.bazel": "sha256-KP882OW5hmdhiit4cppe2fXmg7AdxJeC3y19NM7P+4M=",
-        "test/BUILD.bazel": "sha256-kZ1DJn47ipFnxljkTqxLNzFNUjBScg0dwNcRxBP4EAM=",
+        "test/BUILD.bazel": "sha256-3U0fNgxOhGsU0xHrpRLtFj4t/aoeE/dOpV9dA6kBrFU=",
         "test/flag_wiring.c": "sha256-uwnvclrmbGwGgPeui1p1dmWinKAJI3WELSPX5m1gyyI=",
         "test/staging_launcher.c": "sha256-mqVeBfOH1UMY03XT1yw4Lnzi8iQxKV1sG/rmLzrGH1o=",
-        "test/upstream_driver.sh": "sha256-SNTy5hejk2DLugTInT1gHX1NuwhcHF6PAe22QMtzDL0=",
+        "test/upstream_driver.sh": "sha256-vMQ/P8LxGByB96WbVPKS3rRcsI2FaAdA8sypK4TI13k=",
         "test/wgsim/mutations.expected.txt": "sha256-RrktortD/SHHYFnQirK5ZBzBRS5e3oN03PJb0jXLgyk=",
         "test/wgsim/read1.expected.fq": "sha256-tCDvlfU6g/cZDA81JorzmnMJcKuZg83duu17SfNfQvU=",
         "test/wgsim/read2.expected.fq": "sha256-ZTCqjaBow+E/NpNlA2q0V3Gs2DaMoeTpF6butE8m7v0="

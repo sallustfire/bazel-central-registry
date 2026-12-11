@@ -639,11 +639,14 @@ copy_file(
 
 # sh, bash and the POSIX tools come from the host, as do perl for test.pl and awk, gunzip and cmp for
 # regression.sh. They carry no Windows marker. A Windows sh_test needs Bazel's launcher: on a Windows
-# host Bazel registers a prebuilt one, so they should build there (not tried). Off Windows, Bazel
-# compiles that launcher from source, which MinGW-w64's GCC can't, so a cross-build from Linux to
-# MinGW must leave them out by target pattern. Whether they run under Bazel on Windows is untried;
-# upstream's own Windows CI runs make check, these scripts included, under MSYS2. Presubmit has no
-# Windows task. Under MSVC and clang-cl they are incompatible through //:samtools.
+# host Bazel registers a prebuilt one, and they build there. Off Windows, Bazel compiles that
+# launcher from source, which MinGW-w64's GCC can't, so a cross-build from Linux to MinGW must
+# leave them out by target pattern. On a Windows host they run under the MSYS2 bash that BAZEL_SH
+# names, and test.pl needs that MSYS2's own perl (its perl package). Run by a perl of another MSYS
+# install, such as Git for Windows', test.pl makes its temporary folder under that install's /tmp
+# but names it through MSYS2's cygpath, under MSYS2's /tmp, where it doesn't exist. Upstream's own
+# Windows CI runs make check, these scripts included, under MSYS2. Presubmit has no Windows task.
+# Under MSVC and clang-cl they are incompatible through //:samtools.
 
 # Each test's args: a file of the test tree, then each program and the path it takes under the
 # source root, then "--", the directory the Makefile runs the command in, and the command.
