@@ -43,8 +43,6 @@ cc_binary(
         "lz4io.h",
         "threadpool.c",
         "threadpool.h",
-        "timefn.c",
-        "timefn.h",
     ],
     # The program's own pool, which overlaps decompression with reads and writes, and compresses the
     # legacy format (-l). Frames are compressed by the library's workers, under the same key, and
@@ -56,6 +54,7 @@ cc_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":lorem",
+        ":timefn",
         ":util",
         "//:lz4",
         "//:lz4_frame",
@@ -69,6 +68,15 @@ cc_library(
     name = "lorem",
     srcs = ["lorem.c"],
     hdrs = ["lorem.h"],
+    strip_include_prefix = "/programs",
+    visibility = ["//tests:__pkg__"],
+)
+
+# The program's clock, which the unit tests and frameMT use too.
+cc_library(
+    name = "timefn",
+    srcs = ["timefn.c"],
+    hdrs = ["timefn.h"],
     strip_include_prefix = "/programs",
     visibility = ["//tests:__pkg__"],
 )

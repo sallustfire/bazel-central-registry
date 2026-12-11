@@ -1,4 +1,5 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@package_metadata//licenses/rules:license.bzl", "license")
 load("@package_metadata//purl:purl.bzl", "purl")
@@ -185,4 +186,114 @@ cc_library(
     defines = ["XXH_NAMESPACE=LZ4_"],
     strip_include_prefix = "lib",
     visibility = ["//:__subpackages__"],
+)
+
+# Test-only copies of the frame code, for the tests whose thread settings are fixed whatever the
+# switch says. Upstream's tests/Makefile builds each of these test programs from objects of its
+# own: unittest-mt and frameMT add LZ4F_MULTITHREAD=1, and both frameMT builds cap the workers at
+# 128 (LZ4F_NBWORKERS_MAX), so that a request for 1000 workers stays cheap. Each test target sets
+# the same defines on its own sources, as the Makefile does, so a copy built with the wrong ones
+# fails the test's own check of LZ4F_getMaxNbWorkers(). lz4file.c comes along because :lz4_file
+# depends on :lz4_frame. testonly, and visible to //tests alone, so no second copy of the LZ4F_
+# functions can reach a user's program.
+[
+    cc_library(
+        name = name,
+        testonly = True,
+        srcs = [
+            "lib/lz4file.c",
+            "lib/lz4frame.c",
+        ],
+        hdrs = [
+            "lib/lz4file.h",
+            "lib/lz4frame.h",
+        ],
+        # Upstream's PTHREAD_LDFLAGS: POSIX threads, except on Windows, where lz4frame.c uses
+        # Windows threads.
+        copts = select({
+            "@platforms//os:windows": [],
+            "//conditions:default": ["-pthread"],
+        }) if threads else [],
+        implementation_deps = [":lz4_xxhash_include"],
+        linkopts = select({
+            "@platforms//os:windows": [],
+            "//conditions:default": ["-pthread"],
+        }) if threads else [],
+        linkstatic = _LINKSTATIC,
+        local_defines = defines,
+        strip_include_prefix = "lib",
+        visibility = ["//tests:__pkg__"],
+        deps = [
+            ":lz4",
+            ":lz4_hc",
+        ],
+    )
+    for name, threads, defines in [
+        # unittest
+        ("lz4_frame_single_thread_for_tests", False, []),
+        # unittest-mt
+        ("lz4_frame_threads_for_tests", True, ["LZ4F_MULTITHREAD=1"]),
+        # frameMT-nomt
+        ("lz4_frame_single_thread_capped_for_tests", False, ["LZ4F_NBWORKERS_MAX=128u"]),
+        # frameMT
+        ("lz4_frame_threads_capped_for_tests", True, [
+            "LZ4F_MULTITHREAD=1",
+            "LZ4F_NBWORKERS_MAX=128u",
+        ]),
+    ]
+]
+
+# Upstream's test-amalgamation: the library's three sources as one file, which must compile as
+# C90 without a warning. The file isn't linked anywhere.
+genrule(
+    name = "lz4_all_c",
+    testonly = True,
+    # do not sort: upstream's order
+    srcs = [
+        "lib/lz4.c",
+        "lib/lz4hc.c",
+        "lib/lz4frame.c",
+    ],
+    outs = ["lz4_all.c"],
+    cmd = "cat $(SRCS) > $@",
+)
+
+cc_library(
+    name = "lz4_all",
+    testonly = True,
+    srcs = [":lz4_all_c"],
+    # Upstream's warning flags, its tests' LZ4_DEBUG=1, which compiles the library's assertions,
+    # and lz4_all.o's own. Microsoft's compilers take none of them.
+    copts = select({
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        "//conditions:default": [
+            "-DLZ4_DEBUG=1",
+            "-std=c90",
+            "-Werror",
+            "-Wall",
+            "-Wextra",
+            "-Wundef",
+            "-Wcast-qual",
+            "-Wcast-align",
+            "-Wshadow",
+            "-Wswitch-enum",
+            "-Wdeclaration-after-statement",
+            "-Wstrict-prototypes",
+            "-Wpointer-arith",
+            "-Wstrict-aliasing=1",
+        ],
+    }),
+    implementation_deps = [
+        ":lz4",
+        ":lz4_frame",
+        ":lz4_hc",
+        ":lz4_xxhash_include",
+    ],
+    visibility = ["//visibility:private"],
+)
+
+build_test(
+    name = "lz4_all_c90_test",
+    targets = [":lz4_all"],
 )
