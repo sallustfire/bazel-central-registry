@@ -16,13 +16,14 @@
 #   mt.exe, it must set the UTF-8 code page.
 #
 # It sits on a branch of its own, made from the fork's main with this file and probe/xz/ added. It
-# runs only on a push to that branch, uses no secret, and its token can only read.
+# runs only on a push to such a branch (ci-probe/xz-5.8.5, or a later remake of it such as
+# ci-probe/xz-5.8.5-2), uses no secret, and its token can only read.
 name: xz 5.8.5 probe (macOS arm64, MSVC)
 
 on:
   push:
     branches:
-      - ci-probe/xz-5.8.5
+      - "ci-probe/xz-5.8.5*"
 
 permissions:
   contents: read
@@ -114,7 +115,17 @@ jobs:
         run: |
           cd "$W"
           curl -fsSL -o xz-5.8.5.tar.gz "$XZ_TARBALL_URL"
-          echo "$XZ_TARBALL_SHA256  xz-5.8.5.tar.gz" | shasum -a 256 -c
+          # Git Bash on the Windows runner has coreutils' sha256sum but no shasum; macOS has
+          # shasum (with its Perl) and may lack sha256sum. Use whichever is there, and compare
+          # the digest itself, so that neither a missing tool nor an odd output can pass.
+          if command -v sha256sum >/dev/null 2>&1; then SUM="sha256sum"
+          elif command -v shasum >/dev/null 2>&1; then SUM="shasum -a 256"
+          else echo "::error::Neither sha256sum nor shasum is on PATH"; exit 1; fi
+          GOT="$($SUM xz-5.8.5.tar.gz | cut -d' ' -f1 | tr -d '\r')"
+          GOT="${GOT#\\}"
+          echo "sha256 by $SUM: $GOT"
+          echo "$GOT" | grep -qxE '[0-9a-f]{64}' || { echo "::error::$SUM gave no sha256 digest"; exit 1; }
+          [ "$GOT" = "$XZ_TARBALL_SHA256" ] || { echo "::error::xz-5.8.5.tar.gz has sha256 $GOT, not $XZ_TARBALL_SHA256"; exit 1; }
           tar -xzf xz-5.8.5.tar.gz
           cp -r registry/modules/xz/5.8.5/overlay/. xz-5.8.5/
           cmp registry/modules/xz/5.8.5/MODULE.bazel xz-5.8.5/MODULE.bazel
@@ -211,7 +222,11 @@ jobs:
         run: |
           cd "$W"
           mkdir stock && tar -xzf xz-5.8.5.tar.gz -C stock --strip-components=1
-          cmake -S stock -B cmake-build -G "Visual Studio 17 2022" -A x64 > cmake.txt 2>&1 || { tail -40 cmake.txt; exit 1; }
+          # No -G: windows-latest has Visual Studio 2026 alone, which the "Visual Studio 17 2022"
+          # generator can't find. CMake's default is the newest Visual Studio it finds.
+          cmake -S stock -B cmake-build -A x64 > cmake.txt 2>&1 || { tail -40 cmake.txt; exit 1; }
+          grep -E '^CMAKE_GENERATOR(_INSTANCE)?:' cmake-build/CMakeCache.txt
+          test -f cmake-build/liblzma.vcxproj || { echo "::error::CMake wrote no liblzma.vcxproj"; tail -40 cmake.txt; exit 1; }
           rc=0
           python3 -I probe/cmake_diff.py config.h.rendered stock/config.h.in cmake-build/liblzma.vcxproj 2>&1 | tee header.txt || rc=$?
           echo "- Header vs CMake's MSVC definitions: $(tail -1 header.txt)" >> "$GITHUB_STEP_SUMMARY"
