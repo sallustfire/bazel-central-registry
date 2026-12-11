@@ -85,20 +85,25 @@ cc_test(
 )
 
 # The rest write temporaries in their working directory, or into the path upstream's check target
-# passes, so each runs through staging_launcher.c. The program it runs is the testonly binary beside
-# it, built in the test's own configuration.
+# passes, so each runs through staging_launcher.c, with that target's arguments (Makefile:246-251).
+# The program it runs is the testonly binary beside it, built in the test's own configuration.
 
 cc_test(
     name = "test_bam_translate",
     size = "small",
     srcs = ["staging_launcher.c"],
     args = [
+        # Staged for its folder, where the test writes its temporary, as in the source tree.
+        "$(rlocationpath merge/test_bam_translate.c)",
+        "test/merge/test_bam_translate.c",
+        "--run",
         "$(rlocationpath :test_bam_translate_program)",
-        "test/merge",
-        "--",
         "test/merge/test_bam_translate.tmp",
     ],
-    data = [":test_bam_translate_program"],
+    data = [
+        "merge/test_bam_translate.c",
+        ":test_bam_translate_program",
+    ],
 )
 
 cc_binary(
@@ -131,8 +136,8 @@ cc_test(
     size = "small",
     srcs = ["staging_launcher.c"],
     args = [
+        "--run",
         "$(rlocationpath :test_count_rg_program)",
-        "--",
     ],
     data = [":test_count_rg_program"],
 )
@@ -167,8 +172,8 @@ cc_test(
     size = "small",
     srcs = ["staging_launcher.c"],
     args = [
+        "--run",
         "$(rlocationpath :test_expand_format_string_program)",
-        "--",
     ],
     data = [":test_expand_format_string_program"],
 )
@@ -203,8 +208,8 @@ cc_test(
     size = "small",
     srcs = ["staging_launcher.c"],
     args = [
+        "--run",
         "$(rlocationpath :test_filter_header_rg_program)",
-        "--",
     ],
     data = [":test_filter_header_rg_program"],
 )
@@ -239,8 +244,8 @@ cc_test(
     size = "small",
     srcs = ["staging_launcher.c"],
     args = [
+        "--run",
         "$(rlocationpath :test_parse_args_program)",
-        "--",
     ],
     data = [":test_parse_args_program"],
 )
@@ -292,156 +297,239 @@ cc_binary(
     ],
 )
 
-# Smoke tests of samtools and wgsim, run alone on upstream's test data. Each samtools output is
-# compared with the file upstream's test.pl expects. wgsim's, which upstream doesn't test, are
-# compared with what upstream's configure-built wgsim wrote from the same seed. The genrules build
-# the programs for the exec configuration, which takes this module's flags but not --dynamic_mode.
+# Smoke tests of samtools and wgsim: commands from upstream's test.pl, cited on each, run on its
+# test data and compared with the output it expects as its test_cmd compares (staging_launcher.c's
+# --expect). wgsim, which upstream doesn't test, is compared with what upstream's configure-built
+# wgsim wrote from the same seed. The programs are built in each test's own configuration, so they
+# follow its flags and --dynamic_mode.
 
-genrule(
-    name = "dict_run",
-    srcs = ["dat/dict.fa"],
-    outs = ["smoke/dict.out"],
-    cmd = "$(execpath //:samtools) dict -a hf37d5 -s 'Homo floresiensis' -u ftp://example.com/hf37d5.fa.gz $(execpath dat/dict.fa) > $@",
-    tools = ["//:samtools"],
-)
-
-diff_test(
-    name = "dict",
+# test.pl:881, in test_dict.
+cc_test(
+    name = "samtools_dict",
     size = "small",
-    file1 = "smoke/dict.out",
-    file2 = "dat/dict.out",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath dat/dict.fa)",
+        "test/dat/dict.fa",
+        "--run",
+        "--expect",
+        "$(rlocationpath dat/dict.out)",
+        "$(rlocationpath //:samtools)",
+        "dict",
+        "-a",
+        "hf37d5",
+        "-s",
+        # Bazel splits each args string as a Bourne shell would.
+        "'Homo floresiensis'",
+        "-u",
+        "ftp://example.com/hf37d5.fa.gz",
+        "test/dat/dict.fa",
+    ],
+    data = [
+        "dat/dict.fa",
+        "dat/dict.out",
+        "//:samtools",
+    ],
 )
 
-genrule(
-    name = "sort_run",
-    srcs = ["large_pos/longref_name.sam"],
-    outs = ["smoke/longref.sorted.sam"],
-    cmd = "$(execpath //:samtools) sort -O sam --no-PG -m 10M $(execpath large_pos/longref_name.sam) > $@",
-    tools = ["//:samtools"],
-)
-
-diff_test(
-    name = "sort",
+# test.pl:2926-2927, in test_large_positions.
+cc_test(
+    name = "samtools_sort",
     size = "small",
-    file1 = "smoke/longref.sorted.sam",
-    file2 = "large_pos/longref.sam",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath large_pos/longref_name.sam)",
+        "test/large_pos/longref_name.sam",
+        "--run",
+        "--expect",
+        "$(rlocationpath large_pos/longref.sam)",
+        "$(rlocationpath //:samtools)",
+        "sort",
+        "-O",
+        "sam",
+        "--no-PG",
+        "-m",
+        "10M",
+        "test/large_pos/longref_name.sam",
+    ],
+    data = [
+        "large_pos/longref.sam",
+        "large_pos/longref_name.sam",
+        "//:samtools",
+    ],
 )
 
-genrule(
-    name = "depth_run",
-    srcs = ["large_pos/longref.sam"],
-    outs = ["smoke/longref.depth"],
-    cmd = "$(execpath //:samtools) depth $(execpath large_pos/longref.sam) > $@",
-    tools = ["//:samtools"],
-)
-
-diff_test(
-    name = "depth",
+# test.pl:2934-2935, in test_large_positions.
+cc_test(
+    name = "samtools_depth",
     size = "small",
-    file1 = "smoke/longref.depth",
-    file2 = "large_pos/depth.expected.out",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath large_pos/longref.sam)",
+        "test/large_pos/longref.sam",
+        "--run",
+        "--expect",
+        "$(rlocationpath large_pos/depth.expected.out)",
+        "$(rlocationpath //:samtools)",
+        "depth",
+        "test/large_pos/longref.sam",
+    ],
+    data = [
+        "large_pos/depth.expected.out",
+        "large_pos/longref.sam",
+        "//:samtools",
+    ],
 )
 
-genrule(
-    name = "coverage_run",
-    srcs = ["dat/sample.sam"],
-    outs = ["smoke/sample.coverage"],
-    cmd = "$(execpath //:samtools) coverage $(execpath dat/sample.sam) > $@",
-    tools = ["//:samtools"],
-)
-
-diff_test(
-    name = "coverage",
+# test.pl:4211, in test_coverage.
+cc_test(
+    name = "samtools_coverage",
     size = "small",
-    file1 = "smoke/sample.coverage",
-    file2 = "coverage/1.expected",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath dat/sample.sam)",
+        "test/dat/sample.sam",
+        "--run",
+        "--expect",
+        "$(rlocationpath coverage/1.expected)",
+        "$(rlocationpath //:samtools)",
+        "coverage",
+        "test/dat/sample.sam",
+    ],
+    data = [
+        "coverage/1.expected",
+        "dat/sample.sam",
+        "//:samtools",
+    ],
 )
 
-genrule(
-    name = "idxstats_run",
-    srcs = ["dat/test_input_1_a.sam"],
-    outs = ["smoke/test_input_1_a.idxstats"],
-    cmd = "$(execpath //:samtools) idxstats $(execpath dat/test_input_1_a.sam) > $@",
-    tools = ["//:samtools"],
-)
-
-diff_test(
-    name = "idxstats",
+# test.pl:3729, in test_idxstat.
+cc_test(
+    name = "samtools_idxstats",
     size = "small",
-    file1 = "smoke/test_input_1_a.idxstats",
-    file2 = "idxstats/test_input_1_a.bam.expected",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath dat/test_input_1_a.sam)",
+        "test/dat/test_input_1_a.sam",
+        "--run",
+        "--expect",
+        "$(rlocationpath idxstats/test_input_1_a.bam.expected)",
+        "$(rlocationpath //:samtools)",
+        "idxstats",
+        "test/dat/test_input_1_a.sam",
+    ],
+    data = [
+        "dat/test_input_1_a.sam",
+        "idxstats/test_input_1_a.bam.expected",
+        "//:samtools",
+    ],
 )
 
-genrule(
-    name = "merge_run",
-    srcs = [
+# test.pl:2930-2931, in test_large_positions.
+cc_test(
+    name = "samtools_merge",
+    size = "small",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath large_pos/longref.sam)",
+        "test/large_pos/longref.sam",
+        "$(rlocationpath large_pos/longref2.sam)",
+        "test/large_pos/longref2.sam",
+        "--run",
+        "--expect",
+        "$(rlocationpath large_pos/merge.expected.sam)",
+        "$(rlocationpath //:samtools)",
+        "merge",
+        "-O",
+        "sam",
+        "--no-PG",
+        "-",
+        "test/large_pos/longref.sam",
+        "test/large_pos/longref2.sam",
+    ],
+    data = [
         "large_pos/longref.sam",
         "large_pos/longref2.sam",
+        "large_pos/merge.expected.sam",
+        "//:samtools",
     ],
-    outs = ["smoke/longref.merged.sam"],
-    cmd = "$(execpath //:samtools) merge -O sam --no-PG - $(execpath large_pos/longref.sam) $(execpath large_pos/longref2.sam) > $@",
-    tools = ["//:samtools"],
 )
 
-diff_test(
-    name = "merge",
+# test.pl:2911-2914, in test_large_positions: bgzip the file, then view it.
+cc_test(
+    name = "samtools_view",
     size = "small",
-    file1 = "smoke/longref.merged.sam",
-    file2 = "large_pos/merge.expected.sam",
-)
-
-genrule(
-    name = "view_run",
-    srcs = ["large_pos/longref.sam"],
-    outs = ["smoke/longref.view.sam"],
-    cmd = "$(execpath //:samtools) view -h --no-PG $(execpath large_pos/longref.sam) > $@",
-    tools = ["//:samtools"],
-)
-
-diff_test(
-    name = "view",
-    size = "small",
-    file1 = "smoke/longref.view.sam",
-    file2 = "large_pos/longref.sam",
-)
-
-genrule(
-    name = "wgsim_run",
-    srcs = ["dat/mpileup.ref.fa"],
-    outs = [
-        "smoke/wgsim.read1.fq",
-        "smoke/wgsim.read2.fq",
-        "smoke/wgsim.mutations.txt",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath large_pos/longref.sam)",
+        "test/large_pos/longref.sam",
+        "--run",
+        "--stdout",
+        "longref.sam.gz",
+        "$(rlocationpath @htslib//:bgzip)",
+        "-c",
+        "test/large_pos/longref.sam",
+        "--run",
+        "--expect",
+        "$(rlocationpath large_pos/longref.sam)",
+        "$(rlocationpath //:samtools)",
+        "view",
+        "-h",
+        "--no-PG",
+        "longref.sam.gz",
     ],
-    # wgsim skips reference sequences shorter than its default outer distance plus three standard
-    # deviations, 650 bases; this one has 4,200. It writes text: its reads to files it opens in text
-    # mode, its mutations to stdout, which starts in text mode on Windows, so there each line ends
-    # with CRLF. The expected files hold none, and diff_test compares byte for byte, so the CRs are
-    # dropped, as upstream's test.pl drops a line's ending CR where it compares SAM text line by
-    # line (sam_compare).
-    cmd = "$(execpath //misc:wgsim) -N 3 -S 7 $(execpath dat/mpileup.ref.fa) $(execpath smoke/wgsim.read1.fq) $(execpath smoke/wgsim.read2.fq) > $(execpath smoke/wgsim.mutations.txt) && for f in $(OUTS); do tr -d '\\r' < $$f > $$f.lf && mv $$f.lf $$f; done",
-    tools = ["//misc:wgsim"],
+    data = [
+        "large_pos/longref.sam",
+        "//:samtools",
+        "@htslib//:bgzip",
+    ],
 )
 
-diff_test(
-    name = "wgsim_read1",
+# wgsim skips reference sequences shorter than its default outer distance plus three standard
+# deviations, 650 bases; this one has 4,200. It writes its mutations to stdout and its reads to the
+# two files it names, which htsfile --copy then prints byte for byte. On Windows all three are
+# text, so each line ends with CRLF, which --expect turns into LF, as test.pl turns a command's.
+cc_test(
+    name = "wgsim_reads",
     size = "small",
-    file1 = "smoke/wgsim.read1.fq",
-    file2 = "wgsim/read1.expected.fq",
-)
-
-diff_test(
-    name = "wgsim_read2",
-    size = "small",
-    file1 = "smoke/wgsim.read2.fq",
-    file2 = "wgsim/read2.expected.fq",
-)
-
-diff_test(
-    name = "wgsim_mutations",
-    size = "small",
-    file1 = "smoke/wgsim.mutations.txt",
-    file2 = "wgsim/mutations.expected.txt",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath dat/mpileup.ref.fa)",
+        "test/dat/mpileup.ref.fa",
+        "--run",
+        "--expect",
+        "$(rlocationpath wgsim/mutations.expected.txt)",
+        "$(rlocationpath //misc:wgsim)",
+        "-N",
+        "3",
+        "-S",
+        "7",
+        "test/dat/mpileup.ref.fa",
+        "read1.fq",
+        "read2.fq",
+        "--run",
+        "--expect",
+        "$(rlocationpath wgsim/read1.expected.fq)",
+        "$(rlocationpath @htslib//:htsfile)",
+        "--copy",
+        "read1.fq",
+        "-",
+        "--run",
+        "--expect",
+        "$(rlocationpath wgsim/read2.expected.fq)",
+        "$(rlocationpath @htslib//:htsfile)",
+        "--copy",
+        "read2.fq",
+        "-",
+    ],
+    data = [
+        "dat/mpileup.ref.fa",
+        "wgsim/mutations.expected.txt",
+        "wgsim/read1.expected.fq",
+        "wgsim/read2.expected.fq",
+        "//misc:wgsim",
+        "@htslib//:htsfile",
+    ],
 )
 
 # Runs samtools in the target configuration, so it follows --dynamic_mode.
@@ -463,10 +551,10 @@ cc_test(
     }),
 )
 
-# The samtools that the smoke tests' genrules and a consumer's genrule run is built for the exec
-# configuration. The curses flag sets no scope, so it has bazel_skylib's default (target from
-# 1.9.1), and the value that configuration holds depends on the versions: the command line's
-# through Bazel 9, the flag's default from Bazel 10. This checks that the program built there
+# The samtools that a consumer's genrule runs is built for the exec configuration. The curses flag
+# sets no scope, so it has bazel_skylib's default (target from 1.9.1), and the value that
+# configuration holds depends on the versions: the command line's through Bazel 9, the flag's
+# default from Bazel 10. This checks that the program built there
 # reports the arm its own configuration selects, whichever that is: exec_curses_selected, a tool
 # too, is built for the same configuration.
 genrule(

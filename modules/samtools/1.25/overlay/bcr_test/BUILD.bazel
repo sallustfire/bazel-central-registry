@@ -1,63 +1,122 @@
-load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
 
-genrule(
-    name = "round_trip_run",
-    srcs = ["reads.sam"],
-    outs = [
-        "reads.bam",
-        "reads.round_trip.sam",
-    ],
-    cmd = "$(execpath @samtools) view -b --no-PG -o $(execpath reads.bam) $(execpath reads.sam) && $(execpath @samtools) view -h --no-PG -o $(execpath reads.round_trip.sam) $(execpath reads.bam)",
-    tools = ["@samtools"],
-)
+# Each test runs samtools as a consumer's own test would: the program is data, built in the test's
+# configuration, and staging_launcher.c, the module's test launcher copied here, runs it from copies
+# of its inputs and compares its output with the expected file, CRLF taken as LF.
 
-diff_test(
+cc_test(
     name = "round_trip_test",
     size = "small",
-    file1 = "reads.round_trip.sam",
-    file2 = "reads.sam",
-)
-
-genrule(
-    name = "idxstats_run",
-    srcs = ["reads.sam"],
-    outs = [
-        "sorted.bam",
-        "sorted.bam.bai",
-        "sorted.idxstats",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath reads.sam)",
+        "reads.sam",
+        "--run",
+        "$(rlocationpath @samtools)",
+        "view",
+        "-b",
+        "--no-PG",
+        "-o",
+        "reads.bam",
+        "reads.sam",
+        "--run",
+        "--expect",
+        "$(rlocationpath reads.sam)",
+        "$(rlocationpath @samtools)",
+        "view",
+        "-h",
+        "--no-PG",
+        "reads.bam",
     ],
-    cmd = "$(execpath @samtools) sort --no-PG -o $(execpath sorted.bam) $(execpath reads.sam) && $(execpath @samtools) index -o $(execpath sorted.bam.bai) $(execpath sorted.bam) && $(execpath @samtools) idxstats $(execpath sorted.bam) > $(execpath sorted.idxstats)",
-    tools = ["@samtools"],
+    data = [
+        "reads.sam",
+        "@samtools",
+    ],
 )
 
-diff_test(
+cc_test(
     name = "idxstats_test",
     size = "small",
-    file1 = "sorted.idxstats",
-    file2 = "idxstats.expected",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath reads.sam)",
+        "reads.sam",
+        "--run",
+        "$(rlocationpath @samtools)",
+        "sort",
+        "--no-PG",
+        "-o",
+        "sorted.bam",
+        "reads.sam",
+        "--run",
+        "$(rlocationpath @samtools)",
+        "index",
+        "-o",
+        "sorted.bam.bai",
+        "sorted.bam",
+        "--run",
+        "--expect",
+        "$(rlocationpath idxstats.expected)",
+        "$(rlocationpath @samtools)",
+        "idxstats",
+        "sorted.bam",
+    ],
+    data = [
+        "idxstats.expected",
+        "reads.sam",
+        "@samtools",
+    ],
 )
 
-genrule(
-    name = "flagstat_run",
-    srcs = ["reference.fa"],
-    outs = [
-        "simulated.read1.fq",
-        "simulated.read2.fq",
+# wgsim skips a reference sequence shorter than its outer distance plus three standard
+# deviations, 650 bases by default; -d and -s bring that to 130 for this 400-base one.
+cc_test(
+    name = "flagstat_test",
+    size = "small",
+    srcs = ["staging_launcher.c"],
+    args = [
+        "$(rlocationpath reference.fa)",
+        "reference.fa",
+        "--run",
+        "--stdout",
+        "mutations.txt",
+        "$(rlocationpath @samtools//misc:wgsim)",
+        "-N",
+        "25",
+        "-1",
+        "40",
+        "-2",
+        "40",
+        "-d",
+        "100",
+        "-s",
+        "10",
+        "-S",
+        "11",
+        "reference.fa",
+        "read1.fq",
+        "read2.fq",
+        "--run",
+        "$(rlocationpath @samtools)",
+        "import",
+        "--no-PG",
+        "-1",
+        "read1.fq",
+        "-2",
+        "read2.fq",
+        "-o",
         "simulated.bam",
-        "simulated.flagstat",
+        "--run",
+        "--expect",
+        "$(rlocationpath flagstat.expected)",
+        "$(rlocationpath @samtools)",
+        "flagstat",
+        "simulated.bam",
     ],
-    # wgsim skips a reference sequence shorter than its outer distance plus three standard
-    # deviations, 650 bases by default; -d and -s bring that to 130 for this 400-base one.
-    cmd = "$(execpath @samtools//misc:wgsim) -N 25 -1 40 -2 40 -d 100 -s 10 -S 11 $(execpath reference.fa) $(execpath simulated.read1.fq) $(execpath simulated.read2.fq) > /dev/null && $(execpath @samtools) import --no-PG -1 $(execpath simulated.read1.fq) -2 $(execpath simulated.read2.fq) -o $(execpath simulated.bam) && $(execpath @samtools) flagstat $(execpath simulated.bam) > $(execpath simulated.flagstat)",
-    tools = [
+    data = [
+        "flagstat.expected",
+        "reference.fa",
         "@samtools",
         "@samtools//misc:wgsim",
     ],
-)
-
-diff_test(
-    name = "flagstat_test",
-    size = "small",
-    file1 = "simulated.flagstat",
-    file2 = "flagstat.expected",
 )
