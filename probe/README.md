@@ -32,8 +32,9 @@ stays with the cross-build on Linux.
 
 ## htslib 1.25 (`consumer/`, `htslib/`)
 
-From this fork's `htslib-1.25` commit pinned in the workflow, the head of the registry pull request
-for htslib 1.25. It builds its bundled htscodecs, so the graph check fails if any htscodecs module is
+From this fork's `htslib-1.25-tabix-crlf` commit pinned in the workflow: one commit on top of the
+`htslib-1.25` head that is the head of the registry pull request for htslib 1.25, which makes
+tabix_query's compare drop the CR of each CRLF on Windows. It builds its bundled htscodecs, so the graph check fails if any htscodecs module is
 in the graph. The job mirrors the module's presubmit task "Run test targets" and its test module,
 with `--@htslib//:libcurl=false`, and:
 
@@ -50,7 +51,13 @@ with `--@htslib//:libcurl=false`, and:
 - runs the module's test module with the same toolchain added to its `MODULE.bazel`
   (`htslib/bcr_test_toolchain.bazel`): 8 of its 10 tests. The two that turn libcurl on are left
   out, because curl 8.23.0's BUILD gives every Windows build Microsoft-style options (`/D...`) that
-  clang's GNU driver reads as file names. A last step builds those two anyway and only reports.
+  clang's GNU driver reads as file names. A step builds those two anyway and only reports, once the
+  test-module step has run.
+
+The build, the compile check and the test step take the same `--enable_runfiles`, so the test step
+reuses the build. When a step fails, the job uploads the test logs and each module test's
+TEST_TMPDIR, where the test launcher leaves the output it compared, as the artifact
+`testlogs-bazel-<version>`.
 
 To test another commit, change `HTSLIB_REGISTRY_COMMIT` in
 `.github/workflows/htslib-mingw-llvm-probe.yml` and push again. Delete the branch when done.

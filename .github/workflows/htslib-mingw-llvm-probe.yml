@@ -6,8 +6,9 @@
 # the consumer turns off Bazel's detection of a host C++ toolchain, and a step checks Bazel's own
 # action listing.
 #
-# htslib comes from the commit named below: the fork's htslib-1.25 branch head, which is also the
-# head of the registry pull request for htslib 1.25 (number 12321). The registry is read over
+# htslib comes from the commit named below: the fork's htslib-1.25-tabix-crlf branch, one commit on
+# top of the htslib-1.25 branch head d0e43f9e (the head of the registry pull request for htslib 1.25,
+# number 12321) that folds CRLF in tabix_query's compare on Windows. The registry is read over
 # HTTPS ahead of the public registry, as a consumer of a registry would. The steps mirror the
 # module's presubmit task "Run test targets" and its test module, plus a fresh consumer program
 # that runs, and compare htslib's config.h with the one upstream's configure writes for MinGW-w64.
@@ -16,28 +17,29 @@
 # running the programs under Wine. This runs them on Windows itself.
 #
 # It runs only on a push to its own branch and uses no secret. Its one token is GitHub's default
-# token, which can only read, and no step passes it on.
-name: MinGW probe (htslib 1.25, hermetic LLVM)
+# token, which can only read, and no step passes it on. Its one action, used only when a step
+# fails, is GitHub's own upload-artifact, pinned by commit, which saves the test logs.
+name: MinGW probe (htslib 1.25 with the tabix CRLF fix, hermetic LLVM)
 
 on:
   push:
     branches:
-      - ci-probe/htslib-1.25-mingw-llvm
+      - ci-probe/htslib-1.25-tabix-crlf-mingw-llvm
 
 permissions:
   contents: read
 
-# A group of its own: a push here never cancels or queues behind the MSVC, macOS or Arm probes.
+# A group of its own: a push here never cancels or queues behind the MSVC, macOS or Arm probes, or
+# the first MinGW probe.
 concurrency:
-  group: htslib-mingw-llvm-probe-${{ github.ref }}
+  group: htslib-mingw-llvm-probe-tabix-crlf-${{ github.ref }}
   cancel-in-progress: true
 
 env:
-  # The registry tree under test: the fork's htslib-1.25 branch head, pinned, which is the head of
-  # the registry pull request for htslib 1.25. htslib builds its bundled htscodecs, which
-  # links -lpthread itself from this commit on; under MinGW-w64 pthreads live in winpthreads, not
-  # in the C library.
-  HTSLIB_REGISTRY_COMMIT: d0e43f9e3d4457819c7a95fa84664da8913de032
+  # The registry tree under test, pinned: the fork's htslib-1.25-tabix-crlf commit, whose parent is
+  # the head of the registry pull request for htslib 1.25. htslib builds its bundled htscodecs, which
+  # links -lpthread itself; under MinGW-w64 pthreads live in winpthreads, not in the C library.
+  HTSLIB_REGISTRY_COMMIT: 560ae1378e64805bf98f088cb21922af9a775d3f
   # The toolchain module and its version, as the consumer's MODULE.bazel asks for it.
   LLVM_MODULE: llvm@0.8.27
   # Git Bash must pass Bazel labels such as //... through unchanged.
@@ -125,11 +127,13 @@ jobs:
           grep -q "$LLVM_MODULE" "$W/graph.txt" || { echo "::error::$LLVM_MODULE is not in the graph"; exit 1; }
           if grep -qE 'htscodecs@' "$W/graph.txt"; then echo "::error::an htscodecs module is in the graph"; exit 1; fi
 
+      # --enable_runfiles here, in the compile check and in the test step: the tests need it on
+      # Windows, and with the same options the test step reuses this build and its analysis.
       - name: Build the module and the consumer (every failure in one pass)
         working-directory: ${{ env.W }}/consumer
         run: |
           rc=0
-          bazelisk $BZL_STARTUP build --keep_going --@htslib//:libcurl=false \
+          bazelisk $BZL_STARTUP build --keep_going --@htslib//:libcurl=false --enable_runfiles \
             -- @htslib//... //:consumer //:seek2g //:offt 2>&1 | tee "$W/build.txt" || rc=$?
           { grep -E '^ERROR: .* failed: ' "$W/build.txt" || true; } | tr -d '\r' > "$W/build-failures.txt"
           { grep -E ': error: ' "$W/build.txt" || true; } | tr -d '\r' | sort -u > "$W/build-errors.txt"
@@ -146,7 +150,7 @@ jobs:
       - name: Check the hermetic clang ran every compile, for x86_64-w64-windows-gnu
         working-directory: ${{ env.W }}/consumer
         run: |
-          bazelisk $BZL_STARTUP aquery --@htslib//:libcurl=false --include_param_files --output=jsonproto \
+          bazelisk $BZL_STARTUP aquery --@htslib//:libcurl=false --enable_runfiles --include_param_files --output=jsonproto \
             'mnemonic("CppCompile", deps(@htslib//:htslib))' > "$W/aquery.json"
           python -I "$W/htslib/compiles.py" "$W/aquery.json" | tr -d '\r' | tee "$W/compiles.txt"
           CLANG="$(sed -n 's/^  [0-9]* target by //p' "$W/compiles.txt" | tr '\\' / | grep -m1 -E 'clang(\.exe)?$' || true)"
@@ -170,12 +174,14 @@ jobs:
             --arm bz2-on --arm lzma-on --arm libdeflate-on | tr -d '\r' | tee "$W/config-diff.txt"
           echo "- config.h against configure's MinGW-w64 header: $(tail -1 "$W/config-diff.txt")" >> "$GITHUB_STEP_SUMMARY"
 
+      # Each test's TEST_TMPDIR under $W/testtmp, which Bazel leaves in place: the test launcher keeps
+      # there the output it compared, for the logs collected on a failure.
       - name: Test the module (presubmit test targets)
         working-directory: ${{ env.W }}/consumer
         run: |
           set -o pipefail
           bazelisk $BZL_STARTUP test --keep_going --@htslib//:libcurl=false --enable_runfiles --test_output=errors \
-            -- @htslib//... 2>&1 | tee "$W/test.txt"
+            --test_tmpdir="$W/testtmp" -- @htslib//... 2>&1 | tee "$W/test.txt"
           tr -d '\r' < "$W/test.txt" > "$W/test.lf"
           { grep -E '^Executed .* tests?' "$W/test.lf" || true; } | tail -1 | tee "$W/test-count.txt"
           echo "- Module tests: $(cat "$W/test-count.txt")" >> "$GITHUB_STEP_SUMMARY"
@@ -236,6 +242,7 @@ jobs:
       # GNU driver reads as file names, so curl does not compile for MinGW-w64. The next step builds
       # them, for information.
       - name: Test module (presubmit bcr_test_module task, libcurl-off tests)
+        id: test_module
         working-directory: ${{ env.W }}/consumer
         run: |
           set -o pipefail
@@ -259,11 +266,13 @@ jobs:
           grep -qE ' out of 8 tests: 8 tests pass' "$W/testmodule-count.txt" \
             || { echo "::error::expected the test module's 8 libcurl-off tests to pass"; exit 1; }
 
+      # Only after the test-module step ran, which makes the copy it builds in.
       - name: Build the test module's libcurl-on tests (report only)
-        if: always()
+        if: ${{ !cancelled() && steps.test_module.outcome != 'skipped' }}
         continue-on-error: true
-        working-directory: ${{ env.W }}/htslib-src/bcr_test
+        working-directory: ${{ env.W }}
         run: |
+          cd htslib-src/bcr_test 2>/dev/null || { echo "::warning::no test-module copy: the test-module step stopped before making it"; exit 0; }
           rc=0
           bazelisk $BZL_STARTUP build --keep_going --@htslib//:libcurl=false \
             -- //:flag_surface_test_all_on //:flag_surface_test_only_libcurl 2>&1 | tee "$W/curl-build.txt" || rc=$?
@@ -272,3 +281,27 @@ jobs:
           echo "libcurl-on tests: build exit $rc, $n failed actions; first error: $first"
           echo "- Test module's libcurl-on tests: build exit $rc, $n failed actions ($first)" >> "$GITHUB_STEP_SUMMARY"
           exit $rc
+
+      # On a failure, the test logs of the module and of the test module, and the module tests'
+      # TEST_TMPDIRs, as one artifact per job.
+      - name: Collect test logs
+        if: failure()
+        working-directory: ${{ env.W }}
+        run: |
+          mkdir -p testlogs
+          for d in consumer htslib-src/bcr_test; do
+            [ -e "$d/bazel-testlogs" ] || continue
+            mkdir -p "testlogs/$d"
+            cp -RL "$d/bazel-testlogs/." "testlogs/$d/" || true
+          done
+          if [ -d testtmp ]; then cp -R testtmp testlogs/testtmp || true; fi
+          find testlogs -type f | head -200
+
+      - name: Upload test logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: testlogs-bazel-${{ matrix.bazel }}
+          path: ${{ env.W }}/testlogs
+          if-no-files-found: warn
+          retention-days: 14
