@@ -1,15 +1,22 @@
 # A CI probe, not a module draft. It checks xz 5.8.5 as the fork's xz-5.8.5 branch has it (the
-# commit pinned below) where this fork's other checks can't reach: on Apple Silicon with Apple's
-# clang and C library (macos-latest), and under Microsoft's own compiler, cl.exe, which is Bazel's
-# default Windows toolchain and the registry's "windows" platform (windows-latest).
+# commit pinned below) on Bazel 10's newest release candidate, 10.0.0rc4, where this fork's other
+# checks can't reach: under Microsoft's own compiler, cl.exe, which is Bazel's default Windows
+# toolchain and the registry's "windows" platform (windows-latest); as MinGW-w64 on the same
+# Windows machines, with a hermetic LLVM toolchain that Bazel fetches (the registry's llvm module);
+# and on Arm Linux, GCC and glibc on aarch64 (ubuntu-24.04-arm), which the presubmit lists as
+# ubuntu2404_arm64.
 #
-# Each job is one row on Bazel 9.3.3, 8.0.0 or the declared floor 7.4.0:
+# This branch, ci-probe/xz-5.8.5-bazel10, runs Bazel 10.0.0rc4 alone. Its parent,
+# ci-probe/xz-5.8.5-3, runs macOS arm64 and MSVC on Bazel 9.3.3, 8.0.0 and the declared floor
+# 7.4.0 at the module's earlier head; its results stay where they are. No macOS row runs here.
+#
+# The "probe" job, one row each on Windows (cl.exe) and Arm Linux:
 # - the module's presubmit: its verify_targets task (@xz//:lzma, with its flag) from a fresh
 #   consumer that reads the pinned registry over HTTPS ahead of the public one, and its
 #   bcr_test_module task, which runs :all_tests with the module as the root (module_path ""), in
 #   the release tarball with the overlay laid in from the same commit;
 # - the consumer test module, bcr_test/, and the three programs and lzmainfo, built and run once;
-# - the configuration header: on macOS against a stock ./configure of the release on the same
+# - the configuration header: on Arm Linux against a stock ./configure of the release on the same
 #   runner, macro by macro (config_diff.py); under cl.exe against the definitions upstream's CMake
 #   gives liblzma and the programs for MSVC, which writes no config.h, with the header read by
 #   cl.exe's own preprocessor (cmake_diff.py), and a fault planted one at a time to show that the
@@ -17,29 +24,42 @@
 # - on Windows, the manifest each program carries (CVE-2024-47611): read back with the SDK's
 #   mt.exe, it must set the UTF-8 code page.
 #
-# It sits on a branch of its own, made from the fork's main with this file and probe/xz/ added. It
-# runs only on a push to such a branch (ci-probe/xz-5.8.5, or a later remake of it such as
-# ci-probe/xz-5.8.5-2), uses no secret, and its token can only read.
-name: xz 5.8.5 probe (macOS arm64, MSVC)
+# The "mingw" job runs the same presubmit tasks, test module and programs for MinGW-w64
+# (x86_64-w64-windows-gnu) with the llvm module's clang and lld, added to the consumer and the
+# module root (the presubmit can't add one); the test module reads the root's. It also
+# checks that the hermetic clang ran every compile, compares the header with the one upstream's
+# configure writes for MinGW-w64, and reads back each program's manifest, which the module writes
+# for GNU toolchains as a hand-made resource section that lld has not linked before.
+#
+# It sits on a branch of its own, made from ci-probe/xz-5.8.5-3 with this file and probe/xz/
+# changed. It runs only on a push to this branch, uses no secret, and its token can only read.
+name: xz 5.8.5 probe on Bazel 10.0.0rc4 (MSVC, MinGW LLVM, Arm Linux)
 
 on:
   push:
     branches:
-      - "ci-probe/xz-5.8.5*"
+      - ci-probe/xz-5.8.5-bazel10
 
 permissions:
   contents: read
 
 concurrency:
-  group: xz-probe-${{ github.ref }}
+  group: xz-probe-bazel10-${{ github.ref }}
   cancel-in-progress: true
 
 env:
   # The registry tree under test: the fork's xz-5.8.5 branch head, pinned. It is the registry's
-  # main at ece87fc8 with xz 5.8.5 added.
-  XZ_REGISTRY_COMMIT: 41afeebe01c61ce494e7780e945b5252652f28a9
+  # main at ece87fc8 with xz 5.8.5 added; a05317af is 41afeebe with buildifier kept from sorting
+  # the _mm_movemask_epi8 check's lines.
+  XZ_REGISTRY_COMMIT: a05317aff2273c2f3b5e32a3187eb51b54f40a93
   XZ_TARBALL_URL: https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.gz
   XZ_TARBALL_SHA256: 7393bd41ebac79c9817547f27b599a55db5574978f5902453f5a9e6665fec789
+  # The MinGW toolchain module and its version, as llvm_mingw_toolchain.bazel asks for it.
+  LLVM_MODULE: llvm@0.8.27
+  # Bazelisk for the Arm runner, whose image has none: this release, checked against its SHA-256
+  # (the Arm htslib probe's pin). The Windows image's own Bazelisk is used there.
+  BAZELISK_VERSION: v1.28.1
+  BAZELISK_SHA256_LINUX_ARM64: 8ded44b58a0d9425a4178af26cf17693feac3b87bdcfef0a2a0898fcd1afc9f2
   # Git Bash must pass Bazel labels such as //... through unchanged.
   MSYS_NO_PATHCONV: "1"
   MSYS2_ARG_CONV_EXCL: "*"
@@ -52,11 +72,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos_arm64, windows]
-        bazel: ["9.3.3", "8.0.0", "7.4.0"]
+        os: [windows, linux_arm64]
+        # Bazel 10's newest release candidate when this was written (releases.bazel.build serves
+        # rc1 to rc4 under 10.0.0; rc5 and a final release answer 404).
+        bazel: ["10.0.0rc4"]
         include:
-          - { os: macos_arm64, runner: macos-latest }
           - { os: windows, runner: windows-latest }
+          - { os: linux_arm64, runner: ubuntu-24.04-arm }
     defaults:
       run:
         shell: bash
@@ -98,17 +120,35 @@ jobs:
             if [ -x /c/msys64/usr/bin/bash.exe ]; then SH='C:\msys64\usr\bin\bash.exe'; else SH='C:\Program Files\Git\usr\bin\bash.exe'; fi
             echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
             echo "Visual Studio: $VS"
+            BAZELISK="$(command -v bazelisk || true)"
+            test -n "$BAZELISK" || { echo "::error::bazelisk is not on this image"; exit 1; }
             # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
             echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
-            echo "RUNFILES_FLAG=--enable_runfiles" >> "$GITHUB_ENV"
           else
-            sw_vers; xcode-select -p; cc --version | head -1
-            echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
-            echo "RUNFILES_FLAG=" >> "$GITHUB_ENV"
+            # A runner label that ever gave an x86 machine would pass every other step and test
+            # nothing of Arm.
+            echo "uname: $(uname -s) $(uname -m)"
+            if [ "$(uname -s)" != Linux ] || [ "$(uname -m)" != aarch64 ]; then
+              echo "::error::expected Linux on aarch64, got $(uname -s) $(uname -m)"; exit 1
+            fi
+            sed -n 's/^PRETTY_NAME=//p' /etc/os-release | tr -d '"'
+            gcc --version | sed -n 1p; ld --version | sed -n 1p; ldd --version 2>&1 | sed -n 1p
+            echo | gcc -dM -E - | grep -E '#define (__aarch64__|__ARM_NEON|__ARM_ARCH|__ARM_FEATURE_CRC32) ' | sort || true
+            mkdir -p "$RUNNER_TEMP/bin"
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/bin/bazelisk" \
+              "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-linux-arm64"
+            GOT="$(sha256sum "$RUNNER_TEMP/bin/bazelisk" | cut -d' ' -f1)"
+            [ "$GOT" = "$BAZELISK_SHA256_LINUX_ARM64" ] || { echo "::error::bazelisk-linux-arm64 has SHA-256 $GOT, expected $BAZELISK_SHA256_LINUX_ARM64"; exit 1; }
+            chmod +x "$RUNNER_TEMP/bin/bazelisk"
+            BAZELISK="$RUNNER_TEMP/bin/bazelisk"
+            echo "BZL=$BAZELISK --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
           fi
-          bazelisk version 2>/dev/null | grep -E "Bazelisk version|Build label" || true
+          "$BAZELISK" version 2>/dev/null | grep -E "Bazelisk version|Build label" || true
+          # The row runs the release it names and no other.
+          BL="$("$BAZELISK" version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel $BL, expected $USE_BAZEL_VERSION"; exit 1; }
           {
-            echo "### xz 5.8.5, ${{ matrix.os }}, Bazel $USE_BAZEL_VERSION"
+            echo "### xz 5.8.5, ${{ matrix.os }}, Bazel $BL"
             echo "- Registry commit: \`$XZ_REGISTRY_COMMIT\`"
             echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -117,16 +157,15 @@ jobs:
         run: |
           cd "$W"
           curl -fsSL -o xz-5.8.5.tar.gz "$XZ_TARBALL_URL"
-          # Git Bash on the Windows runner has coreutils' sha256sum but no shasum; macOS has
-          # shasum (with its Perl) and may lack sha256sum. Use whichever is there, and compare
-          # the digest itself, so that neither a missing tool nor an odd output can pass.
+          # Git Bash on the Windows runner has coreutils' sha256sum but no shasum. Compare the
+          # digest itself, so that neither a missing tool nor an odd output can pass.
           if command -v sha256sum >/dev/null 2>&1; then SUM="sha256sum"
           elif command -v shasum >/dev/null 2>&1; then SUM="shasum -a 256"
           else echo "::error::Neither sha256sum nor shasum is on PATH"; exit 1; fi
           GOT="$($SUM xz-5.8.5.tar.gz | cut -d' ' -f1 | tr -d '\r')"
           GOT="${GOT#\\}"
           echo "sha256 by $SUM: $GOT"
-          echo "$GOT" | grep -qxE '[0-9a-f]{64}' || { echo "::error::$SUM gave no sha256 digest"; exit 1; }
+          echo "$GOT" | grep -xE '[0-9a-f]{64}' >/dev/null || { echo "::error::$SUM gave no sha256 digest"; exit 1; }
           [ "$GOT" = "$XZ_TARBALL_SHA256" ] || { echo "::error::xz-5.8.5.tar.gz has sha256 $GOT, not $XZ_TARBALL_SHA256"; exit 1; }
           tar -xzf xz-5.8.5.tar.gz
           cp -r registry/modules/xz/5.8.5/overlay/. xz-5.8.5/
@@ -141,6 +180,7 @@ jobs:
           {
             echo "common --registry=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$XZ_REGISTRY_COMMIT"
             echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
             echo "build --verbose_failures"
           } > .bazelrc
           $BZL mod graph | grep -oE '(xz|rules_cc|rules_cc_autoconf|platforms|bazel_skylib|package_metadata)@[^ ]+' | sort -u | tr '\n' ' '; echo
@@ -152,6 +192,12 @@ jobs:
           H="$($BZL cquery --output=files @xz//:config_h 2>/dev/null | tr -d '\r')"
           cp "$H" "$W/config.h.rendered"
           cat "$W/config.h.rendered"
+
+      - name: Check xz's registry files came from the pinned commit
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$XZ_REGISTRY_COMMIT/" xz/5.8.5
 
       - name: Presubmit bcr_test_module (all_tests, the module as the root)
         working-directory: ${{ env.W }}/xz-5.8.5
@@ -192,24 +238,10 @@ jobs:
         if: runner.os == 'Windows'
         # PROGRAMS holds cquery's paths, relative to the consumer's workspace.
         working-directory: ${{ env.W }}/consumer
-        run: |
-          MT="$(ls "/c/Program Files (x86)/Windows Kits/10/bin/"*/x64/mt.exe | sort -V | tail -1)"
-          echo "mt.exe: $MT"
-          rc=0
-          for p in $PROGRAMS; do
-            rm -f "$W/m.xml"
-            "$MT" -nologo "-inputresource:$(cygpath -w "$p");#1" "-out:$(cygpath -w "$W/m.xml")" || { echo "::error::$p: no manifest resource 1"; rc=1; continue; }
-            if grep -q '<activeCodePage[^>]*>UTF-8</activeCodePage>' "$W/m.xml" && [ "$(grep -o '<trustInfo' "$W/m.xml" | wc -l | tr -d ' ')" = 1 ]; then
-              echo "OK $p"
-            else
-              echo "::error::$p: the manifest lacks the UTF-8 code page, or has trustInfo twice"; cat "$W/m.xml"; rc=1
-            fi
-          done
-          echo "- Manifests: exit $rc" >> "$GITHUB_STEP_SUMMARY"
-          exit $rc
+        run: bash "$W/probe/manifests.sh"
 
-      - name: Header against a stock ./configure (macOS)
-        if: runner.os == 'macOS'
+      - name: Header against a stock ./configure (Arm Linux)
+        if: runner.os == 'Linux'
         run: |
           cd "$W"
           mkdir stock && tar -xzf xz-5.8.5.tar.gz -C stock --strip-components=1
@@ -248,7 +280,7 @@ jobs:
           test -n "$CL" || { echo "::error::No cl.exe under $BAZEL_VC"; exit 1; }
           CL="$(cygpath -m "$CL")"
           echo "cl.exe: $CL"
-          "$CL" 2>&1 | head -1 || true
+          "$CL" 2>&1 | sed -n 1p || true
           rc=0
           python3 -I probe/cmake_diff.py config.h.rendered stock/config.h.in $PROJECTS --cc "$CL" 2>&1 | tee header.txt || rc=$?
           prc=0
@@ -256,3 +288,218 @@ jobs:
           echo "- Header vs CMake's MSVC definitions: $(tail -1 header.txt)" >> "$GITHUB_STEP_SUMMARY"
           echo "- Planted faults: $(tail -1 plants.txt)" >> "$GITHUB_STEP_SUMMARY"
           [ "$rc" = 0 ] && [ "$prc" = 0 ]
+
+  mingw:
+    name: windows MinGW-w64 (hermetic LLVM), Bazel ${{ matrix.bazel }}
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        bazel: ["10.0.0rc4"]
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+    steps:
+      - name: Fetch this branch's probe files (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git -c core.autocrlf=false checkout -q FETCH_HEAD
+          W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/xz "$W/probe"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "Probe commit: $GITHUB_SHA"
+          echo "Registry commit under test: $XZ_REGISTRY_COMMIT"
+          echo "xz-5.8.5 now (information only):"
+          git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/xz-5.8.5 || true
+
+      - name: Fetch the module entry at the pinned commit (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$W/registry"
+          cd "$W/registry"
+          git -c core.autocrlf=false fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$XZ_REGISTRY_COMMIT"
+          git -c core.autocrlf=false checkout -q FETCH_HEAD -- modules/xz
+          ls modules/xz/5.8.5/overlay
+
+      # Bazel's genrules and shell actions need bash on Windows; the registry's Windows workers use
+      # MSYS2's. It is a shell only: no compiler is taken from MSYS2, Visual Studio or PATH.
+      - name: Record the runner, bash and Bazel
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          if [ -x /c/msys64/usr/bin/bash.exe ]; then SH='C:\msys64\usr\bin\bash.exe'; else SH='C:\Program Files\Git\usr\bin\bash.exe'; fi
+          echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+          echo "BAZEL_SH: $SH"
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          bazelisk version 2>/dev/null | grep -E "Bazelisk version|Build label" || true
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel $BL, expected $USE_BAZEL_VERSION"; exit 1; }
+          # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+          {
+            echo "### xz 5.8.5, MinGW-w64 with $LLVM_MODULE, Bazel $BL"
+            echo "- Registry commit: \`$XZ_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fetch the release tarball and lay the overlay in (the presubmit's module root)
+        run: |
+          cd "$W"
+          curl -fsSL -o xz-5.8.5.tar.gz "$XZ_TARBALL_URL"
+          GOT="$(sha256sum xz-5.8.5.tar.gz | cut -d' ' -f1 | tr -d '\r')"
+          GOT="${GOT#\\}"
+          echo "sha256: $GOT"
+          echo "$GOT" | grep -xE '[0-9a-f]{64}' >/dev/null || { echo "::error::sha256sum gave no sha256 digest"; exit 1; }
+          [ "$GOT" = "$XZ_TARBALL_SHA256" ] || { echo "::error::xz-5.8.5.tar.gz has sha256 $GOT, not $XZ_TARBALL_SHA256"; exit 1; }
+          tar -xzf xz-5.8.5.tar.gz
+          cp -r registry/modules/xz/5.8.5/overlay/. xz-5.8.5/
+          cmp registry/modules/xz/5.8.5/MODULE.bazel xz-5.8.5/MODULE.bazel
+
+      # The platform is the llvm module's x86_64 Windows platform, whose ABI is GNU (MinGW-w64). With
+      # Bazel's host C++ toolchain detection off, no compiler of the runner's can stand in for the
+      # hermetic one: a configuration it does not cover fails at analysis. The runner runs what it
+      # builds, so the same platform is an execution platform too: Bazel detects the runner as
+      # Windows on x86_64 alone, without the platform's GNU ABI constraint. The module root gets the
+      # consumer's toolchain lines and settings, after the check above that the overlay's
+      # MODULE.bazel is the registry's. The test module reads the module root through
+      # local_path_override, so it has those toolchain tags already: a second copy makes the llvm
+      # extension declare each toolchain twice, which Bazel refuses. It gets only the llvm
+      # bazel_dep, for the @llvm platform its .bazelrc names, and the same settings.
+      - name: Write a fresh consumer, and the toolchain for the module root and test module
+        run: |
+          mkdir -p "$W/consumer"
+          cd "$W/consumer"
+          {
+            echo 'module(name = "xz_mingw_probe_consumer")'
+            echo
+            echo 'bazel_dep(name = "xz", version = "5.8.5")'
+            echo
+            cat "$W/probe/llvm_mingw_toolchain.bazel"
+          } > MODULE.bazel
+          : > BUILD.bazel
+          {
+            echo "common --registry=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$XZ_REGISTRY_COMMIT"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1"
+            echo "common --platforms=@llvm//platforms:windows_x86_64"
+            echo "common --extra_execution_platforms=@llvm//platforms:windows_x86_64"
+            echo "build --verbose_failures"
+          } > .bazelrc
+          cat MODULE.bazel .bazelrc
+          { echo; cat "$W/probe/llvm_mingw_toolchain.bazel"; } >> "$W/xz-5.8.5/MODULE.bazel"
+          DEP="$(grep -xE 'bazel_dep\(name = "llvm", version = "[^"]+"\)' "$W/probe/llvm_mingw_toolchain.bazel")"
+          { echo; echo "$DEP"; } >> "$W/xz-5.8.5/bcr_test/MODULE.bazel"
+          for d in "$W/xz-5.8.5" "$W/xz-5.8.5/bcr_test"; do cp .bazelrc "$d/.bazelrc"; done
+          $BZL mod graph > "$W/graph.txt"
+          grep -oE '(xz|llvm|rules_cc|rules_cc_autoconf|platforms|bazel_skylib|package_metadata)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+          grep -q "$LLVM_MODULE" "$W/graph.txt" || { echo "::error::$LLVM_MODULE is not in the graph"; exit 1; }
+
+      - name: Presubmit verify_targets (@xz//:lzma), and the header
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL build --incompatible_disallow_empty_glob @xz//:lzma @xz//:config_h
+          H="$($BZL cquery --output=files @xz//:config_h 2>/dev/null | tr -d '\r')"
+          tr -d '\r' < "$H" > "$W/config.h.rendered"
+          cat "$W/config.h.rendered"
+
+      - name: Check xz's registry files came from the pinned commit
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$XZ_REGISTRY_COMMIT/" xz/5.8.5
+
+      # Every C compile of liblzma and the programs, and the assembled resource section, in the
+      # target and the exec configuration, which on a Windows runner is Windows too.
+      - name: Check the hermetic clang ran every compile, for x86_64-w64-windows-gnu
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          set -o pipefail
+          $BZL aquery --include_param_files --output=jsonproto \
+            'mnemonic("CppCompile", deps(@xz//:lzma + @xz//:xz + @xz//:xzdec + @xz//:lzmadec + @xz//:lzmainfo))' > "$W/aquery.json"
+          python3 -I "$W/probe/compiles.py" "$W/aquery.json" --require xz | tr -d '\r' | tee "$W/compiles.txt"
+          CLANG="$(sed -n 's/^  [0-9]* target by //p' "$W/compiles.txt" | tr '\\' / | grep -E 'clang(\.exe)?$' | sed -n 1p || true)"
+          test -n "$CLANG" || { echo "::error::no clang named in the compile listing"; exit 1; }
+          OB="$($BZL info output_base 2>/dev/null | tr -d '\r')"
+          CLANG_PATH="$(cygpath -u "$OB")/${CLANG#external/}"
+          [ -e "$CLANG_PATH" ] || CLANG_PATH="$(cygpath -u "$OB")/execroot/_main/$CLANG"
+          [ -e "$CLANG_PATH" ] || CLANG_PATH="$(cygpath -u "$OB")/external/${CLANG#external/}"
+          test -e "$CLANG_PATH" || { echo "::error::the hermetic clang is not at $CLANG_PATH"; exit 1; }
+          "$CLANG_PATH" --version 2>&1 | sed -n 1,2p | tr -d '\r' | tee "$W/clang-version.txt"
+          echo "CLANG=$(cygpath -m "$CLANG_PATH")" >> "$GITHUB_ENV"
+          echo "- Compiler: $(head -1 "$W/clang-version.txt"); $(tail -1 "$W/compiles.txt")" >> "$GITHUB_STEP_SUMMARY"
+
+      # The playbook's MinGW step: the header, as the module's configure checks wrote it with this
+      # toolchain, against the one upstream's configure writes for x86_64-w64-mingw32 (MinGW-w64
+      # GCC 13, win32 threads, the reference the module was drafted against), both read by the
+      # hermetic clang's preprocessor for the same target. One name depends on the compiler:
+      # HAVE_VISIBILITY is what gnulib's visibility test gives, which GCC fails for MinGW-w64 and
+      # clang passes. So the step runs that test with the hermetic clang first and expects the value
+      # configure would write with it. (On Windows liblzma reads the name only after an #if on
+      # _WIN32, so it changes no code there.)
+      - name: Header against configure's MinGW-w64 header
+        run: |
+          cd "$W"
+          test -e "$CLANG" || { echo "::error::no hermetic clang at '$CLANG'"; exit 1; }
+          sed -n 's/^#define HAVE_VISIBILITY //p' probe/config.h.mingw-x86_64-stock | grep -x 0 >/dev/null \
+            || { echo "::error::the reference header does not define HAVE_VISIBILITY 0"; exit 1; }
+          if "$CLANG" --target=x86_64-w64-windows-gnu -fvisibility=hidden -Werror -fsyntax-only probe/visibility_probe.c; then
+            VIS=1
+          else
+            VIS=0
+          fi
+          echo "gnulib's visibility test with the hermetic clang: HAVE_VISIBILITY $VIS"
+          sed "s/^#define HAVE_VISIBILITY 0\$/#define HAVE_VISIBILITY $VIS/" probe/config.h.mingw-x86_64-stock > reference.h
+          diff probe/config.h.mingw-x86_64-stock reference.h || true
+          rc=0
+          python3 -I probe/config_diff.py config.h.rendered reference.h \
+            --cc "$CLANG" --cc-arg=--target=x86_64-w64-windows-gnu 2>&1 | tr -d '\r' | tee header.txt || rc=$?
+          echo "- Header vs configure's MinGW-w64 header (HAVE_VISIBILITY $VIS by the clang test): $(tail -1 header.txt)" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Presubmit bcr_test_module (all_tests, the module as the root)
+        working-directory: ${{ env.W }}/xz-5.8.5
+        run: |
+          rc=0
+          $BZL test --incompatible_disallow_empty_glob --enable_runfiles --test_output=errors all_tests 2>&1 | tee "$W/all_tests.txt" || rc=$?
+          echo "- all_tests: exit $rc; $(grep -E '^Executed .* tests?' "$W/all_tests.txt" | tail -1 | tr -d '\r')" >> "$GITHUB_STEP_SUMMARY"
+          n=$(tr -d '\r' < "$W/all_tests.txt" | grep -cE '^//tests:test_[a-z_]+ +PASSED' || true)
+          echo "upstream C tests passed: $n of 18"
+          [ "$rc" = 0 ] && [ "$n" = 18 ]
+
+      - name: Consumer test module (bcr_test/)
+        working-directory: ${{ env.W }}/xz-5.8.5/bcr_test
+        run: |
+          rc=0
+          $BZL test --enable_runfiles --test_output=errors //... 2>&1 | tee "$W/bcr_test.txt" || rc=$?
+          echo "- bcr_test: exit $rc; $(grep -E '^Executed .* tests?' "$W/bcr_test.txt" | tail -1 | tr -d '\r')" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: The programs, built and run once
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          set -o pipefail
+          $BZL build @xz//:xz @xz//:xzdec @xz//:lzmadec @xz//:lzmainfo
+          X="$($BZL cquery --output=files @xz//:xz 2>/dev/null | tr -d '\r')"
+          D="$($BZL cquery --output=files @xz//:xzdec 2>/dev/null | tr -d '\r')"
+          I="$($BZL cquery --output=files @xz//:lzmainfo 2>/dev/null | tr -d '\r')"
+          L="$($BZL cquery --output=files @xz//:lzmadec 2>/dev/null | tr -d '\r')"
+          printf 'xz probe round trip\n' > "$W/in.txt"
+          "$X" --version
+          "$X" -c "$W/in.txt" > "$W/in.txt.xz"
+          "$D" "$W/in.txt.xz" | cmp - "$W/in.txt"
+          "$X" -c --format=lzma "$W/in.txt" > "$W/in.txt.lzma"
+          "$L" "$W/in.txt.lzma" | cmp - "$W/in.txt"
+          "$I" "$W/in.txt.lzma"
+          echo "PROGRAMS=$X $D $L $I" >> "$GITHUB_ENV"
+
+      # The module gives GNU toolchains the manifest through w32_application_manifest.S, a resource
+      # section made by hand; GNU ld put it into each program on the cross builds, and this is the
+      # first link of it by lld.
+      - name: The manifest each program carries
+        working-directory: ${{ env.W }}/consumer
+        run: bash "$W/probe/manifests.sh"

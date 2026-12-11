@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Compare a rendered xz config.h with a stock ./configure run's config.h, macro by macro.
 
-    python3 -I config_diff.py <rendered config.h> <reference config.h> [--cc CC] [--allow-defined NAME ...]
+    python3 -I config_diff.py <rendered config.h> <reference config.h> [--cc CC] [--cc-arg ARG ...]
+
+--cc-arg passes one more argument to CC ahead of the others, as many times as given: a cross
+compiler's target, such as --cc-arg=--target=x86_64-w64-windows-gnu, so that both headers are read
+with the target's predefinitions.
 
 Each header is run through the C preprocessor (CC -E -dM), so the #if blocks in upstream's
 template (AC_APPLE_UNIVERSAL_BUILD's WORDS_BIGENDIAN, the #ifndef guards around the system
@@ -39,14 +43,14 @@ UNUSED = frozenset(
 )
 
 
-def macros(cc, path):
+def macros(cc, path, cc_args=()):
     """{name: value} the header defines, as the compiler's preprocessor evaluates it."""
     with tempfile.TemporaryDirectory() as tmp:
         empty = os.path.join(tmp, "empty.h")
         open(empty, "w").close()
 
         def dump(p):
-            out = subprocess.run([cc, "-E", "-dM", "-x", "c", p], check=True, capture_output=True, text=True).stdout
+            out = subprocess.run([cc, *cc_args, "-E", "-dM", "-x", "c", p], check=True, capture_output=True, text=True).stdout
             result = {}
             for line in out.splitlines():
                 parts = line.split(None, 2)
@@ -69,10 +73,11 @@ def main(argv=None):
     p.add_argument("rendered")
     p.add_argument("reference")
     p.add_argument("--cc", default=os.environ.get("CC", "cc"))
+    p.add_argument("--cc-arg", action="append", default=[], dest="cc_args")
     a = p.parse_args(argv)
 
-    rendered = macros(a.cc, a.rendered)
-    reference = macros(a.cc, a.reference)
+    rendered = macros(a.cc, a.rendered, a.cc_args)
+    reference = macros(a.cc, a.reference, a.cc_args)
     if not reference:
         print(f"config_diff: {a.reference}: no macros found")
         return 2
