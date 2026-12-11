@@ -649,6 +649,14 @@ jobs:
         run: |
           set -o pipefail
           SHU="$(cygpath -u "$BAZEL_SH")"
+          # test.pl needs the perl of the MSYS install that BAZEL_SH belongs to. Run by another
+          # install's perl, such as Git for Windows', it makes its temporary folder under that
+          # install's /tmp but names it through this install's cygpath, under this one's /tmp, where
+          # it doesn't exist. The runner's MSYS2 has no perl, so it gets its own here.
+          if "$SHU" -lc 'command -v pacman' > /dev/null; then
+            "$SHU" -lc 'pacman -S --noconfirm --needed perl || { pacman -Sy --noconfirm && pacman -S --noconfirm --needed perl; }' \
+              || echo "::warning::MSYS2's perl didn't install"
+          fi
           echo "In $BAZEL_SH: perl $("$SHU" -lc 'command -v perl || echo missing'), awk $("$SHU" -lc 'command -v awk || echo missing'), gunzip $("$SHU" -lc 'command -v gunzip || echo missing')"
           OB="$(bazelisk $BZL_STARTUP info output_base 2>/dev/null | tr -d '\r')"
           SRC="$(ls -d "$(cygpath -u "$OB")/external/$MODULE+" "$(cygpath -u "$OB")/external/$MODULE~" 2>/dev/null | head -1 || true)"
