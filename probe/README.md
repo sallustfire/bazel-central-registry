@@ -4,7 +4,7 @@ A CI probe, not a module draft. This branch holds only a GitHub Actions workflow
 and the checks it runs. When this branch is updated on the fork, the workflow builds and tests
 htslib, samtools and bcftools 1.25 as MinGW-w64 (`x86_64-w64-windows-gnu`) on `windows-latest`
 runners, on Bazel 10.0.0rc4, the newest release candidate of Bazel 10: one job for htslib, and for
-each tool three, one per htslib and curl wiring (see below), seven in all.
+each tool four, one per wiring (see below), nine in all.
 
 Its parent branch, `ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8`, runs the same jobs at the
 same pins on Bazel 9.x, 8.x and rolling. Rolling is not Bazel 10: it is Bazel's next major line
@@ -93,6 +93,12 @@ toolchain. Which htslib and curl a row builds on is its "wiring":
   8d738277, whose Microsoft-only options are keyed on the compiler, and htslib from d13deffa.
 - `curl-wincrypt`: the same curl, and htslib from the fork's `htslib-1.25-wincrypt`
   commit, 28380dfb: 560ae137 plus one commit that compiles htslib with NOCRYPT on Windows.
+- `exec-setting`: the tool's commit alone, as `draft`, with one setting of the run's own in the
+  consumer's (and the test module's) `.bazelrc`:
+  `--noincompatible_exclude_starlark_flags_from_exec_config`. Bazel 10 turned that incompatible
+  flag on; it is what keeps a command-line value of a target-scoped flag out of exec builds. Off,
+  `--@htslib//:libcurl=false` reaches the exec-side htslib again, as on Bazel 9, so no curl is
+  built. No module changes, and htslib's flags keep target scope.
 
 Each override is a `single_version_override` with that commit's tree as the module's registry,
 added to the consumer's and the test module's `MODULE.bazel`. They matter on Bazel 10 and rolling:

@@ -47,6 +47,13 @@
 #   a report-only step also builds the tool with htslib's libcurl on, as htslib's defaults have
 #   it: the two rows' htslib entries differ by that one htslib commit, so that step shows whether
 #   the NOCRYPT fix is needed.
+# - "exec-setting": the tool's commit alone, as "draft", with one setting of the run's own in the
+#   consumer's .bazelrc (and so the test module's): --noincompatible_exclude_starlark_flags_from_exec_config. Bazel 10
+#   turned --incompatible_exclude_starlark_flags_from_exec_config on, which is what keeps a
+#   command-line value of a target-scoped flag out of exec builds; turned off, the run's
+#   --@htslib//:libcurl=false reaches the exec-side htslib again, as on Bazel 9, and no curl is
+#   built. No module changes: htslib's flags keep target scope. This row shows whether a consumer
+#   (or the registry's CI) can build the drafts on MinGW on Bazel 10 with that one setting.
 #
 # A row's facts (the commits it read, the first error of a failed build, the script tests' result,
 # the perl they ran with) are also written as annotations, which GitHub shows without a sign-in.
@@ -391,7 +398,8 @@ jobs:
     name: >-
       ${{ matrix.module }} MinGW (hermetic LLVM), Bazel ${{ matrix.bazel }}${{
       matrix.wiring == 'curl' && ', curl 8.23.0.bcr.1, htslib d13deffa' ||
-      matrix.wiring == 'curl-wincrypt' && ', curl 8.23.0.bcr.1, htslib 28380dfb (NOCRYPT)' || '' }}
+      matrix.wiring == 'curl-wincrypt' && ', curl 8.23.0.bcr.1, htslib 28380dfb (NOCRYPT)' ||
+      matrix.wiring == 'exec-setting' && ', run setting --noincompatible_exclude_starlark_flags_from_exec_config' || '' }}
     runs-on: windows-latest
     # The script-test step may take an hour alone: bcftools' test.pl needs up to 900
     # seconds on slow Linux and macOS machines, and Windows starts processes several times slower.
@@ -406,8 +414,9 @@ jobs:
         bazel: ["10.0.0rc4"]
         # Which htslib and curl the row builds on (see the header): the tool's commit alone, or
         # with curl 8.23.0.bcr.1 and htslib d13deffa, or with that curl and htslib's NOCRYPT
-        # commit.
-        wiring: [draft, curl, curl-wincrypt]
+        # commit, or the tool's commit alone with one run setting that lets the command line's
+        # flag values reach exec builds.
+        wiring: [draft, curl, curl-wincrypt, exec-setting]
     defaults:
       run:
         shell: bash
@@ -488,8 +497,13 @@ jobs:
           # The row's htslib and curl, as the header says. Lines for the consumer's MODULE.bazel and
           # the test module's: each override reads that one module from the named commit alone.
           RAW="https://raw.githubusercontent.com/$GITHUB_REPOSITORY"
+          # A setting of the run's own, for the consumer's .bazelrc (and the test module's): only
+          # "exec-setting" has one.
+          RUN_SETTING=""
           case "$WIRING" in
             draft) HTSLIB_PIN="$PIN"; CURL_VERSION=8.23.0; CURL_PIN="" ;;
+            exec-setting) HTSLIB_PIN="$PIN"; CURL_VERSION=8.23.0; CURL_PIN=""
+              RUN_SETTING="--noincompatible_exclude_starlark_flags_from_exec_config" ;;
             curl) HTSLIB_PIN="$HTSLIB_REGISTRY_COMMIT"; CURL_VERSION="$CURL_MINGW_VERSION"; CURL_PIN="$CURL_MINGW_REGISTRY_COMMIT" ;;
             curl-wincrypt) HTSLIB_PIN="$HTSLIB_WINCRYPT_COMMIT"; CURL_VERSION="$CURL_MINGW_VERSION"; CURL_PIN="$CURL_MINGW_REGISTRY_COMMIT" ;;
             *) echo "::error::unknown wiring $WIRING"; exit 1 ;;
@@ -505,7 +519,7 @@ jobs:
             fi
           } > "$W/wiring.bazel"
           cat "$W/wiring.bazel"
-          bash "$W/tools/notice.sh" "Row" "$MODULE $PIN, htslib $HTSLIB_PIN, curl $CURL_VERSION${CURL_PIN:+ from $CURL_PIN}, Bazel $USE_BAZEL_VERSION ($WIRING)"
+          bash "$W/tools/notice.sh" "Row" "$MODULE $PIN, htslib $HTSLIB_PIN, curl $CURL_VERSION${CURL_PIN:+ from $CURL_PIN}, Bazel $USE_BAZEL_VERSION ($WIRING)${RUN_SETTING:+, run setting $RUN_SETTING}"
           {
             for t in $PASS; do echo "test:$t PASSED"; done
             for t in $SKIP; do echo "test:$t SKIPPED"; done
@@ -516,6 +530,7 @@ jobs:
             echo "HTSLIB_PIN=$HTSLIB_PIN"
             echo "CURL_VERSION=$CURL_VERSION"
             echo "CURL_PIN=$CURL_PIN"
+            echo "RUN_SETTING=$RUN_SETTING"
             echo "FLAGS=$FLAGS"
             echo "TM_FLAGS=$TM_FLAGS"
             echo "REFERENCE=$REFERENCE"
@@ -550,7 +565,7 @@ jobs:
             echo "### $MODULE 1.25, MinGW-w64 with $LLVM_MODULE, Bazel $USE_BAZEL_VERSION"
             echo "- Bazel: $(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p')"
             echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
-            echo "- Registry commit: \`$PIN\`; htslib from \`$HTSLIB_PIN\`; curl $CURL_VERSION${CURL_PIN:+ from \`$CURL_PIN\`}; flags: \`$FLAGS\`"
+            echo "- Registry commit: \`$PIN\`; htslib from \`$HTSLIB_PIN\`; curl $CURL_VERSION${CURL_PIN:+ from \`$CURL_PIN\`}; flags: \`$FLAGS\`${RUN_SETTING:+; run setting: \`$RUN_SETTING\`}"
           } >> "$GITHUB_STEP_SUMMARY"
           bash "$W/tools/notice.sh" "Bazel" "$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p')"
 
@@ -576,6 +591,7 @@ jobs:
             echo "common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1"
             echo "common --platforms=@llvm//platforms:windows_x86_64"
             echo "common --extra_execution_platforms=@llvm//platforms:windows_x86_64"
+            if [ -n "$RUN_SETTING" ]; then echo "common $RUN_SETTING"; fi
             echo "build --verbose_failures"
           } > .bazelrc
           cat MODULE.bazel .bazelrc
