@@ -1,7 +1,8 @@
 /* Runs upstream's test programs as its check target does: from a source root that holds copies of
- * their inputs, with upstream's arguments. Runfiles are read-only, and from a consumer they are
- * rooted at the consumer's workspace, so the inputs are copied into TEST_TMPDIR, which stands in
- * for the source root.
+ * their inputs, with upstream's arguments. The programs write their scratch files where they run
+ * (one run straight from its runfiles wrote there), and from a consumer runfiles are rooted at the
+ * consumer's workspace, so the inputs are copied into TEST_TMPDIR, which stands in for the source
+ * root.
  *
  *   staging_launcher [FILE AS]... STEP...
  *   STEP: --run [--stdin PATH] [--stdout PATH | COMPARE FILE] PROGRAM [ARG]...
@@ -19,7 +20,7 @@
  *              On Windows sed reads text mode and doesn't see a line's ending CR, so there CRLF
  *              becomes LF.
  * The first step that fails ends the test with a failing status. This is htslib 1.25's launcher;
- * only this comment's citations differ. */
+ * only this comment differs. */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
