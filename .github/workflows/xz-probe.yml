@@ -11,7 +11,9 @@
 # - the consumer test module, bcr_test/, and the three programs and lzmainfo, built and run once;
 # - the configuration header: on macOS against a stock ./configure of the release on the same
 #   runner, macro by macro (config_diff.py); under cl.exe against the definitions upstream's CMake
-#   gives liblzma for MSVC, which writes no config.h (cmake_diff.py);
+#   gives liblzma and the programs for MSVC, which writes no config.h, with the header read by
+#   cl.exe's own preprocessor (cmake_diff.py), and a fault planted one at a time to show that the
+#   check catches it (cmake_diff_plants.py);
 # - on Windows, the manifest each program carries (CVE-2024-47611): read back with the SDK's
 #   mt.exe, it must set the UTF-8 code page.
 #
@@ -226,8 +228,31 @@ jobs:
           # generator can't find. CMake's default is the newest Visual Studio it finds.
           cmake -S stock -B cmake-build -A x64 > cmake.txt 2>&1 || { tail -40 cmake.txt; exit 1; }
           grep -E '^CMAKE_GENERATOR(_INSTANCE)?:' cmake-build/CMakeCache.txt
-          test -f cmake-build/liblzma.vcxproj || { echo "::error::CMake wrote no liblzma.vcxproj"; tail -40 cmake.txt; exit 1; }
+          # The union of liblzma's and the programs' definitions: CMake gives some names to the
+          # programs alone (ASSUME_RAM and HAVE__FUTIME to xz, HAVE_MBRTOWC to each, and
+          # __GETOPT_PREFIX through libgnu), and the module renders one header for all of them.
+          PROJECTS=""
+          for t in liblzma xz xzdec lzmadec lzmainfo; do
+            test -f "cmake-build/$t.vcxproj" || { echo "::error::CMake wrote no $t.vcxproj"; tail -40 cmake.txt; exit 1; }
+            PROJECTS="$PROJECTS cmake-build/$t.vcxproj"
+          done
+          # Each project's definitions, per configuration, kept in the log for a later read.
+          for p in $PROJECTS; do
+            echo "== $p"
+            grep -o '<PreprocessorDefinitions>[^<]*</PreprocessorDefinitions>' "$p" | sed 's/&quot;/"/g' || true
+          done
+          # cl.exe has no -dM: cmake_diff.py tests each template name with #ifdef through cl.exe's
+          # own preprocessor (cl /E), the same cl.exe that Bazel's toolchain picks, the newest
+          # toolset under BAZEL_VC. /E reads only the header, so no vcvars environment is needed.
+          CL="$(ls -d "$(cygpath -u "$BAZEL_VC")"/Tools/MSVC/*/bin/Hostx64/x64/cl.exe 2>/dev/null | sort -V | tail -1 || true)"
+          test -n "$CL" || { echo "::error::No cl.exe under $BAZEL_VC"; exit 1; }
+          CL="$(cygpath -m "$CL")"
+          echo "cl.exe: $CL"
+          "$CL" 2>&1 | head -1 || true
           rc=0
-          python3 -I probe/cmake_diff.py config.h.rendered stock/config.h.in cmake-build/liblzma.vcxproj 2>&1 | tee header.txt || rc=$?
+          python3 -I probe/cmake_diff.py config.h.rendered stock/config.h.in $PROJECTS --cc "$CL" 2>&1 | tee header.txt || rc=$?
+          prc=0
+          python3 -I probe/cmake_diff_plants.py config.h.rendered stock/config.h.in $PROJECTS --cc "$CL" 2>&1 | tee plants.txt || prc=$?
           echo "- Header vs CMake's MSVC definitions: $(tail -1 header.txt)" >> "$GITHUB_STEP_SUMMARY"
-          exit $rc
+          echo "- Planted faults: $(tail -1 plants.txt)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] && [ "$prc" = 0 ]
