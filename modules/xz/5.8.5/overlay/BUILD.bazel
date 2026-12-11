@@ -1,0 +1,1119 @@
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//purl:purl.bzl", "purl")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
+load("@rules_cc_autoconf//autoconf:autoconf_package_info.bzl", "autoconf_package_info")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks", "macros", "utils")
+
+license(
+    name = "license",
+    kind = "@package_metadata//licenses/spdx:0BSD",
+    text = "COPYING.0BSD",
+)
+
+package_metadata(
+    name = "package_metadata",
+    attributes = [":license"],
+    purl = purl.bazel(
+        module_name(),
+        module_version(),
+    ),
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "debug",
+    values = {"compilation_mode": "dbg"},
+    visibility = ["//visibility:private"],
+)
+
+config_setting(
+    name = "windows_x86_32",
+    constraint_values = [
+        "@platforms//cpu:x86_32",
+        "@platforms//os:windows",
+    ],
+    visibility = ["//visibility:private"],
+)
+
+autoconf_package_info(
+    name = "package_info",
+    package_name = "XZ Utils",
+    aliases = {
+        "PACKAGE": "PACKAGE_TARNAME",
+        "VERSION": "PACKAGE_VERSION",
+    },
+    module_bazel = "MODULE.bazel",
+    package_bugreport = "xz@tukaani.org",
+    package_tarname = "xz",
+    package_url = "https://tukaani.org/xz/",
+    strip_bcr_version = True,
+)
+
+# What AC_USE_SYSTEM_EXTENSIONS defines, which configure's later probes compile with.
+_SYSTEM_EXTENSIONS = [
+    "_ALL_SOURCE",
+    "_COSMO_SOURCE",
+    "_DARWIN_C_SOURCE",
+    "_GNU_SOURCE",
+    "_HPUX_ALT_XOPEN_SOCKET_API",
+    "_NETBSD_SOURCE",
+    "_OPENBSD_SOURCE",
+    "_POSIX_PTHREAD_SEMANTICS",
+    "__STDC_WANT_IEC_60559_ATTRIBS_EXT__",
+    "__STDC_WANT_IEC_60559_BFP_EXT__",
+    "__STDC_WANT_IEC_60559_DFP_EXT__",
+    "__STDC_WANT_IEC_60559_EXT__",
+    "__STDC_WANT_IEC_60559_FUNCS_EXT__",
+    "__STDC_WANT_IEC_60559_TYPES_EXT__",
+    "__STDC_WANT_LIB_EXT2__",
+    "__STDC_WANT_MATH_SPEC_FUNCS__",
+    "_TANDEM_SOURCE",
+    "__EXTENSIONS__",
+]
+
+# AC_SYS_LARGEFILE's test program, compiled bare and then under each option configure tries.
+_LARGEFILE_TEST = """\
+#include <sys/types.h>
+#ifndef FTYPE
+# define FTYPE off_t
+#endif
+#define LARGE_FTYPE (((FTYPE) 1 << 31 << 31) - 1 + ((FTYPE) 1 << 31 << 31))
+int FTYPE_is_large[(LARGE_FTYPE % 2147483629 == 721
+                    && LARGE_FTYPE % 2147483647 == 1)
+                   ? 1 : -1];
+int main(void) { return 0; }
+"""
+
+# In configure.ac's order, with the tuklib m4 macros at the point configure.ac calls them. The
+# defaults of the --enable switches; no flag sets another value yet.
+autoconf(
+    name = "configure",
+    checks = select({
+        ":debug": [],
+        "//conditions:default": [checks.AC_DEFINE("NDEBUG")],
+    }) + [
+        checks.AC_DEFINE("HAVE_ENCODER_LZMA1"),
+        checks.AC_DEFINE("HAVE_ENCODER_LZMA2"),
+        checks.AC_DEFINE("HAVE_ENCODER_DELTA"),
+        checks.AC_DEFINE("HAVE_ENCODER_X86"),
+        checks.AC_DEFINE("HAVE_ENCODER_POWERPC"),
+        checks.AC_DEFINE("HAVE_ENCODER_IA64"),
+        checks.AC_DEFINE("HAVE_ENCODER_ARM"),
+        checks.AC_DEFINE("HAVE_ENCODER_ARMTHUMB"),
+        checks.AC_DEFINE("HAVE_ENCODER_ARM64"),
+        checks.AC_DEFINE("HAVE_ENCODER_SPARC"),
+        checks.AC_DEFINE("HAVE_ENCODER_RISCV"),
+        checks.AC_DEFINE("HAVE_ENCODERS"),
+        checks.AC_DEFINE("HAVE_DECODER_LZMA1"),
+        checks.AC_DEFINE("HAVE_DECODER_LZMA2"),
+        checks.AC_DEFINE("HAVE_DECODER_DELTA"),
+        checks.AC_DEFINE("HAVE_DECODER_X86"),
+        checks.AC_DEFINE("HAVE_DECODER_POWERPC"),
+        checks.AC_DEFINE("HAVE_DECODER_IA64"),
+        checks.AC_DEFINE("HAVE_DECODER_ARM"),
+        checks.AC_DEFINE("HAVE_DECODER_ARMTHUMB"),
+        checks.AC_DEFINE("HAVE_DECODER_ARM64"),
+        checks.AC_DEFINE("HAVE_DECODER_SPARC"),
+        checks.AC_DEFINE("HAVE_DECODER_RISCV"),
+        checks.AC_DEFINE("HAVE_DECODERS"),
+        checks.AC_DEFINE("HAVE_MF_HC3"),
+        checks.AC_DEFINE("HAVE_MF_HC4"),
+        checks.AC_DEFINE("HAVE_MF_BT2"),
+        checks.AC_DEFINE("HAVE_MF_BT3"),
+        checks.AC_DEFINE("HAVE_MF_BT4"),
+        checks.AC_DEFINE("HAVE_CHECK_CRC32"),
+        checks.AC_DEFINE("HAVE_CHECK_CRC64"),
+        checks.AC_DEFINE("HAVE_CHECK_SHA256"),
+        checks.AC_DEFINE("HAVE_LZIP_DECODER"),
+    ] + select({
+        # configure's default threading: Windows 95 compatible threads on 32-bit x86 MinGW, Vista's
+        # on other Windows, POSIX threads elsewhere.
+        ":windows_x86_32": [checks.AC_DEFINE("MYTHREAD_WIN95")],
+        "@platforms//os:windows": [checks.AC_DEFINE("MYTHREAD_VISTA")],
+        "//conditions:default": [
+            checks.AC_DEFINE("MYTHREAD_POSIX"),
+            checks.AC_CHECK_FUNC(
+                "pthread_condattr_setclock",
+                define = "HAVE_PTHREAD_CONDATTR_SETCLOCK",
+                # AX_PTHREAD's flags; glibc before 2.34 keeps the function in libpthread.
+                linkopts = ["-lpthread"],
+            ),
+        ],
+    }) + [
+        checks.AC_DEFINE_UNQUOTED("ASSUME_RAM", "128"),
+    ] + macros.AC_CHECK_HEADERS([
+        # AC_PROG_CC_C99's default includes, the three that sources read.
+        "inttypes.h",
+        "stdint.h",
+        "strings.h",
+    ]) + select({
+        # Symbol versions are on for a GNU/Linux host_os, and are of the "linux" kind there unless
+        # the compiler is NVIDIA's or the CPU is MicroBlaze. 2 makes them apply only where PIC is
+        # defined, as Libtool defines it for a shared build.
+        "@platforms//os:linux": [
+            checks.AC_TRY_COMPILE(
+                name = "xz_cv_symbol_versions_linux",
+                code = "\n".join([
+                    "#include <limits.h>",
+                    "#if !defined(__GLIBC__) || defined(__NVCOMPILER) || defined(__MICROBLAZE__)",
+                    "compile error",
+                    "#endif",
+                    "int main(void) { return 0; }",
+                ]),
+            ),
+            checks.AC_DEFINE_UNQUOTED(
+                "HAVE_SYMBOL_VERSIONS_LINUX",
+                "2",
+                requires = ["xz_cv_symbol_versions_linux"],
+            ),
+        ],
+        "//conditions:default": [],
+    }) + [
+        # AM_GNU_GETTEXT([external]) with GNU gettext in the C library; a libintl outside it is not
+        # in the build graph.
+        checks.AC_TRY_LINK(
+            name = "gt_cv_func_gnugettext1_libc",
+            code = utils.AC_LANG_PROGRAM(
+                [
+                    "#include <libintl.h>",
+                    "#ifndef __GNU_GETTEXT_SUPPORTED_REVISION",
+                    "extern int _nl_msg_cat_cntr;",
+                    "extern int *_nl_domain_bindings;",
+                    "#define __GNU_GETTEXT_SYMBOL_EXPRESSION (_nl_msg_cat_cntr + *_nl_domain_bindings)",
+                    "#else",
+                    "#define __GNU_GETTEXT_SYMBOL_EXPRESSION 0",
+                    "#endif",
+                ],
+                [
+                    "bindtextdomain (\"\", \"\");",
+                    "return * gettext (\"\") + __GNU_GETTEXT_SYMBOL_EXPRESSION;",
+                ],
+            ),
+            compile_defines = _SYSTEM_EXTENSIONS,
+        ),
+        checks.AC_DEFINE(
+            "ENABLE_NLS",
+            requires = ["gt_cv_func_gnugettext1_libc"],
+        ),
+    ] + macros.AC_CHECK_HEADERS(
+        [
+            "immintrin.h",
+            "cpuid.h",
+        ],
+        compile_defines = _SYSTEM_EXTENSIONS,
+    ) + [
+        # AC_HEADER_STDBOOL
+        checks.AC_CHECK_TYPE(
+            "_Bool",
+            define = "HAVE__BOOL",
+            compile_defines = _SYSTEM_EXTENSIONS,
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_header_stdbool_h",
+            code = utils.AC_LANG_PROGRAM(
+                [
+                    "#include <stdbool.h>",
+                    "#if !true",
+                    "  #error \"'true' is not true\"",
+                    "#endif",
+                    "#if true != 1",
+                    "  #error \"'true' is not equal to 1\"",
+                    "#endif",
+                    "char b[true == 1 ? 1 : -1];",
+                    "char c[true];",
+                    "#if false",
+                    "  #error \"'false' is not false\"",
+                    "#endif",
+                    "#if false != 0",
+                    "  #error \"'false' is not equal to 0\"",
+                    "#endif",
+                    "char d[false == 0 ? 1 : -1];",
+                    "enum { e = false, f = true, g = false * true, h = true * 256 };",
+                    "char i[(bool) 0.5 == true ? 1 : -1];",
+                    "char j[(bool) 0.0 == false ? 1 : -1];",
+                    "char k[sizeof (bool) > 0 ? 1 : -1];",
+                    "struct sb { bool s: 1; bool t; } s;",
+                    "char l[sizeof s.t > 0 ? 1 : -1];",
+                    "bool m[h];",
+                    "char n[sizeof m == h * sizeof m[0] ? 1 : -1];",
+                    "char o[-1 - (bool) 0 < 0 ? 1 : -1];",
+                    "bool p = true;",
+                    "bool *pp = &p;",
+                ],
+                [
+                    "bool ps = &s;",
+                    "*pp |= p;",
+                    "*pp |= ! p;",
+                    "return (!b + !c + !d + !e + !f + !g + !h + !i + !j + !k",
+                    "        + !l + !m + !n + !o + !p + !pp + !ps);",
+                ],
+            ),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "HAVE_STDBOOL_H",
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "size_t",
+            define = "SIZEOF_SIZE_T",
+        ),
+    ] + macros.AC_CHECK_MEMBERS(
+        [
+            "struct stat.st_atim.tv_nsec",
+            "struct stat.st_atimespec.tv_nsec",
+            "struct stat.st_atimensec",
+            "struct stat.st_uatime",
+            "struct stat.st_atim.st__tim.tv_nsec",
+        ],
+        compile_defines = _SYSTEM_EXTENSIONS,
+    ) + [
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_sys_largefile_none_needed",
+            code = _LARGEFILE_TEST,
+            compile_defines = _SYSTEM_EXTENSIONS,
+        ),
+        # Where off_t is already wide, configure still adds the define if ino_t isn't.
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_sys_largefile_ino_t",
+            code = _LARGEFILE_TEST,
+            compile_defines = _SYSTEM_EXTENSIONS,
+            copts = ["-DFTYPE=ino_t"],
+            requires = ["ac_cv_sys_largefile_none_needed"],
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_sys_largefile_ino_t_file_offset_bits",
+            code = _LARGEFILE_TEST,
+            compile_defines = _SYSTEM_EXTENSIONS,
+            copts = [
+                "-DFTYPE=ino_t",
+                "-D_FILE_OFFSET_BITS=64",
+            ],
+            requires = [
+                "ac_cv_sys_largefile_none_needed",
+                "!ac_cv_sys_largefile_ino_t",
+            ],
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_sys_largefile_file_offset_bits",
+            code = _LARGEFILE_TEST,
+            compile_defines = _SYSTEM_EXTENSIONS,
+            copts = ["-D_FILE_OFFSET_BITS=64"],
+            requires = ["!ac_cv_sys_largefile_none_needed"],
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_sys_largefile_large_files",
+            code = _LARGEFILE_TEST,
+            compile_defines = _SYSTEM_EXTENSIONS,
+            copts = ["-D_LARGE_FILES=1"],
+            requires = [
+                "!ac_cv_sys_largefile_none_needed",
+                "!ac_cv_sys_largefile_file_offset_bits",
+            ],
+        ),
+        checks.AC_DEFINE(
+            "_FILE_OFFSET_BITS",
+            64,
+            requires = ["ac_cv_sys_largefile_file_offset_bits || ac_cv_sys_largefile_ino_t_file_offset_bits"],
+        ),
+        checks.AC_DEFINE(
+            "_LARGE_FILES",
+            1,
+            requires = ["ac_cv_sys_largefile_large_files"],
+        ),
+        # AC_C_BIGENDIAN runs a program where the headers don't settle it; the compiler's own byte
+        # order macro settles it here.
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_c_bigendian",
+            code = "\n".join([
+                "#if !(defined __BYTE_ORDER__ && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)",
+                "compile error",
+                "#endif",
+                "int main(void) { return 0; }",
+            ]),
+        ),
+        checks.AC_DEFINE(
+            "WORDS_BIGENDIAN",
+            requires = ["ac_cv_c_bigendian"],
+        ),
+    ] + select({
+        # configure adds -Werror, as some compilers only warn on an unknown attribute.
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        "//conditions:default": [
+            checks.AC_TRY_COMPILE(
+                name = "xz_cv_func_attribute_constructor",
+                code = "\n".join([
+                    "__attribute__((__constructor__))",
+                    "static void my_constructor_func(void) { return; }",
+                ]),
+                copts = ["-Werror"],
+                define = "HAVE_FUNC_ATTRIBUTE_CONSTRUCTOR",
+            ),
+        ],
+    }) + [
+        # gl_GETOPT: lib/'s getopt_long replaces a missing <getopt.h> or getopt_long, under the
+        # rpl_ prefix.
+        checks.AC_CHECK_HEADER(
+            "getopt.h",
+            compile_defines = _SYSTEM_EXTENSIONS,
+        ),
+        checks.AC_CHECK_FUNC(
+            "getopt_long",
+            requires = ["ac_cv_header_getopt_h"],
+        ),
+        checks.AC_CHECK_DECL(
+            "optreset",
+            compile_defines = _SYSTEM_EXTENSIONS,
+            includes = ["#include <getopt.h>"],
+            requires = ["ac_cv_func_getopt_long"],
+        ),
+        checks.AC_DEFINE(
+            "HAVE_OPTRESET",
+            requires = ["ac_cv_have_decl_optreset"],
+        ),
+        checks.AC_DEFINE(
+            "__GETOPT_PREFIX",
+            "rpl_",
+            requires = ["!ac_cv_func_getopt_long"],
+        ),
+        checks.AC_CHECK_HEADER(
+            "sys/cdefs.h",
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "HAVE_SYS_CDEFS_H",
+        ),
+        checks.AC_SEARCH_LIBS(
+            "clock_gettime",
+            ["rt"],
+            subst = "CLOCK_GETTIME_LIBS",
+        ),
+        checks.AC_CHECK_FUNC(
+            "clock_gettime",
+            define = "HAVE_CLOCK_GETTIME",
+        ),
+        checks.AC_CHECK_DECL(
+            "CLOCK_MONOTONIC",
+            compile_defines = _SYSTEM_EXTENSIONS,
+            includes = ["#include <time.h>"],
+        ),
+        checks.AC_DEFINE(
+            "HAVE_CLOCK_MONOTONIC",
+            requires = ["ac_cv_have_decl_clock_monotonic"],
+        ),
+        # The first of these that links, alone.
+        checks.AC_CHECK_FUNC(
+            "futimens",
+            define = "HAVE_FUTIMENS",
+        ),
+        checks.AC_CHECK_FUNC(
+            "futimes",
+            define = "HAVE_FUTIMES",
+            requires = ["!HAVE_FUTIMENS"],
+        ),
+        checks.AC_CHECK_FUNC(
+            "futimesat",
+            define = "HAVE_FUTIMESAT",
+            requires = [
+                "!HAVE_FUTIMENS",
+                "!HAVE_FUTIMES",
+            ],
+        ),
+        checks.AC_CHECK_FUNC(
+            "utimes",
+            define = "HAVE_UTIMES",
+            requires = [
+                "!HAVE_FUTIMENS",
+                "!HAVE_FUTIMES",
+                "!HAVE_FUTIMESAT",
+            ],
+        ),
+        checks.AC_CHECK_FUNC(
+            "_futime",
+            define = "HAVE__FUTIME",
+            requires = [
+                "!HAVE_FUTIMENS",
+                "!HAVE_FUTIMES",
+                "!HAVE_FUTIMESAT",
+                "!HAVE_UTIMES",
+            ],
+        ),
+        checks.AC_CHECK_FUNC(
+            "utime",
+            define = "HAVE_UTIME",
+            requires = [
+                "!HAVE_FUTIMENS",
+                "!HAVE_FUTIMES",
+                "!HAVE_FUTIMESAT",
+                "!HAVE_UTIMES",
+                "!HAVE__FUTIME",
+            ],
+        ),
+    ] + macros.AC_CHECK_FUNCS([
+        "getrlimit",
+        "posix_fadvise",
+    ]) + [
+        # TUKLIB_PROGNAME
+        checks.AC_CHECK_DECL(
+            "program_invocation_name",
+            compile_defines = _SYSTEM_EXTENSIONS,
+            includes = ["#include <errno.h>"],
+        ),
+        checks.AC_DEFINE(
+            "HAVE_PROGRAM_INVOCATION_NAME",
+            requires = ["ac_cv_have_decl_program_invocation_name"],
+        ),
+        # TUKLIB_INTEGER
+        checks.AC_TRY_LINK(
+            name = "tuklib_cv_builtin_bswapxx",
+            code = utils.AC_LANG_PROGRAM(
+                [],
+                [
+                    "__builtin_bswap16(1);",
+                    "__builtin_bswap32(1);",
+                    "__builtin_bswap64(1);",
+                ],
+            ),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "HAVE___BUILTIN_BSWAPXX",
+        ),
+        checks.AC_CHECK_HEADER(
+            "byteswap.h",
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "HAVE_BYTESWAP_H",
+            requires = ["!HAVE___BUILTIN_BSWAPXX"],
+        ),
+        checks.AC_CHECK_HEADER(
+            "sys/endian.h",
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "HAVE_SYS_ENDIAN_H",
+            requires = [
+                "!HAVE___BUILTIN_BSWAPXX",
+                "!HAVE_BYTESWAP_H",
+            ],
+        ),
+        checks.AC_CHECK_HEADER(
+            "sys/byteorder.h",
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "HAVE_SYS_BYTEORDER_H",
+            requires = [
+                "!HAVE___BUILTIN_BSWAPXX",
+                "!HAVE_BYTESWAP_H",
+                "!HAVE_SYS_ENDIAN_H",
+            ],
+        ),
+        checks.AC_TRY_LINK(
+            name = "tuklib_cv_bswap_16",
+            code = "\n".join([
+                "int",
+                "main(void)",
+                "{",
+                "\tbswap_16(42);",
+                "\treturn 0;",
+                "}",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "HAVE_BSWAP_16",
+            requires = ["HAVE_BYTESWAP_H"],
+        ),
+        checks.AC_TRY_LINK(
+            name = "tuklib_cv_bswap_32",
+            code = "\n".join([
+                "int",
+                "main(void)",
+                "{",
+                "\tbswap_32(42);",
+                "\treturn 0;",
+                "}",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "HAVE_BSWAP_32",
+            requires = ["HAVE_BYTESWAP_H"],
+        ),
+        checks.AC_TRY_LINK(
+            name = "tuklib_cv_bswap_64",
+            code = "\n".join([
+                "int",
+                "main(void)",
+                "{",
+                "\tbswap_64(42);",
+                "\treturn 0;",
+                "}",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "HAVE_BSWAP_64",
+            requires = ["HAVE_BYTESWAP_H"],
+        ),
+    ] + select({
+        # --enable-unaligned-access's default, by host_cpu.
+        "@platforms//cpu:x86_32": [checks.AC_DEFINE("TUKLIB_FAST_UNALIGNED_ACCESS")],
+        "@platforms//cpu:x86_64": [checks.AC_DEFINE("TUKLIB_FAST_UNALIGNED_ACCESS")],
+        "@platforms//cpu:ppc": [checks.AC_DEFINE("TUKLIB_FAST_UNALIGNED_ACCESS")],
+        "@platforms//cpu:ppc64le": [checks.AC_DEFINE("TUKLIB_FAST_UNALIGNED_ACCESS")],
+        # On ARM64 configure trusts the macro from Clang and MSVC, and with GCC, which defines it
+        # even under -mstrict-align, disassembles a compiled memcpy() to look for byte loads. This
+        # takes GCC's macro as Clang's.
+        "@platforms//cpu:aarch64": [
+            checks.AC_TRY_COMPILE(
+                name = "tuklib_cv_unaligned_access",
+                code = "\n".join([
+                    "#if !defined(__ARM_FEATURE_UNALIGNED) && !defined(_MSC_VER)",
+                    "compile error",
+                    "#endif",
+                    "int main(void) { return 0; }",
+                ]),
+                define = "TUKLIB_FAST_UNALIGNED_ACCESS",
+            ),
+        ],
+        "@platforms//cpu:armv7": [
+            checks.AC_TRY_COMPILE(
+                name = "tuklib_cv_unaligned_access",
+                code = "\n".join([
+                    "#if !defined(__ARM_FEATURE_UNALIGNED) && !defined(__riscv_misaligned_fast) && !defined(_MSC_VER)",
+                    "compile error",
+                    "#endif",
+                    "int main(void) { return 0; }",
+                ]),
+                define = "TUKLIB_FAST_UNALIGNED_ACCESS",
+            ),
+        ],
+        "@platforms//cpu:riscv64": [
+            checks.AC_TRY_COMPILE(
+                name = "tuklib_cv_unaligned_access",
+                code = "\n".join([
+                    "#if !defined(__ARM_FEATURE_UNALIGNED) && !defined(__riscv_misaligned_fast) && !defined(_MSC_VER)",
+                    "compile error",
+                    "#endif",
+                    "int main(void) { return 0; }",
+                ]),
+                define = "TUKLIB_FAST_UNALIGNED_ACCESS",
+            ),
+        ],
+        "//conditions:default": [],
+    }) + [
+        checks.AC_TRY_LINK(
+            name = "tuklib_cv_builtin_assume_aligned",
+            code = utils.AC_LANG_PROGRAM(
+                [],
+                "__builtin_assume_aligned(\"\", 1);",
+            ),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "HAVE___BUILTIN_ASSUME_ALIGNED",
+        ),
+        # TUKLIB_PHYSMEM: the first method that compiles or links, in tuklib_physmem.c's order.
+        checks.AC_CHECK_HEADER(
+            "sys/param.h",
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "HAVE_SYS_PARAM_H",
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "tuklib_cv_physmem_special",
+            code = "\n".join([
+                "#if defined(_WIN32) || defined(__CYGWIN__) || defined(__OS2__) \\",
+                "\t\t|| defined(__DJGPP__) || defined(__VMS) \\",
+                "\t\t|| defined(AMIGA) || defined(__AROS__) || defined(__QNX__)",
+                "int main(void) { return 0; }",
+                "#else",
+                "compile error",
+                "#endif",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS,
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "tuklib_cv_physmem_aix",
+            code = "\n".join([
+                "#include <sys/systemcfg.h>",
+                "int",
+                "main(void)",
+                "{",
+                "\t(void)_system_configuration.physmem;",
+                "\treturn 0;",
+                "}",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "TUKLIB_PHYSMEM_AIX",
+            requires = ["!tuklib_cv_physmem_special"],
+        ),
+        checks.AC_TRY_LINK(
+            name = "tuklib_cv_physmem_sysconf",
+            code = "\n".join([
+                "#include <unistd.h>",
+                "int",
+                "main(void)",
+                "{",
+                "\tlong i;",
+                "\ti = sysconf(_SC_PAGESIZE);",
+                "\ti = sysconf(_SC_PHYS_PAGES);",
+                "\treturn 0;",
+                "}",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "TUKLIB_PHYSMEM_SYSCONF",
+            requires = [
+                "!tuklib_cv_physmem_special",
+                "!TUKLIB_PHYSMEM_AIX",
+            ],
+        ),
+        checks.AC_TRY_LINK(
+            name = "tuklib_cv_physmem_sysctl",
+            code = "\n".join([
+                "#ifdef HAVE_SYS_PARAM_H",
+                "#\tinclude <sys/param.h>",
+                "#endif",
+                "#include <sys/sysctl.h>",
+                "int",
+                "main(void)",
+                "{",
+                "\tint name[2] = { CTL_HW, HW_PHYSMEM };",
+                "\tunsigned long mem;",
+                "\tsize_t mem_ptr_size = sizeof(mem);",
+                "\tsysctl(name, 2, &mem, &mem_ptr_size, NULL, 0);",
+                "\treturn 0;",
+                "}",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS + ["HAVE_SYS_PARAM_H"],
+            define = "TUKLIB_PHYSMEM_SYSCTL",
+            requires = [
+                "!tuklib_cv_physmem_special",
+                "!TUKLIB_PHYSMEM_AIX",
+                "!TUKLIB_PHYSMEM_SYSCONF",
+            ],
+        ),
+        checks.AC_TRY_LINK(
+            name = "tuklib_cv_physmem_getsysinfo",
+            code = "\n".join([
+                "#include <sys/sysinfo.h>",
+                "#include <machine/hal_sysinfo.h>",
+                "int",
+                "main(void)",
+                "{",
+                "\tint memkb;",
+                "\tint start = 0;",
+                "\tgetsysinfo(GSI_PHYSMEM, (caddr_t)&memkb, sizeof(memkb), &start);",
+                "\treturn 0;",
+                "}",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "TUKLIB_PHYSMEM_GETSYSINFO",
+            requires = [
+                "!tuklib_cv_physmem_special",
+                "!TUKLIB_PHYSMEM_AIX",
+                "!TUKLIB_PHYSMEM_SYSCONF",
+                "!TUKLIB_PHYSMEM_SYSCTL",
+            ],
+        ),
+        checks.AC_TRY_LINK(
+            name = "tuklib_cv_physmem_pstat_getstatic",
+            code = "\n".join([
+                "#include <sys/param.h>",
+                "#include <sys/pstat.h>",
+                "int",
+                "main(void)",
+                "{",
+                "\tstruct pst_static pst;",
+                "\tpstat_getstatic(&pst, sizeof(pst), 1, 0);",
+                "\t(void)pst.physical_memory;",
+                "\t(void)pst.page_size;",
+                "\treturn 0;",
+                "}",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "TUKLIB_PHYSMEM_PSTAT_GETSTATIC",
+            requires = [
+                "!tuklib_cv_physmem_special",
+                "!TUKLIB_PHYSMEM_AIX",
+                "!TUKLIB_PHYSMEM_SYSCONF",
+                "!TUKLIB_PHYSMEM_SYSCTL",
+                "!TUKLIB_PHYSMEM_GETSYSINFO",
+            ],
+        ),
+        checks.AC_TRY_LINK(
+            name = "tuklib_cv_physmem_getinvent_r",
+            code = "\n".join([
+                "#include <invent.h>",
+                "int",
+                "main(void)",
+                "{",
+                "\tinv_state_t *st = NULL;",
+                "\tsetinvent_r(&st);",
+                "\tgetinvent_r(st);",
+                "\tendinvent_r(st);",
+                "\treturn 0;",
+                "}",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "TUKLIB_PHYSMEM_GETINVENT_R",
+            requires = [
+                "!tuklib_cv_physmem_special",
+                "!TUKLIB_PHYSMEM_AIX",
+                "!TUKLIB_PHYSMEM_SYSCONF",
+                "!TUKLIB_PHYSMEM_SYSCTL",
+                "!TUKLIB_PHYSMEM_GETSYSINFO",
+                "!TUKLIB_PHYSMEM_PSTAT_GETSTATIC",
+            ],
+        ),
+    ] + select({
+        # Other systems have a sysinfo() of another shape, so configure tries it on Linux alone.
+        "@platforms//os:linux": [
+            checks.AC_TRY_LINK(
+                name = "tuklib_cv_physmem_sysinfo",
+                code = "\n".join([
+                    "#include <sys/sysinfo.h>",
+                    "int",
+                    "main(void)",
+                    "{",
+                    "\tstruct sysinfo si;",
+                    "\tsysinfo(&si);",
+                    "\treturn 0;",
+                    "}",
+                ]),
+                compile_defines = _SYSTEM_EXTENSIONS,
+                define = "TUKLIB_PHYSMEM_SYSINFO",
+                requires = [
+                    "!tuklib_cv_physmem_special",
+                    "!TUKLIB_PHYSMEM_AIX",
+                    "!TUKLIB_PHYSMEM_SYSCONF",
+                    "!TUKLIB_PHYSMEM_SYSCTL",
+                    "!TUKLIB_PHYSMEM_GETSYSINFO",
+                    "!TUKLIB_PHYSMEM_PSTAT_GETSTATIC",
+                    "!TUKLIB_PHYSMEM_GETINVENT_R",
+                ],
+            ),
+        ],
+        "//conditions:default": [],
+    }) + [
+        # TUKLIB_CPUCORES: the first method that compiles or links, in tuklib_cpucores.c's order.
+        checks.AC_TRY_COMPILE(
+            name = "tuklib_cv_cpucores_special",
+            code = "\n".join([
+                "#if defined(_WIN32) || defined(__CYGWIN__)",
+                "int main(void) { return 0; }",
+                "#else",
+                "compile error",
+                "#endif",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS,
+        ),
+        checks.AC_TRY_LINK(
+            name = "tuklib_cv_cpucores_sched_getaffinity",
+            code = "\n".join([
+                "#include <sched.h>",
+                "int",
+                "main(void)",
+                "{",
+                "\tcpu_set_t cpu_mask;",
+                "\tsched_getaffinity(0, sizeof(cpu_mask), &cpu_mask);",
+                "\treturn CPU_COUNT(&cpu_mask);",
+                "}",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "TUKLIB_CPUCORES_SCHED_GETAFFINITY",
+            requires = ["!tuklib_cv_cpucores_special"],
+        ),
+        checks.AC_TRY_LINK(
+            name = "tuklib_cv_cpucores_cpuset",
+            code = "\n".join([
+                "#include <sys/param.h>",
+                "#include <sys/cpuset.h>",
+                "int",
+                "main(void)",
+                "{",
+                "\tcpuset_t set;",
+                "\tcpuset_getaffinity(CPU_LEVEL_WHICH, CPU_WHICH_PID, -1,",
+                "\t\t\tsizeof(set), &set);",
+                "\treturn 0;",
+                "}",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "TUKLIB_CPUCORES_CPUSET",
+            requires = [
+                "!tuklib_cv_cpucores_special",
+                "!TUKLIB_CPUCORES_SCHED_GETAFFINITY",
+            ],
+        ),
+        checks.AC_TRY_LINK(
+            name = "tuklib_cv_cpucores_sysctl",
+            code = "\n".join([
+                "#ifdef __QNX__",
+                "compile error",
+                "#endif",
+                "#ifdef HAVE_SYS_PARAM_H",
+                "#\tinclude <sys/param.h>",
+                "#endif",
+                "#include <sys/sysctl.h>",
+                "int",
+                "main(void)",
+                "{",
+                "#ifdef HW_NCPUONLINE",
+                "\tint name[2] = { CTL_HW, HW_NCPUONLINE };",
+                "#else",
+                "\tint name[2] = { CTL_HW, HW_NCPU };",
+                "#endif",
+                "\tint cpus;",
+                "\tsize_t cpus_size = sizeof(cpus);",
+                "\tsysctl(name, 2, &cpus, &cpus_size, NULL, 0);",
+                "\treturn 0;",
+                "}",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS + ["HAVE_SYS_PARAM_H"],
+            define = "TUKLIB_CPUCORES_SYSCTL",
+            requires = [
+                "!tuklib_cv_cpucores_special",
+                "!TUKLIB_CPUCORES_SCHED_GETAFFINITY",
+                "!TUKLIB_CPUCORES_CPUSET",
+            ],
+        ),
+        checks.AC_TRY_LINK(
+            name = "tuklib_cv_cpucores_sysconf",
+            code = "\n".join([
+                "#include <unistd.h>",
+                "int",
+                "main(void)",
+                "{",
+                "\tlong i;",
+                "#ifdef _SC_NPROCESSORS_ONLN",
+                "\ti = sysconf(_SC_NPROCESSORS_ONLN);",
+                "#else",
+                "\ti = sysconf(_SC_NPROC_ONLN);",
+                "#endif",
+                "\treturn 0;",
+                "}",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "TUKLIB_CPUCORES_SYSCONF",
+            requires = [
+                "!tuklib_cv_cpucores_special",
+                "!TUKLIB_CPUCORES_SCHED_GETAFFINITY",
+                "!TUKLIB_CPUCORES_CPUSET",
+                "!TUKLIB_CPUCORES_SYSCTL",
+            ],
+        ),
+        checks.AC_TRY_LINK(
+            name = "tuklib_cv_cpucores_pstat_getdynamic",
+            code = "\n".join([
+                "#include <sys/param.h>",
+                "#include <sys/pstat.h>",
+                "int",
+                "main(void)",
+                "{",
+                "\tstruct pst_dynamic pst;",
+                "\tpstat_getdynamic(&pst, sizeof(pst), 1, 0);",
+                "\t(void)pst.psd_proc_cnt;",
+                "\treturn 0;",
+                "}",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "TUKLIB_CPUCORES_PSTAT_GETDYNAMIC",
+            requires = [
+                "!tuklib_cv_cpucores_special",
+                "!TUKLIB_CPUCORES_SCHED_GETAFFINITY",
+                "!TUKLIB_CPUCORES_CPUSET",
+                "!TUKLIB_CPUCORES_SYSCTL",
+                "!TUKLIB_CPUCORES_SYSCONF",
+            ],
+        ),
+        # TUKLIB_MBSTR
+        checks.AC_TRY_LINK(
+            name = "ac_cv_func_mbrtowc",
+            code = utils.AC_LANG_PROGRAM(
+                ["#include <wchar.h>"],
+                [
+                    "wchar_t wc;",
+                    "char const s[] = \"\";",
+                    "size_t n = 1;",
+                    "mbstate_t state;",
+                    "return ! (sizeof state && (mbrtowc) (&wc, s, n, &state));",
+                ],
+            ),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "HAVE_MBRTOWC",
+        ),
+    ] + macros.AC_CHECK_FUNCS([
+        "wcwidth",
+        "vasprintf",
+    ]) + [
+        checks.AC_CHECK_DECL(
+            "_mm_movemask_epi8",
+            compile_defines = _SYSTEM_EXTENSIONS + ["HAVE_IMMINTRIN_H"],
+            includes = [
+                "#ifdef HAVE_IMMINTRIN_H",
+                "#include <immintrin.h>",
+                "#endif",
+            ],
+        ),
+        checks.AC_DEFINE(
+            "HAVE__MM_MOVEMASK_EPI8",
+            requires = ["ac_cv_have_decl__mm_movemask_epi8"],
+        ),
+        checks.AC_TRY_LINK(
+            name = "xz_cv_usable_clmul",
+            code = "\n".join([
+                "#include <immintrin.h>",
+                "#if defined(__e2k__) && __iset__ < 6",
+                "#\terror",
+                "#endif",
+                "#if (defined(__GNUC__) || defined(__clang__)) && !defined(__EDG__)",
+                "__attribute__((__target__(\"ssse3,sse4.1,pclmul\")))",
+                "#endif",
+                "int main(void)",
+                "{",
+                "\t__m128i a = _mm_set_epi64x(1, 2);",
+                "\ta = _mm_clmulepi64_si128(a, a, 0);",
+                "\treturn 0;",
+                "}",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "HAVE_USABLE_CLMUL",
+        ),
+        checks.AC_TRY_LINK(
+            name = "xz_cv_arm64_crc32",
+            code = "\n".join([
+                "#include <arm_acle.h>",
+                "#include <stdint.h>",
+                "#if (defined(__GNUC__) || defined(__clang__)) && !defined(__EDG__)",
+                "__attribute__((__target__(\"+crc\")))",
+                "#endif",
+                "int main(void)",
+                "{",
+                "\treturn __crc32d(1, 2) != 0;",
+                "}",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "HAVE_ARM64_CRC32",
+        ),
+        # The first of these that links, alone.
+        checks.AC_CHECK_FUNC(
+            "getauxval",
+            define = "HAVE_GETAUXVAL",
+            requires = ["HAVE_ARM64_CRC32"],
+        ),
+        checks.AC_CHECK_FUNC(
+            "elf_aux_info",
+            define = "HAVE_ELF_AUX_INFO",
+            requires = [
+                "HAVE_ARM64_CRC32",
+                "!HAVE_GETAUXVAL",
+            ],
+        ),
+        checks.AC_CHECK_FUNC(
+            "sysctlbyname",
+            define = "HAVE_SYSCTLBYNAME",
+            requires = [
+                "HAVE_ARM64_CRC32",
+                "!HAVE_GETAUXVAL",
+                "!HAVE_ELF_AUX_INFO",
+            ],
+        ),
+        checks.AC_CHECK_DECL(
+            "HWCAP_CRC32",
+            compile_defines = _SYSTEM_EXTENSIONS,
+            includes = ["#include <sys/auxv.h>"],
+            requires = ["HAVE_ARM64_CRC32"],
+        ),
+        checks.AC_DEFINE(
+            "HAVE_HWCAP_CRC32",
+            requires = ["ac_cv_have_decl_hwcap_crc32"],
+        ),
+        checks.AC_TRY_LINK(
+            name = "xz_cv_loongarch_crc32",
+            code = "\n".join([
+                "#if !(defined(__loongarch__) && __loongarch_grlen >= 64)",
+                "#\terror",
+                "#endif",
+                "#include <larchintrin.h>",
+                "int main(void)",
+                "{",
+                "\treturn __crc_w_w_w(1, 2);",
+                "}",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "HAVE_LOONGARCH_CRC32",
+        ),
+        # --enable-sandbox's default: the first of Capsicum, pledge() and Landlock found.
+        checks.AC_CHECK_FUNC(
+            "cap_rights_limit",
+            define = "HAVE_CAP_RIGHTS_LIMIT",
+        ),
+        checks.AC_CHECK_FUNC(
+            "pledge",
+            define = "HAVE_PLEDGE",
+            requires = ["!HAVE_CAP_RIGHTS_LIMIT"],
+        ),
+        checks.AC_TRY_LINK(
+            name = "xz_cv_linux_landlock",
+            code = "\n".join([
+                "#include <linux/landlock.h>",
+                "#include <sys/syscall.h>",
+                "#include <sys/prctl.h>",
+                "int main(void)",
+                "{",
+                "\t(void)prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);",
+                "\t(void)SYS_landlock_create_ruleset;",
+                "\t(void)SYS_landlock_restrict_self;",
+                "\t(void)LANDLOCK_CREATE_RULESET_VERSION;",
+                "\treturn 0;",
+                "}",
+            ]),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            define = "HAVE_LINUX_LANDLOCK",
+            requires = [
+                "!HAVE_CAP_RIGHTS_LIMIT",
+                "!HAVE_PLEDGE",
+            ],
+        ),
+    ] + select({
+        # gl_VISIBILITY tries GCC-compatible compilers only, under -Werror, and defines 0 or 1.
+        "@rules_cc//cc/compiler:clang-cl": [checks.AC_DEFINE("HAVE_VISIBILITY", 0)],
+        "@rules_cc//cc/compiler:msvc-cl": [checks.AC_DEFINE("HAVE_VISIBILITY", 0)],
+        "//conditions:default": [
+            checks.AC_TRY_COMPILE(
+                # HAZARD: not gnulib's gl_cv_cc_visibility. rules_cc_autoconf's default toolchain
+                # answers that name from its own probe, which lacks these flags and passes on MinGW.
+                name = "xz_cv_cc_visibility",
+                code = utils.AC_LANG_PROGRAM(
+                    [
+                        "extern __attribute__((__visibility__(\"hidden\"))) int hiddenvar;",
+                        "extern __attribute__((__visibility__(\"default\"))) int exportedvar;",
+                        "extern __attribute__((__visibility__(\"hidden\"))) int hiddenfunc (void);",
+                        "extern __attribute__((__visibility__(\"default\"))) int exportedfunc (void);",
+                        "void dummyfunc (void);",
+                        "int hiddenvar;",
+                        "int exportedvar;",
+                        "int hiddenfunc (void) { return 51; }",
+                        "int exportedfunc (void) { return 1225736919; }",
+                        "void dummyfunc (void) {}",
+                    ],
+                    "",
+                ),
+                compile_defines = _SYSTEM_EXTENSIONS,
+                copts = [
+                    "-fvisibility=hidden",
+                    "-Werror",
+                ],
+            ),
+            checks.AC_DEFINE(
+                "HAVE_VISIBILITY",
+                condition = "xz_cv_cc_visibility",
+                if_false = 0,
+                if_true = 1,
+            ),
+        ],
+    }),
+    deps = [
+        ":package_info",
+        "@rules_cc_autoconf//autoconf/macros/AC_USE_SYSTEM_EXTENSIONS",
+    ],
+)
+
+autoconf_hdr(
+    name = "config_h",
+    out = "private/config.h",
+    template = "config.h.in",
+    deps = [":configure"],
+)
+
+cc_library(
+    name = "config",
+    hdrs = [":config_h"],
+    strip_include_prefix = "private",
+    visibility = ["//visibility:private"],
+)

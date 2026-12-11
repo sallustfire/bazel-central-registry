@@ -1,0 +1,10 @@
+{
+    "url": "https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.gz",
+    "integrity": "sha256-c5O9QeusecmBdUfye1maVdtVdJePWQJFP1qeZmX+x4k=",
+    "strip_prefix": "xz-5.8.5",
+    "overlay": {
+        "BUILD.bazel": "sha256-HpREOGmVMfzDhmhdVb0GjX/rPMaxovlWIreABQfRAsA=",
+        "MODULE.bazel": "sha256-TUOhU1erPOZHP60ywgM287KZVo8yRQdeRM8Mh5EYnXE=",
+        "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0="
+    }
+}
