@@ -50,8 +50,8 @@ tasks:
       - "@samtools//..."
     test_targets:
       - "@samtools//..."
-  # Again on rolling, which keeps a target-scoped flag out of the exec configuration, where the
-  # smoke tests' programs are built: exec_flag_wiring checks that configuration.
+  # Again on rolling, which keeps a target-scoped flag out of the exec configuration, where
+  # exec_flag_wiring's genrules build samtools as a tool: that test checks the configuration.
   curses_off_rolling:
     name: "Build/test with every flag false on rolling"
     platform: ubuntu2404
@@ -83,8 +83,8 @@ bcr_test_module:
       bazel: ${{ bazel }}
       test_targets:
         - "//..."
-    # On Intel macOS with run_tests_macos_intel's flag: the genrules build samtools, and BoringSSL
-    # through htslib's default arm, for the exec configuration.
+    # On Intel macOS with run_tests_macos_intel's flag: the tests build samtools, and BoringSSL
+    # through htslib's default arm.
     run_tests_macos_intel:
       name: Run test module on Intel macOS
       platform: macos
