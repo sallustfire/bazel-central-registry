@@ -5,16 +5,14 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
-# The Makefile's test/test.o, linked into every unit test.
+# test.c is each unit test's own source, as the Makefile links test/test.o into every unit test as
+# an object: it defines samtools_version(), which libst's sam_opts.o calls, and an archive member
+# would come before libst on the link line, where GNU ld doesn't look back for it. This library
+# holds what the tests share at compile time.
 cc_library(
     name = "test",
     testonly = True,
-    srcs = ["test.c"],
     hdrs = ["test.h"],
-    local_defines = select({
-        "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
-        "//conditions:default": [],
-    }),
     # Six of the seven tests #include the samtools source they test rather than link it.
     textual_hdrs = [
         "//:bam_sort.c",
@@ -29,15 +27,15 @@ cc_library(
         "@platforms//os:windows": ["@tre//:posix"],
         "//conditions:default": [],
     }),
-    # The Makefile links test.o as an object. From an archive, GNU ld leaves it out of a test that
-    # calls nothing in it, and libst's sam_opts.o, linked after it, then lacks samtools_version().
-    alwayslink = True,
 )
 
 cc_test(
     name = "test_rtrans_build",
     size = "small",
-    srcs = ["merge/test_rtrans_build.c"],
+    srcs = [
+        "merge/test_rtrans_build.c",
+        "test.c",
+    ],
     linkopts = select({
         "@rules_cc//cc/compiler:clang-cl": [],
         "@rules_cc//cc/compiler:msvc-cl": [],
@@ -60,7 +58,10 @@ cc_test(
 cc_test(
     name = "test_trans_tbl_init",
     size = "small",
-    srcs = ["merge/test_trans_tbl_init.c"],
+    srcs = [
+        "merge/test_trans_tbl_init.c",
+        "test.c",
+    ],
     linkopts = select({
         "@rules_cc//cc/compiler:clang-cl": [],
         "@rules_cc//cc/compiler:msvc-cl": [],
@@ -103,7 +104,10 @@ cc_test(
 cc_binary(
     name = "test_bam_translate_program",
     testonly = True,
-    srcs = ["merge/test_bam_translate.c"],
+    srcs = [
+        "merge/test_bam_translate.c",
+        "test.c",
+    ],
     linkopts = select({
         "@rules_cc//cc/compiler:clang-cl": [],
         "@rules_cc//cc/compiler:msvc-cl": [],
@@ -136,7 +140,10 @@ cc_test(
 cc_binary(
     name = "test_count_rg_program",
     testonly = True,
-    srcs = ["split/test_count_rg.c"],
+    srcs = [
+        "split/test_count_rg.c",
+        "test.c",
+    ],
     linkopts = select({
         "@rules_cc//cc/compiler:clang-cl": [],
         "@rules_cc//cc/compiler:msvc-cl": [],
@@ -169,7 +176,10 @@ cc_test(
 cc_binary(
     name = "test_expand_format_string_program",
     testonly = True,
-    srcs = ["split/test_expand_format_string.c"],
+    srcs = [
+        "split/test_expand_format_string.c",
+        "test.c",
+    ],
     linkopts = select({
         "@rules_cc//cc/compiler:clang-cl": [],
         "@rules_cc//cc/compiler:msvc-cl": [],
@@ -202,7 +212,10 @@ cc_test(
 cc_binary(
     name = "test_filter_header_rg_program",
     testonly = True,
-    srcs = ["split/test_filter_header_rg.c"],
+    srcs = [
+        "split/test_filter_header_rg.c",
+        "test.c",
+    ],
     linkopts = select({
         "@rules_cc//cc/compiler:clang-cl": [],
         "@rules_cc//cc/compiler:msvc-cl": [],
@@ -235,7 +248,10 @@ cc_test(
 cc_binary(
     name = "test_parse_args_program",
     testonly = True,
-    srcs = ["split/test_parse_args.c"],
+    srcs = [
+        "split/test_parse_args.c",
+        "test.c",
+    ],
     linkopts = select({
         "@rules_cc//cc/compiler:clang-cl": [],
         "@rules_cc//cc/compiler:msvc-cl": [],
@@ -511,12 +527,12 @@ copy_file(
 )
 
 # sh, bash and the POSIX tools come from the host, as do perl for test.pl and awk, gunzip and cmp for
-# regression.sh. Windows is left out: no Windows machine has run these tests here, and the registry's
-# Windows workers build with MSVC, which this module doesn't support.
-UPSTREAM_DRIVER_COMPATIBLE = select({
-    "@platforms//os:windows": ["@platforms//:incompatible"],
-    "//conditions:default": [],
-})
+# regression.sh. They carry no Windows marker. A Windows sh_test needs Bazel's launcher: on a Windows
+# host Bazel registers a prebuilt one, so they should build there (not tried). Off Windows, Bazel
+# compiles that launcher from source, which MinGW-w64's GCC can't, so a cross-build from Linux to
+# MinGW must leave them out by target pattern. Whether they run under Bazel on Windows is untried;
+# upstream's own Windows CI runs make check, these scripts included, under MSYS2. Presubmit has no
+# Windows task. Under MSVC and clang-cl they are incompatible through //:samtools.
 
 # Each test's args: a file of the test tree, then each program and the path it takes under the
 # source root, then "--", the directory the Makefile runs the command in, and the command.
@@ -545,7 +561,6 @@ sh_test(
     ],
     # As the Makefile's check target runs test.pl.
     env = {"REF_PATH": ":"},
-    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
 )
 
 # The six regression.sh runs. AWK is the Makefile's default; PARAM is set only for the second
@@ -573,7 +588,6 @@ sh_test(
         "//:samtools",
     ],
     env = {"AWK": "awk"},
-    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
 )
 
 sh_test(
@@ -598,7 +612,6 @@ sh_test(
         "//:samtools",
     ],
     env = {"AWK": "awk"},
-    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
 )
 
 sh_test(
@@ -623,7 +636,6 @@ sh_test(
         "//:samtools",
     ],
     env = {"AWK": "awk"},
-    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
 )
 
 sh_test(
@@ -648,7 +660,6 @@ sh_test(
         "//:samtools",
     ],
     env = {"AWK": "awk"},
-    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
 )
 
 sh_test(
@@ -676,7 +687,6 @@ sh_test(
         "AWK": "awk",
         "PARAM": "-@4 -Z4",
     },
-    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
 )
 
 sh_test(
@@ -701,5 +711,4 @@ sh_test(
         "//:samtools",
     ],
     env = {"AWK": "awk"},
-    target_compatible_with = UPSTREAM_DRIVER_COMPATIBLE,
 )
