@@ -1,0 +1,85 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//purl:purl.bzl", "purl")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+package(default_package_metadata = [":package_metadata"])
+
+license(
+    name = "license",
+    kind = "@package_metadata//licenses/spdx:GPL-2.0-or-later",
+    text = "COPYING",
+)
+
+package_metadata(
+    name = "package_metadata",
+    attributes = [":license"],
+    purl = purl.bazel(
+        module_name(),
+        module_version(),
+    ),
+    visibility = ["//visibility:public"],
+)
+
+# The program's switch until 1.10.0.bcr.2, kept with its label. Either it or //:multithreading turns
+# threads on in the library and in the program, so with the library's default it changes nothing.
+# A single-threaded program takes --@lz4//:multithreading=false with this left false.
+bool_flag(
+    name = "multithreading",
+    build_setting_default = False,
+    visibility = ["//visibility:public"],
+)
+
+cc_binary(
+    name = "lz4",
+    srcs = [
+        "bench.c",
+        "bench.h",
+        "lz4cli.c",
+        "lz4conf.h",
+        "lz4io.c",
+        "lz4io.h",
+        "threadpool.c",
+        "threadpool.h",
+        "timefn.c",
+        "timefn.h",
+    ],
+    # The program's own pool, which overlaps decompression with reads and writes, and compresses the
+    # legacy format (-l). Frames are compressed by the library's workers, under the same key, and
+    # the library's linkopts carry -pthread. Always set: lz4conf.h turns it on for Windows when unset.
+    local_defines = select({
+        "//:multithreading_on": ["LZ4IO_MULTITHREAD=1"],
+        "//conditions:default": ["LZ4IO_MULTITHREAD=0"],
+    }),
+    visibility = ["//visibility:public"],
+    deps = [
+        ":lorem",
+        ":util",
+        "//:lz4",
+        "//:lz4_frame",
+        "//:lz4_hc",
+        "//:lz4_xxhash_include",
+    ],
+)
+
+# Also compiled into the test tools.
+cc_library(
+    name = "lorem",
+    srcs = ["lorem.c"],
+    hdrs = ["lorem.h"],
+    strip_include_prefix = "/programs",
+    visibility = ["//tests:__pkg__"],
+)
+
+cc_library(
+    name = "util",
+    srcs = ["util.c"],
+    hdrs = [
+        "platform.h",
+        "util.h",
+    ],
+    strip_include_prefix = "/programs",
+    visibility = ["//tests:__pkg__"],
+)

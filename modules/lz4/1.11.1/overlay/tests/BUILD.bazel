@@ -1,0 +1,53 @@
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//purl:purl.bzl", "purl")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+package(default_package_metadata = [":package_metadata"])
+
+# The same text as programs/COPYING. tests/README.md puts every file here under the GPL, and each
+# source names version 2 or later.
+license(
+    name = "license",
+    kind = "@package_metadata//licenses/spdx:GPL-2.0-or-later",
+    text = "data/COPYING",
+)
+
+package_metadata(
+    name = "package_metadata",
+    attributes = [":license"],
+    purl = purl.bazel(
+        module_name(),
+        module_version(),
+    ),
+    visibility = ["//visibility:public"],
+)
+
+# Upstream's synthetic data generator, which its tests use to make their inputs.
+cc_binary(
+    name = "datagen",
+    srcs = [
+        "tools/datagen.c",
+        "tools/datagen.h",
+        "tools/datagencli.c",
+        "tools/loremOut.c",
+        "tools/loremOut.h",
+    ],
+    deps = [
+        "//:lz4",
+        "//programs:lorem",
+        "//programs:util",
+    ],
+)
+
+# Upstream's frame checker: decodes a frame and checks its block sizes and checksums.
+cc_binary(
+    name = "checkFrame",
+    srcs = ["tools/checkFrame.c"],
+    deps = [
+        "//:lz4",
+        "//:lz4_frame",
+        "//:lz4_xxhash_include",
+        "//programs:util",
+    ],
+)

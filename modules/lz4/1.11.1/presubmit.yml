@@ -22,7 +22,10 @@ tasks:
       - "@lz4//:lz4_file"
       - "@lz4//:lz4_frame"
       - "@lz4//:lz4_hc"
-  # The library's threads default to on.
+      - "@lz4//programs:lz4"
+      - "@lz4//tests:checkFrame"
+      - "@lz4//tests:datagen"
+  # Threads default to on, in the library and the program.
   verify_targets_without_threads:
     name: Verify build targets without threads
     platform: ${{ platform }}
@@ -34,3 +37,17 @@ tasks:
       - "@lz4//:lz4_file"
       - "@lz4//:lz4_frame"
       - "@lz4//:lz4_hc"
+      - "@lz4//programs:lz4"
+      - "@lz4//tests:checkFrame"
+      - "@lz4//tests:datagen"
+  # The program's switch of 1.10.0.bcr.2 and earlier, alone, threads library and program.
+  verify_targets_with_program_switch:
+    name: Verify build targets with the program's threads switch
+    platform: ${{ platform }}
+    bazel: ${{ bazel }}
+    build_flags:
+      - "--@lz4//:multithreading=false"
+      - "--@lz4//programs:multithreading=true"
+    build_targets:
+      - "@lz4//:lz4_frame"
+      - "@lz4//programs:lz4"

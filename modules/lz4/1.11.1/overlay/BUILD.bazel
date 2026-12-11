@@ -1,3 +1,4 @@
+load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@package_metadata//licenses/rules:license.bzl", "license")
 load("@package_metadata//purl:purl.bzl", "purl")
@@ -35,15 +36,53 @@ bool_flag(
 )
 
 config_setting(
-    name = "multithreading_on",
+    name = "multithreading_flag",
+    flag_values = {":multithreading": "true"},
+    visibility = ["//:__subpackages__"],
+)
+
+config_setting(
+    name = "multithreading_flag_windows",
+    constraint_values = ["@platforms//os:windows"],
     flag_values = {":multithreading": "true"},
     visibility = ["//visibility:private"],
 )
 
+# 1.10.0.bcr.2's switch, which threaded the program alone.
 config_setting(
-    name = "multithreading_on_windows",
+    name = "program_multithreading_flag",
+    flag_values = {"//programs:multithreading": "true"},
+    visibility = ["//:__subpackages__"],
+)
+
+config_setting(
+    name = "program_multithreading_flag_windows",
     constraint_values = ["@platforms//os:windows"],
-    flag_values = {":multithreading": "true"},
+    flag_values = {"//programs:multithreading": "true"},
+    visibility = ["//visibility:private"],
+)
+
+# The one key for threads, in the library and in the program: either switch turns them on. The
+# program's frame compression threads come from the library, so a switch that threaded the program
+# alone would leave its default format single-threaded. The old switch can only turn threads on.
+# A group resolves to the member that matches, so the members are as visible as the group.
+selects.config_setting_group(
+    name = "multithreading_on",
+    match_any = [
+        ":multithreading_flag",
+        ":program_multithreading_flag",
+    ],
+    visibility = ["//:__subpackages__"],
+)
+
+# The same, on Windows, where threads need no -pthread. Each member specializes the member of
+# :multithreading_on at the same place, so a select that holds both keys picks this one.
+selects.config_setting_group(
+    name = "multithreading_on_windows",
+    match_any = [
+        ":multithreading_flag_windows",
+        ":program_multithreading_flag_windows",
+    ],
     visibility = ["//visibility:private"],
 )
 
