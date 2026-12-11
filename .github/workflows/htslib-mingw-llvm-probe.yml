@@ -322,7 +322,11 @@ jobs:
             cp -RL "$d/bazel-testlogs/." "testlogs/$d/" || true
           done
           if [ -d testtmp ]; then cp -R testtmp testlogs/testtmp || true; fi
-          find testlogs -type f | head -200
+          # A file, not a pipe: under the step's pipefail, head stopping at 200 lines would end find
+          # with SIGPIPE and fail the step with exit 141 once there are more files.
+          find testlogs -type f > testlogs.txt
+          echo "$(wc -l < testlogs.txt) files collected"
+          head -200 testlogs.txt
 
       - name: Upload test logs
         if: failure()
@@ -684,7 +688,11 @@ jobs:
           for d in testtmp scripttmp; do
             if [ -d "$d" ]; then cp -R "$d" "testlogs/$d" || true; fi
           done
-          find testlogs -type f | head -200
+          # A file, not a pipe: under the step's pipefail, head stopping at 200 lines would end find
+          # with SIGPIPE and fail the step with exit 141 once there are more files.
+          find testlogs -type f > testlogs.txt
+          echo "$(wc -l < testlogs.txt) files collected"
+          head -200 testlogs.txt
 
       - name: Upload test logs
         if: ${{ failure() || steps.script_tests.outcome == 'failure' }}
