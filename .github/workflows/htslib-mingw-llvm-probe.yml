@@ -674,7 +674,9 @@ jobs:
           exit $rc
 
       # The module's own test module, with the same toolchain added to its MODULE.bazel (the BCR
-      # presubmit can't add one), and the row's flags.
+      # presubmit can't add one), and the row's flags. Its tests run through htslib's step launcher,
+      # which reads each file by its path in the test's runfiles tree, so they need
+      # --enable_runfiles on Windows, as the build and test steps above pass it.
       - name: Test module (presubmit bcr_test_module task)
         id: test_module
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -695,7 +697,7 @@ jobs:
           cd "$W/src/bcr_test"
           cat MODULE.bazel
           rc=0
-          bazelisk $BZL_STARTUP test --keep_going $TM_FLAGS --test_output=errors -- //... 2>&1 | tee "$W/testmodule.txt" || rc=$?
+          bazelisk $BZL_STARTUP test --keep_going $TM_FLAGS --enable_runfiles --test_output=errors -- //... 2>&1 | tee "$W/testmodule.txt" || rc=$?
           { grep -E '^Executed .* tests?' "$W/testmodule.txt" || true; } | tail -1 | tr -d '\r' | tee "$W/testmodule-count.txt"
           echo "- Test module: exit $rc; $(cat "$W/testmodule-count.txt")" >> "$GITHUB_STEP_SUMMARY"
           [ "$rc" = 0 ] || exit $rc
@@ -761,17 +763,23 @@ jobs:
           # test.pl needs the perl of the MSYS install that BAZEL_SH belongs to. Run by another
           # install's perl, such as Git for Windows', it makes its temporary folder under that
           # install's /tmp but names it through this install's cygpath, under this one's /tmp, where
-          # it doesn't exist. The runner's MSYS2 has no perl, so it gets its own here.
+          # it doesn't exist. The runner's MSYS2 has no perl, so it gets its own here. The scripts
+          # also call diff and cmp. On Bazel 8 an action's PATH goes on past MSYS2's folders to the
+          # runner's whole PATH, Git for Windows' usr\bin included, which has both; on 9 and later
+          # it stops at MSYS2's and Windows' folders, and the scripts found neither. So MSYS2 gets
+          # its own diffutils too, and the line below records where each was found before.
+          echo "In $BAZEL_SH before pacman: diff $("$SHU" -lc 'command -v diff || echo missing' | tr -d '\r'), cmp $("$SHU" -lc 'command -v cmp || echo missing' | tr -d '\r')"
           if "$SHU" -lc 'command -v pacman' > /dev/null; then
-            "$SHU" -lc 'pacman -S --noconfirm --needed perl || { pacman -Sy --noconfirm && pacman -S --noconfirm --needed perl; }' \
-              || echo "::warning::MSYS2's perl didn't install"
+            "$SHU" -lc 'pacman -S --noconfirm --needed perl diffutils || { pacman -Sy --noconfirm && pacman -S --noconfirm --needed perl diffutils; }' \
+              || echo "::warning::MSYS2's perl or diffutils didn't install"
           fi
           # Which perl the tests will take, its version, and MSYS2's package of it, if any.
           PERL="$("$SHU" -lc 'command -v perl || echo missing' | tr -d '\r')"
           PERLV="$("$SHU" -lc 'perl -e "print \$^V" 2>/dev/null || echo none' | tr -d '\r')"
           PERLPKG="$("$SHU" -lc 'pacman -Q perl 2>/dev/null || echo "no pacman package"' | tr -d '\r')"
-          echo "In $BAZEL_SH: perl $PERL (version $PERLV; $PERLPKG), awk $("$SHU" -lc 'command -v awk || echo missing'), gunzip $("$SHU" -lc 'command -v gunzip || echo missing')"
-          bash "$W/tools/notice.sh" "perl" "$PERL, version $PERLV, $PERLPKG (BAZEL_SH $BAZEL_SH)"
+          DIFFS="diff $("$SHU" -lc 'command -v diff || echo missing' | tr -d '\r'), cmp $("$SHU" -lc 'command -v cmp || echo missing' | tr -d '\r') ($("$SHU" -lc 'pacman -Q diffutils 2>/dev/null || echo "no pacman package"' | tr -d '\r'))"
+          echo "In $BAZEL_SH: perl $PERL (version $PERLV; $PERLPKG), awk $("$SHU" -lc 'command -v awk || echo missing'), gunzip $("$SHU" -lc 'command -v gunzip || echo missing'), $DIFFS"
+          bash "$W/tools/notice.sh" "perl" "$PERL, version $PERLV, $PERLPKG (BAZEL_SH $BAZEL_SH); $DIFFS"
           OB="$(bazelisk $BZL_STARTUP info output_base 2>/dev/null | tr -d '\r')"
           SRC="$(ls -d "$(cygpath -u "$OB")/external/$MODULE+" "$(cygpath -u "$OB")/external/$MODULE~" 2>/dev/null | head -1 || true)"
           test -n "$SRC" || { echo "::error::fetched $MODULE tree not found"; exit 1; }

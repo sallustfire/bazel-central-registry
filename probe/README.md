@@ -114,7 +114,8 @@ The jobs mirror the tool's presubmit task "Run test targets" and its test module
 - check that the tool's registry files came from its pinned commit, and htslib's and curl's from
   the row's commits, once the graph has resolved, so a row whose build fails still shows them;
 - run the tool's test module with the toolchain and the row's overrides added: samtools 3 of 3,
-  bcftools 4 of 4;
+  bcftools 4 of 4. Its tests run through htslib's step launcher, which reads their files from the
+  runfiles tree, so this step takes `--enable_runfiles` too;
 - on rolling, report, without failing, a build of the tool program with htslib's libcurl on, as
   htslib's defaults have it: the `curl` and `curl-wincrypt` rows differ in one htslib commit, so
   this shows whether the NOCRYPT fix is needed;
@@ -124,8 +125,10 @@ The jobs mirror the tool's presubmit task "Run test targets" and its test module
   `check-tests.sh`: every script test PASSED, no other test run. On 9.x and 8.x a failed script
   test fails the job; on rolling the step only reports, so a rolling row's conclusion answers only
   for its build, tests and test module. When the runner's MSYS2 is that shell, the step installs
-  MSYS2's own perl with pacman first, and reports which perl the tests take, its version and its
-  package.
+  MSYS2's own perl and diffutils (`diff`, `cmp`) with pacman first, and reports which perl the
+  tests take, its version and its package, and where `diff` and `cmp` were before and after. On
+  Bazel 9 and later an action's PATH holds only MSYS2's and Windows' folders, not Git for Windows'
+  `usr\bin`, whose `diff` and `cmp` the scripts found on 8.x.
 
 A row's facts (the commits it read, the first error of a failed build, the libcurl-on build, the
 script tests' result and the perl they took) are also written as annotations by
