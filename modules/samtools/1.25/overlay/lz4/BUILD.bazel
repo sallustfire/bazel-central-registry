@@ -2,6 +2,13 @@ load("@package_metadata//licenses/rules:license.bzl", "license")
 load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 
+# lz4 1.8.0's lib/LICENSE, lz4.h and lz4.c, where samtools added void to two empty parameter lists,
+# so samtools' metadata is listed beside lz4's.
+package(default_package_metadata = [
+    ":lz4_metadata",
+    "//:package_metadata",
+])
+
 license(
     name = "lz4_license",
     kind = "@package_metadata//licenses/spdx:BSD-2-Clause",
@@ -14,28 +21,10 @@ package_metadata(
     purl = "pkg:github/lz4/lz4@1.8.0",  # LZ4_VERSION_MAJOR, _MINOR and _RELEASE in lz4.h
 )
 
-filegroup(
-    name = "lz4_srcs",
-    srcs = ["lz4.c"],
-    applicable_licenses = [
-        ":lz4_metadata",
-        "//:package_metadata",
-    ],
-)
-
-filegroup(
-    name = "lz4_hdrs",
-    srcs = ["lz4.h"],
-    applicable_licenses = [
-        ":lz4_metadata",
-        "//:package_metadata",
-    ],
-)
-
 cc_library(
     name = "lz4",
-    srcs = [":lz4_srcs"],
-    hdrs = [":lz4_hdrs"],
+    srcs = ["lz4.c"],
+    hdrs = ["lz4.h"],
     includes = ["."],
     local_defines = select({
         "@platforms//os:windows": ["_XOPEN_SOURCE=700"],

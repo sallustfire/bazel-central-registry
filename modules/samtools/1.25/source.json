@@ -15,7 +15,7 @@
         "bcr_test/idxstats.expected": "sha256-ovp5vYM34cnn6tJXLHY0+rXr5+/7siQSV27AuhQ5UQI=",
         "bcr_test/reads.sam": "sha256-1W8qiBsU3Xlane3AFN8+l2fVN4A6KTW9GnmW0AMvdLg=",
         "bcr_test/reference.fa": "sha256-hiyyA1RX3pM7QuL0FxIqEwq8KJBcydVw2C1QmLh6S14=",
-        "lz4/BUILD.bazel": "sha256-4T24X4oUcju6Z21zWYavIu7QeHi/s4KcFejUQ7MzDI4=",
+        "lz4/BUILD.bazel": "sha256-H2avatryco12Vua65LtFbf/Z/QHoBG/YGY1gs7k03zg=",
         "misc/BUILD.bazel": "sha256-KP882OW5hmdhiit4cppe2fXmg7AdxJeC3y19NM7P+4M=",
         "test/BUILD.bazel": "sha256-uIPi5Rb3NYN/aRGQG9qpT3+0MlwkOp9QNKa/Zkm7JgQ=",
         "test/flag_wiring.c": "sha256-uwnvclrmbGwGgPeui1p1dmWinKAJI3WELSPX5m1gyyI=",
