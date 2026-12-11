@@ -1,7 +1,7 @@
 """Reads `bazel aquery --output=jsonproto` of C/C++ compiles and fails unless the hermetic clang ran
 every one, for the MinGW-w64 target.
 
-Usage: compiles.py AQUERY_JSON
+Usage: compiles.py AQUERY_JSON [--require REPO,...]
 
 Counts compiles per repository and configuration (target or exec), prints the compiler each
 action runs and the target each names, and exits non-zero when:
@@ -10,7 +10,8 @@ action runs and the target each names, and exits non-zero when:
   repository (a host compiler, MSYS2's included, fails it);
 - any compile does not name the target x86_64-w64-windows-gnu;
 - htslib, or one of the dependencies it is built with here (zlib, bzip2, xz, libdeflate, tre),
-  has no compile in the target configuration.
+  has no compile in the target configuration; with --require, each repository it names, in
+  place of that list (samtools' and bcftools' rows name the tool too).
 
 On a Windows runner the exec configuration is Windows too, so its compiles (genrule and checker
 tools) must pass the same test. On a Linux dry run they are made by the host's compiler, for
@@ -54,7 +55,13 @@ def hermetic(prog):
 
 
 def main():
-    with open(sys.argv[1], encoding="utf-8") as f:
+    args = sys.argv[1:]
+    required = REQUIRED
+    if len(args) == 3 and args[1] == "--require":
+        required = tuple(r for r in args[2].split(",") if r)
+    elif len(args) != 1:
+        sys.exit("usage: compiles.py AQUERY_JSON [--require REPO,...]")
+    with open(args[0], encoding="utf-8") as f:
         d = json.load(f)
     cfg = {c["id"]: c for c in d.get("configuration", [])}
     tgt = {t["id"]: t["label"] for t in d.get("targets", [])}
@@ -93,15 +100,17 @@ def main():
         bad.append("%d %s compiles of %s not by the hermetic clang: %s" % (k, kind, repo, prog))
     for (repo, kind, t), k in sorted(bad_triple.items(), key=lambda x: str(x[0])):
         bad.append("%d %s compiles of %s not for %s: %s" % (k, kind, repo, TRIPLE, t))
-    missing = [r for r in REQUIRED if not n[(r, "target")]]
+    missing = [r for r in required if not n[(r, "target")]]
     if missing:
         bad.append("no target compiles for: %s" % ", ".join(missing))
     if bad:
         for b in bad:
             print("::error::" + b)
         sys.exit(1)
-    print("The hermetic clang ran all %d compiles, for %s, htslib's %d among them; %d in the exec "
-          "configuration" % (total, TRIPLE, n[("htslib", "target")],
+    among = ("htslib's %d" % n[("htslib", "target")] if required == REQUIRED
+             else ", ".join("%s %d" % (r, n[(r, "target")]) for r in required))
+    print("The hermetic clang ran all %d compiles, for %s, %s among them; %d in the exec "
+          "configuration" % (total, TRIPLE, among,
                              sum(k for (_, kind), k in n.items() if kind == "exec")))
 
 

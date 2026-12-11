@@ -1,9 +1,9 @@
-# MinGW probe: htslib 1.25 on Windows runners with a hermetic LLVM toolchain
+# MinGW probe: htslib, samtools and bcftools 1.25 on Windows runners with a hermetic LLVM toolchain
 
 A CI probe, not a module draft. This branch holds only a GitHub Actions workflow, a small consumer
-and the checks it runs. When this branch is pushed, the workflow builds and tests htslib 1.25 as
-MinGW-w64 (`x86_64-w64-windows-gnu`) on `windows-latest` runners, on Bazel 9.x, 8.x and rolling,
-one job each.
+and the checks it runs. When this branch is updated on the fork, the workflow builds and tests
+htslib, samtools and bcftools 1.25 as MinGW-w64 (`x86_64-w64-windows-gnu`) on `windows-latest`
+runners, on Bazel 9.x, 8.x and rolling: nine jobs, one per module and release.
 
 ## Why
 
@@ -59,5 +59,41 @@ reuses the build. When a step fails, the job uploads the test logs and each modu
 TEST_TMPDIR, where the test launcher leaves the output it compared, as the artifact
 `testlogs-bazel-<version>`.
 
-To test another commit, change `HTSLIB_REGISTRY_COMMIT` in
-`.github/workflows/htslib-mingw-llvm-probe.yml` and push again. Delete the branch when done.
+## samtools and bcftools 1.25 (`samtools/`, `bcftools/`, `tools/`)
+
+From this fork's `samtools-1.25-on-d0e43f9e` and `bcftools-1.25-on-d0e43f9e` commits pinned in the
+workflow: each is the `htslib-1.25` head d0e43f9e with the tool on top, and each tool job reads its
+own commit alone, whose htslib entry is d0e43f9e's (without the tabix fix above, which changes only
+one of htslib's own tests). A fresh consumer names the tool and htslib, with the same toolchain.
+The jobs mirror the tool's presubmit task "Run test targets" and its test module, and:
+
+- pass `--@htslib//:libcurl=false`, as the htslib job does, and for samtools
+  `--@samtools//:curses=false`: the ncurses module's headers are configured for Linux
+  (`curses.priv.h` includes `<poll.h>`), so ncurses doesn't compile for MinGW-w64. A report-only
+  step builds samtools with curses on;
+- check the compiler as above, naming the tool among the repositories that must have compiles;
+- compare the tool's `config.h` with the header upstream's configure writes for MinGW-w64
+  (`samtools/config.h.mingw-x86_64-without-curses`, `bcftools/config.h.mingw-x86_64-default`), with
+  each tool's `config_diff.py`, which reuses htslib's;
+- run the tool's tests and check each by name with `check-tests.sh`. On a Windows host the module's
+  own commit makes some of them incompatible, and the job expects exactly those to be skipped:
+  for samtools `flag_wiring` and `exec_flag_wiring` (no `fork`), `test_pl` and the six regression
+  runs (script tests, marked incompatible with Windows); for bcftools `flag_wiring`, `test_pl`, and
+  five plugin smoke tests whose genrules name a plugin's `.so` target, incompatible with Windows,
+  where the module builds `.dll` plugins. The genrules build their tools for the exec platform, so
+  those five drop out on a Windows host alone; a cross-build from Linux keeps them. samtools runs
+  17 of its 26 tests, bcftools 7 of its 14;
+- check that the tool's and htslib's registry files came from the tool's pinned commit;
+- run the tool's test module with the toolchain added: samtools 3 of 3, bcftools 2 of 4 (its two
+  fill-tags tests name the `.so` plugin too);
+- report, without failing, the script tests with the Windows marker lifted
+  (`tools/unmark_script_tests.py` edits a copy of the fetched module, which `--override_module`
+  stands in for it): whether on a Windows host they build, with the prebuilt launcher Bazel takes
+  there, and run, with the bash, perl and POSIX tools of the shell Bazel uses.
+
+When a step fails, or the script tests fail, the job uploads the test logs as
+`testlogs-<tool>-bazel-<version>`.
+
+To test other commits, change the `*_REGISTRY_COMMIT` lines in
+`.github/workflows/htslib-mingw-llvm-probe.yml` and update the branch again. Delete the branch
+when done.
