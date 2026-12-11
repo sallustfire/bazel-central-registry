@@ -1,6 +1,7 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@package_metadata//licenses/rules:license.bzl", "license")
 load("@package_metadata//purl:purl.bzl", "purl")
 load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
@@ -243,19 +244,22 @@ cc_library(
     ]
 ]
 
-# Upstream's test-amalgamation: the library's three sources as one file, which must compile as
-# C90 without a warning. The file isn't linked anywhere.
-genrule(
+# Upstream's test-amalgamation: the library's three sources as one translation unit, which must
+# compile as C90 without a warning. Upstream joins them with cat; here a file includes each, in the
+# same order, so the compiler reads the same code as one unit, and no shell has to write the file,
+# so Windows needs no bash for it. The file isn't linked anywhere.
+write_file(
     name = "lz4_all_c",
     testonly = True,
+    out = "lz4_all.c",
     # do not sort: upstream's order
-    srcs = [
-        "lib/lz4.c",
-        "lib/lz4hc.c",
-        "lib/lz4frame.c",
+    content = [
+        "#include \"lib/lz4.c\"",
+        "#include \"lib/lz4hc.c\"",
+        "#include \"lib/lz4frame.c\"",
+        # The newline that ends the file, which C90 asks for.
+        "",
     ],
-    outs = ["lz4_all.c"],
-    cmd = "cat $(SRCS) > $@",
 )
 
 cc_library(
@@ -289,6 +293,12 @@ cc_library(
         ":lz4_frame",
         ":lz4_hc",
         ":lz4_xxhash_include",
+    ],
+    # Reached by the file's includes, from the module's root.
+    textual_hdrs = [
+        "lib/lz4.c",
+        "lib/lz4frame.c",
+        "lib/lz4hc.c",
     ],
     visibility = ["//visibility:private"],
 )

@@ -3,7 +3,7 @@
     "integrity": "sha256-aD/tCKhErQEhljgeQLrfgMC75JYpWXYUFtQcnmfXfsc=",
     "strip_prefix": "lz4-1.11.1",
     "overlay": {
-        "BUILD.bazel": "sha256-T76XUG4eBT5iOePhXNH6a5qw3OVNQ+FYsaDjlldQOXY=",
+        "BUILD.bazel": "sha256-rZR8OkrBFazG3l080VROAQ5fmhETUA06iDvHEKfDqWU=",
         "MODULE.bazel": "sha256-yBtW/yQx3Z+AZOi3EyD1zo4+Be7IYqaG0lDw0ZfE4H8=",
         "programs/BUILD.bazel": "sha256-7fHQID1KNJlgS08dmrQ7Q4Uq3iBsBlOrdyAjdzSQYls=",
         "tests/BUILD.bazel": "sha256-6aRRjHtOdljtn0m8UVNeMK68RgDRSWH3o6z3l3gsIuI="
