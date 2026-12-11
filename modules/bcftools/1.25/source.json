@@ -8,7 +8,7 @@
     "patch_strip": 1,
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
-        "BUILD.bazel": "sha256-BT2zWW6ZoB3DOzTrk4Rmu08JAqmVU8ybQO1y6g9mJgw=",
+        "BUILD.bazel": "sha256-RE3+sneOJnnnI2GreRH/VQVgw5F5aidusT1K8Zwflvo=",
         "LICENSE.edlib": "sha256-k9UKQsItzPeXqJM1Pl7sWmkadnptEX6eBG1Elss4ADo=",
         "LICENSE.klib": "sha256-yskU1CRNUBt82SWk1zigdR09ZaIxPIfOd+H2YNb6TW0=",
         "LICENSE.uthash": "sha256-83b8Qqc5N3wrUrPg+xWfTibnT+oQvV1aWCx1tEyQxD0=",

@@ -481,13 +481,11 @@ cc_library(
 )
 
 cc_library(
-    name = "ploidy",
-    srcs = ["ploidy.c"],
+    name = "regidx",
+    srcs = ["regidx.c"],
     implementation_deps = [
         ":headers",
         ":htslib_headers",
-        # ploidy.c calls it; plugins/fixploidy.so compiles both (plugins/fixploidy.mk).
-        ":regidx",
     ],
     linkstatic = True,
     target_compatible_with = _SO_PLUGINS_ONLY,
@@ -495,11 +493,13 @@ cc_library(
 )
 
 cc_library(
-    name = "regidx",
-    srcs = ["regidx.c"],
+    name = "ploidy",
+    srcs = ["ploidy.c"],
     implementation_deps = [
         ":headers",
         ":htslib_headers",
+        # ploidy.c calls it; plugins/fixploidy.so compiles both (plugins/fixploidy.mk).
+        ":regidx",
     ],
     linkstatic = True,
     target_compatible_with = _SO_PLUGINS_ONLY,
