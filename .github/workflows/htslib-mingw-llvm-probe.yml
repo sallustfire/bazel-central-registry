@@ -125,7 +125,10 @@ jobs:
 
       # The platform is the llvm module's x86_64 Windows platform, whose ABI is GNU (MinGW-w64). With
       # Bazel's host C++ toolchain detection off, no compiler of the runner's can stand in for the
-      # hermetic one: a configuration it does not cover fails at analysis.
+      # hermetic one: a configuration it does not cover fails at analysis. The runner runs what it
+      # builds, so the same platform is an execution platform too: Bazel detects the runner as
+      # Windows on x86_64 alone, without the platform's GNU ABI constraint, and from Bazel 9 a test
+      # other than a cc_test runs only on an execution platform with every constraint of the target.
       - name: Write the consumer's registry and platform settings
         run: |
           R="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$HTSLIB_REGISTRY_COMMIT"
@@ -135,6 +138,7 @@ jobs:
             echo "common --lockfile_mode=update"
             echo "common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1"
             echo "common --platforms=@llvm//platforms:windows_x86_64"
+            echo "common --extra_execution_platforms=@llvm//platforms:windows_x86_64"
             echo "build --verbose_failures"
           } | tee "$W/consumer/.bazelrc"
           # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
@@ -459,7 +463,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       # A fresh consumer that names the tool and htslib (only so that it may pass htslib's flag), with
-      # the htslib job's toolchain, and reads the registry from the tool's commit alone.
+      # the htslib job's toolchain and platforms, and reads the registry from the tool's commit alone.
       - name: Write a fresh consumer of the module
         working-directory: ${{ env.W }}/consumer
         run: |
@@ -477,6 +481,7 @@ jobs:
             echo "common --lockfile_mode=update"
             echo "common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1"
             echo "common --platforms=@llvm//platforms:windows_x86_64"
+            echo "common --extra_execution_platforms=@llvm//platforms:windows_x86_64"
             echo "build --verbose_failures"
           } > .bazelrc
           cat MODULE.bazel .bazelrc

@@ -23,6 +23,17 @@ host C++ toolchain (Microsoft's, MSYS2's or the image's MinGW GCC) to fall back 
 and C++ compile of htslib and its dependencies, in the target and the exec configuration, for
 `x86_64-w64-windows-gnu`. MSYS2's bash is still Bazel's shell for genrules and shell actions.
 
+The target platform is `@llvm//platforms:windows_x86_64`, and the consumers also register it as an
+execution platform (`--extra_execution_platforms`). Bazel detects the runner as Windows on x86_64
+alone, while the llvm module's Windows platforms also state their ABI
+(`@llvm//constraints/windows/abi:gnu`); the runner's detected platform takes that setting's default,
+`unconstrained`, which the toolchain maps to the same MinGW-w64 target. From Bazel 9, a test whose
+rule has no `test` execution group of its own (every test here but `cc_test`) runs only on an
+execution platform with all of the target platform's constraints, so without the registration each
+such test fails with "No matching toolchain found for type
+@bazel_tools//tools/test:default_test_toolchain_type", whose message names this remedy. The runner
+does run the programs it builds, so the registration states a fact about it.
+
 Bazel 8.0.0, htslib's declared floor, is not in the matrix: llvm 0.8.27's MODULE.bazel does not load
 on 8.0.0 or 8.1.x (`repo_name = None`), and on 8.2 to 8.4 a module extension in its graph
 (`windows_support`'s `msvc_runtime`) fails. Its graph resolves from 8.5.0, the release its README
