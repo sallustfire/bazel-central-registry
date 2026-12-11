@@ -18,14 +18,25 @@ diff_test(
     file2 = "calls.vcf",
 )
 
+# The fill-tags plugin by the file name of the platform it runs on: a .dll on Windows, a .so
+# elsewhere. As a genrule's tool it is configured for the exec platform, where bcftools loads it,
+# and its select() reads that platform rather than the target's.
+alias(
+    name = "fill_tags_plugin",
+    actual = select({
+        "@platforms//os:windows": "@bcftools//plugins:fill-tags.dll",
+        "//conditions:default": "@bcftools//plugins:fill-tags.so",
+    }),
+)
+
 genrule(
     name = "fill_tags_by_path_run",
     srcs = ["calls.vcf"],
     outs = ["calls.fill_tags_by_path.vcf"],
-    cmd = "$(execpath @bcftools) +$(execpath @bcftools//plugins:fill-tags.so) --no-version $(execpath calls.vcf) -- -t AN,AC > $@",
+    cmd = "$(execpath @bcftools) +$(execpath :fill_tags_plugin) --no-version $(execpath calls.vcf) -- -t AN,AC > $@",
     tools = [
         "@bcftools",
-        "@bcftools//plugins:fill-tags.so",
+        ":fill_tags_plugin",
     ],
 )
 
@@ -40,10 +51,10 @@ genrule(
     name = "fill_tags_by_variable_run",
     srcs = ["calls.vcf"],
     outs = ["calls.fill_tags_by_variable.vcf"],
-    cmd = "p=$(execpath @bcftools//plugins:fill-tags.so); BCFTOOLS_PLUGINS=$${p%/*} $(execpath @bcftools) +fill-tags --no-version $(execpath calls.vcf) -- -t AN,AC > $@",
+    cmd = "p=$(execpath :fill_tags_plugin); BCFTOOLS_PLUGINS=$${p%/*} $(execpath @bcftools) +fill-tags --no-version $(execpath calls.vcf) -- -t AN,AC > $@",
     tools = [
         "@bcftools",
-        "@bcftools//plugins:fill-tags.so",
+        ":fill_tags_plugin",
     ],
 )
 
@@ -54,11 +65,13 @@ diff_test(
     file2 = "fill-tags.expected.vcf",
 )
 
-# plugin -l lists only the plugins it can load, so one that fails to load drops out of the list.
+# plugin -l lists only the plugins it can load, so one that fails to load drops out of the list. It
+# prints with C stdio, which ends each line with CRLF on Windows, where stdout starts in text mode;
+# the CRs are dropped, as upstream's test.pl turns CRLF into LF before it compares.
 genrule(
     name = "plugin_list_run",
     outs = ["plugin-l.out"],
-    cmd = "set -- $(execpaths @bcftools//plugins:all); BCFTOOLS_PLUGINS=$${1%/*} $(execpath @bcftools) plugin -l > $@",
+    cmd = "set -- $(execpaths @bcftools//plugins:all); BCFTOOLS_PLUGINS=$${1%/*} $(execpath @bcftools) plugin -l | tr -d '\\r' > $@",
     tools = [
         "@bcftools",
         "@bcftools//plugins:all",
