@@ -1,61 +1,65 @@
-# A CI probe, not a module draft. It builds and tests the four modules from this fork on GitHub's
-# Arm Linux runners (ubuntu-24.04-arm), which no earlier run covered: GCC and GNU binutils for
-# aarch64 and glibc on Arm. The modules' presubmits list ubuntu2404_arm64, and htscodecs and htslib
-# carry Arm code that no other platform of theirs compiles this way: htscodecs' rANS 32x16 NEON
-# codec and its run-time check for it (getauxval on Linux, a fixed answer on macOS), and htslib's
-# NEON nibble2base, which it selects at start-up only where configure found getauxval and
-# constructor attributes. On Apple Silicon both build with Apple clang and take macOS's branch.
+# A CI probe, not a module draft. It builds and tests htslib 1.25 as the fork's htslib-1.25 branch
+# has it (commit d0e43f9e: htscodecs bundled, Bazel 8.0.0 or newer, no Windows), and samtools and
+# bcftools 1.25 restacked on that commit, on GitHub's Arm Linux runners (ubuntu-24.04-arm): GCC and
+# GNU binutils for aarch64 and glibc on Arm. The modules' presubmits list ubuntu2404_arm64, and
+# htslib carries Arm code that no other platform of its compiles this way: the bundled htscodecs'
+# rANS 32x16 NEON codec and its run-time check for it (getauxval on Linux, a fixed answer on
+# macOS), and htslib's NEON nibble2base, which it selects at start-up only where configure found
+# getauxval and constructor attributes. On Apple Silicon both build with Apple clang and take
+# macOS's branch. The ci-probe/linux-arm-1.25 branch keeps testing the earlier drafts, with
+# htscodecs as a module.
 #
 # Each job is one row of a module's own presubmit.yml on ubuntu2404_arm64: its run_tests task, with
-# that task's flags and targets, then its bcr_test_module task. Two extra rows build every flag
-# false, an arm the presubmits run only on x86 Linux, as the macOS probe does. The registry is the
-# module branch's commit, pinned below, read over HTTPS ahead of the public registry, as the
-# registry's own presubmit and any consumer would read it; the htslib, samtools and bcftools rows
-# read the htscodecs branch's commit second, since their htslib takes htscodecs as a module of its
-# own and neither the branch nor the BCR carries it. The pins are the macOS probe's, so both
-# probes test the same four drafts.
+# that task's flags and targets, then its bcr_test_module task. One extra row builds htslib with
+# every flag false, an arm its presubmit runs only on x86 Linux, as the macOS probe does. The
+# registry is the module branch's commit, pinned below, read over HTTPS ahead of the public
+# registry, as the registry's own presubmit and any consumer would read it. No htscodecs registry
+# is read: this htslib needs none, and each row checks that no htscodecs module is in its graph.
+# The pins are the macOS probe's on ci-probe/macos-1.25-on-d0e43f9e, so both probes test the same
+# three modules.
 #
 # Bazel is pinned to 9.3.3, the newest release on the 9.x track when this was written, and to
-# 7.4.0, the modules' declared floor. Test timeouts are the modules' own, as the registry runs them;
+# 8.0.0, the modules' declared floor. Test timeouts are the modules' own, as the registry runs them;
 # the Test step lists each test's time so the margin to its limit shows. The job limit, 180
 # minutes, leaves room for the slowest row (bcftools: BoringSSL, curl and its test script).
 #
 # It sits on a branch of its own, made from the fork's main with this one file added, so it shares
-# no file or branch with the macOS, MSVC or config.h probes. Its concurrency group is its own and
-# keeps a run that is going: a newer run on this branch waits for it, and a re-run of an older one
-# waits too rather than cancelling the newer. No workflow from main runs on such a push. It uses no
-# secret, and its token can only read (the last job also reads this run's list of jobs).
-name: Linux Arm probe (htscodecs 1.6.7, htslib, samtools, bcftools 1.25)
+# no file or branch with the other probes. Its concurrency group is its own, never that of the
+# ci-probe/linux-arm-1.25 runs, and keeps a run that is going: a newer run on this branch waits for
+# it, and a re-run of an older one waits too rather than cancelling the newer. No workflow from main
+# runs on such a push. It uses no secret, and its token can only read (the last job also reads this
+# run's list of jobs).
+name: Linux Arm probe on htslib-1.25 d0e43f9e (htslib, samtools, bcftools 1.25)
 
 on:
   push:
     branches:
-      - ci-probe/linux-arm-1.25
+      - ci-probe/linux-arm-1.25-on-d0e43f9e
 
 permissions:
   contents: read
 
 concurrency:
-  group: linux-arm-probe-${{ github.ref }}
+  group: linux-arm-probe-on-d0e43f9e-${{ github.ref }}
   cancel-in-progress: false
 
 env:
-  # The registry commits under test: each module branch's head on this fork, pinned, the same four
-  # that the macOS probe pins.
-  # htscodecs-1.6.7-upstream-drivers: htscodecs 1.6.7 with upstream's six test scripts on top as
-  # sh_tests in @htscodecs//tests. The htslib, samtools and bcftools rows read it too, after their
-  # own commit.
-  HTSCODECS_REGISTRY_COMMIT: 35587cc6474d53f36d42936810f83a84f4c259bf
-  # htslib-1.25-upstream-drivers: htslib built against the htscodecs module, with upstream's eight
-  # script-driven test suites (test.pl and the seven .tst drivers) as sh_tests in @htslib//test,
-  # and its registry test module asking for rules_cc 0.2.22, the version its graph resolves.
-  HTSLIB_REGISTRY_COMMIT: c7acbd313541e7ff6963fe68fe17666a6dc55579
-  # samtools-1.25-unbundled-drivers: samtools on the htscodecs-based htslib 1.25, with upstream's
-  # test.pl and six regression runs as tests in @samtools//test.
-  SAMTOOLS_REGISTRY_COMMIT: 6393401636416124b5c50735ae4e14f44e7a4fad
-  # bcftools-1.25-unbundled-drivers: bcftools on the same htslib 1.25, with upstream's test.pl as a
-  # test in @bcftools//test, with the long timeout (900 seconds, in place of 300).
-  BCFTOOLS_REGISTRY_COMMIT: d433fe4efccf5c3e4c798dae16d0c01da6e24991
+  # The registry commits under test, pinned, the same three that the macOS probe pins.
+  # d0e43f9e is the head of this fork's htslib-1.25 branch and of its registry pull request,
+  # bazelbuild/bazel-central-registry#12321, and the htslib@1.25 commit that samtools and bcftools
+  # below are restacked on: htslib with its own bundled copy of htscodecs (no htscodecs module),
+  # which it links with -lpthread, bazel_compatibility >=8.0.0 and no Windows support. Its registry
+  # needs nothing else from this fork.
+  HTSLIB_REGISTRY_COMMIT: d0e43f9e3d4457819c7a95fa84664da8913de032
+  # samtools-1.25-on-d0e43f9e: that htslib commit, then samtools@1.25 with upstream's test.pl and
+  # six regression runs as tests in @samtools//test, no configure probe for a library the build
+  # graph supplies (curses, zlib, regcomp on Windows), and its floor raised to Bazel 8.0.0, the
+  # oldest this htslib resolves on. Its registry carries the htslib entry too, so it is read alone.
+  SAMTOOLS_REGISTRY_COMMIT: 9e54a0c54e609c1a0a1f3d92a2accdbb0bf1ee5a
+  # bcftools-1.25-on-d0e43f9e: the same htslib commit, then bcftools@1.25 with upstream's test.pl
+  # as a test in @bcftools//test, with the long timeout (900 seconds, in place of 300), and its
+  # floor raised to Bazel 8.0.0. Read alone, as samtools'.
+  BCFTOOLS_REGISTRY_COMMIT: 1782ab9791877639cda3e3b18e4629dc986ad499
   # Bazelisk, always this release, checked against these SHA-256 sums (amd64 only for a run of the
   # step scripts off a runner).
   BAZELISK_VERSION: v1.28.1
@@ -70,14 +74,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [htscodecs, htslib, samtools, bcftools]
+        module: [htslib, samtools, bcftools]
         runner: [ubuntu-24.04-arm]
         # The newest release and the modules' declared floor.
-        bazel: ["9.3.3", "7.4.0"]
+        bazel: ["9.3.3", "8.0.0"]
         flags: [defaults]
-        # Every flag false (bzip2 among them), as the presubmits' x86-only flags_off tasks.
+        # Every flag false, as htslib's presubmit's x86-only flags_off task.
         include:
-          - { module: htscodecs, runner: ubuntu-24.04-arm, bazel: "9.3.3", flags: flags-off }
           - { module: htslib, runner: ubuntu-24.04-arm, bazel: "9.3.3", flags: flags-off }
     defaults:
       run:
@@ -98,30 +101,26 @@ jobs:
 
       - name: Choose the presubmit row (registries, flags, targets)
         run: |
-          CXX17="--cxxopt=-std=c++17 --host_cxxopt=-std=c++17"
+          # No C++17 flags: on Bazel 8.0.0 and later every C++ compile in these graphs (BoringSSL's,
+          # through htslib's libcurl arm) already gets -std=c++17, and no presubmit passes them.
           # OFF_SKIPPED: how many of the module's tests are incompatible with every flag false.
           OFF_SKIPPED=0
           case "$MODULE" in
-            htscodecs)
-              VERSION=1.6.7; PINS="$HTSCODECS_REGISTRY_COMMIT"; TESTS=7
-              FLAGS=""; TM_FLAGS=""
-              OFF="--@htscodecs//:bz2=false"; OFF_SKIPPED=2 ;;
             htslib)
-              VERSION=1.25; PINS="$HTSLIB_REGISTRY_COMMIT $HTSCODECS_REGISTRY_COMMIT"; TESTS=30
-              FLAGS="$CXX17"; TM_FLAGS=""
+              VERSION=1.25; PINS="$HTSLIB_REGISTRY_COMMIT"; TESTS=22
+              FLAGS=""; TM_FLAGS=""
               OFF="--@htslib//:bz2=false --@htslib//:lzma=false --@htslib//:libdeflate=false --@htslib//:libcurl=false" ;;
             samtools)
-              VERSION=1.25; PINS="$SAMTOOLS_REGISTRY_COMMIT $HTSCODECS_REGISTRY_COMMIT"; TESTS=26
-              FLAGS="$CXX17"; TM_FLAGS="--host_cxxopt=-std=c++17"
+              VERSION=1.25; PINS="$SAMTOOLS_REGISTRY_COMMIT"; TESTS=26
+              FLAGS=""; TM_FLAGS=""
               OFF="--@samtools//:curses=false" ;;
             bcftools)
-              VERSION=1.25; PINS="$BCFTOOLS_REGISTRY_COMMIT $HTSCODECS_REGISTRY_COMMIT"; TESTS=14
-              FLAGS="$CXX17"; TM_FLAGS="--host_cxxopt=-std=c++17"
+              VERSION=1.25; PINS="$BCFTOOLS_REGISTRY_COMMIT"; TESTS=14
+              FLAGS=""; TM_FLAGS=""
               OFF="--@bcftools//:bcftools-plugins=false" ;;
             *) echo "::error::unknown module $MODULE"; exit 1 ;;
           esac
-          # The flags_off tasks set only the module's own flags; htscodecs' test module runs them
-          # too (its flags_off_rolling task), and here every module's does.
+          # The flags_off tasks set only the module's own flags; here the test module runs them too.
           SKIPPED=0
           if [ "$FLAG_SET" = flags-off ]; then FLAGS="$OFF"; TM_FLAGS="$OFF"; SKIPPED="$OFF_SKIPPED"; fi
           W="$RUNNER_TEMP/w"
@@ -231,10 +230,11 @@ jobs:
           echo "--- $H"; tee "$W/config.h" < "$H"
           { echo "- $MODULE config.h, target configuration:"; echo; echo '```'; grep -E '^#' "$W/config.h" || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
-      # The Arm code is easy to lose without a test failing: htscodecs' NEON codec falls back to the
-      # plain 32x16 one, and htslib's nibble2base to the plain loop, wherever a macro or a probe
-      # result is missing. So the objects Bazel built for the target configuration are read for
-      # the code itself and for the run-time checks that select it.
+      # The Arm code is easy to lose without a test failing: the bundled htscodecs' NEON codec falls
+      # back to the plain 32x16 one, and htslib's nibble2base to the plain loop, wherever a macro or
+      # a probe result is missing. So the objects Bazel built for the target configuration are read
+      # for the code itself and for the run-time checks that select it. Every row builds htslib, and
+      # the codecs with it, under htscodecs/htscodecs in htslib's own tree.
       - name: Check the Arm SIMD code is built and selectable
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         working-directory: ${{ env.W }}/consumer
@@ -245,9 +245,10 @@ jobs:
           ext() { ls -d "$B/external/$1+" "$B/external/$1~" 2>/dev/null | sed -n 1p || true; }
           rc=0
           fail() { echo "::error::$*"; rc=1; }
-          # Every row builds htscodecs.
-          HC="$(ext htscodecs)"
-          [ -n "$HC" ] || { echo "::error::no htscodecs outputs under $B/external"; exit 1; }
+          HL="$(ext htslib)"
+          [ -n "$HL" ] || { echo "::error::no htslib outputs under $B/external"; exit 1; }
+          HC="$HL/htscodecs/htscodecs"
+          [ -d "$HC" ] || { echo "::error::no bundled htscodecs outputs under $HL"; exit 1; }
           find "$HC" -name '*.o' \( -name 'rANS_static32x16pr_neon.*' -o -name 'rANS_static4x16pr.*' \) | sort > "$W/hc-objs.txt"
           grep -q '/rANS_static32x16pr_neon\.' "$W/hc-objs.txt" || fail "no object of rANS_static32x16pr_neon.c under $HC"
           grep -q '/rANS_static4x16pr\.' "$W/hc-objs.txt" || fail "no object of rANS_static4x16pr.c under $HC"
@@ -270,32 +271,28 @@ jobs:
             esac
           done < "$W/hc-objs.txt"
           echo "htscodecs objects read:"; sed "s|^$B/||" "$W/hc-objs.txt"
-          if [ "$MODULE" != htscodecs ]; then
-            HL="$(ext htslib)"
-            [ -n "$HL" ] || { echo "::error::no htslib outputs under $B/external"; exit 1; }
-            # nibble2base_neon is built only under BUILDING_SIMD_NIBBLE2BASE, which wants
-            # HAVE_ATTRIBUTE_CONSTRUCTOR, and selected at start-up only with HAVE_GETAUXVAL.
-            find "$HL" -name config.h -path '*private*' | sort > "$W/hl-config.txt"
-            [ -s "$W/hl-config.txt" ] || fail "no htslib config.h under $HL"
-            while IFS= read -r h; do
-              for d in HAVE_GETAUXVAL HAVE_ATTRIBUTE_CONSTRUCTOR; do
-                grep -qxE "#define $d 1" "$h" || fail "$h does not define $d 1"
-              done
-            done < "$W/hl-config.txt"
-            find "$HL" -name 'simd.*o' | sort > "$W/hl-objs.txt"
-            [ -s "$W/hl-objs.txt" ] || fail "no object of simd.c under $HL"
-            while IFS= read -r o; do
-              nm "$o" | awk '{ print $NF }' > "$W/syms.txt"
-              nm -u "$o" | awk '{ print $2 }' > "$W/undef.txt"
-              strings -a "$o" > "$W/strings.txt"
-              grep -qxF nibble2base_neon "$W/syms.txt" || fail "$o has no nibble2base_neon"
-              grep -qxF getauxval "$W/undef.txt" || fail "$o does not call getauxval"
-              grep -qF 'SIMD functions present: nibble2base.' "$W/strings.txt" || fail "$o does not list nibble2base"
-            done < "$W/hl-objs.txt"
-            echo "htslib config.h and objects read:"; sed "s|^$B/||" "$W/hl-config.txt" "$W/hl-objs.txt"
-          fi
+          # nibble2base_neon is built only under BUILDING_SIMD_NIBBLE2BASE, which wants
+          # HAVE_ATTRIBUTE_CONSTRUCTOR, and selected at start-up only with HAVE_GETAUXVAL.
+          find "$HL" -name config.h -path '*private*' | sort > "$W/hl-config.txt"
+          [ -s "$W/hl-config.txt" ] || fail "no htslib config.h under $HL"
+          while IFS= read -r h; do
+            for d in HAVE_GETAUXVAL HAVE_ATTRIBUTE_CONSTRUCTOR; do
+              grep -qxE "#define $d 1" "$h" || fail "$h does not define $d 1"
+            done
+          done < "$W/hl-config.txt"
+          find "$HL" -name 'simd.*o' | sort > "$W/hl-objs.txt"
+          [ -s "$W/hl-objs.txt" ] || fail "no object of simd.c under $HL"
+          while IFS= read -r o; do
+            nm "$o" | awk '{ print $NF }' > "$W/syms.txt"
+            nm -u "$o" | awk '{ print $2 }' > "$W/undef.txt"
+            strings -a "$o" > "$W/strings.txt"
+            grep -qxF nibble2base_neon "$W/syms.txt" || fail "$o has no nibble2base_neon"
+            grep -qxF getauxval "$W/undef.txt" || fail "$o does not call getauxval"
+            grep -qF 'SIMD functions present: nibble2base.' "$W/strings.txt" || fail "$o does not list nibble2base"
+          done < "$W/hl-objs.txt"
+          echo "htslib config.h and objects read:"; sed "s|^$B/||" "$W/hl-config.txt" "$W/hl-objs.txt"
           if [ "$rc" = 0 ]; then V="NEON codec and its getauxval check present"; else V="FAILED"; fi
-          echo "- Arm SIMD code: $V ($(grep -c . "$W/hc-objs.txt" || true) htscodecs objects$( [ "$MODULE" = htscodecs ] || echo ", $(grep -c . "$W/hl-objs.txt" || true) htslib simd objects"))" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Arm SIMD code: $V ($(grep -c . "$W/hc-objs.txt" || true) bundled htscodecs objects, $(grep -c . "$W/hl-objs.txt" || true) htslib simd objects)" >> "$GITHUB_STEP_SUMMARY"
           exit $rc
 
       - name: Record the compiler, archiver and linker Bazel used
@@ -331,10 +328,9 @@ jobs:
           [ "$rc" = 0 ] || exit $rc
           # Every one of the module's tests runs and passes, none skipped or served from a cache:
           # a test that became incompatible on Arm would otherwise drop out with the job green.
-          # htslib's 30 are its 22 and upstream's eight script-driven suites; samtools' 26 its 19,
-          # upstream's test.pl and six regression runs; bcftools' 14 its 13 and upstream's test.pl;
-          # htscodecs' 7 its varint and upstream's six test scripts. With every flag false, the
-          # two of those scripts that need bzip2, arith.test and tok3.test, are the only skipped.
+          # htslib's 22 are the module's own; samtools' 26 its 19, upstream's test.pl and six
+          # regression runs; bcftools' 14 its 13 and upstream's test.pl. With every flag false,
+          # htslib runs all 22 too.
           RUN=$((TESTS - SKIPPED))
           if [ "$SKIPPED" = 0 ]; then WANT="Executed $TESTS out of $TESTS tests: $TESTS tests pass."
           else WANT="Executed $RUN out of $TESTS tests: $RUN tests pass and $SKIPPED were skipped."; fi
@@ -409,9 +405,8 @@ jobs:
           fi
           exit $rc
 
-      # The module comes from its own commit; so does the htslib that samtools and bcftools build
-      # on, and, for every row but htscodecs' own, htscodecs from its commit: a tool row that built
-      # an htslib with the bundled codecs would read no htscodecs entry at all.
+      # The module comes from its own commit, and so does the htslib that samtools and bcftools
+      # build on; no row's graph holds an htscodecs module, since this htslib bundles the codecs.
       - name: Check the registry files came from the pinned commits
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         working-directory: ${{ env.W }}/consumer
@@ -420,12 +415,19 @@ jobs:
           set -- $PINS
           CHECKS="$MODULE/$VERSION=$1"
           case "$MODULE" in samtools|bcftools) CHECKS="$CHECKS htslib/1.25=$1" ;; esac
-          case "$MODULE" in htscodecs) ;; *) CHECKS="$CHECKS htscodecs/1.6.7=$HTSCODECS_REGISTRY_COMMIT" ;; esac
           # shellcheck disable=SC2086 # the checks are a word list.
           python3 - "MODULE.bazel.lock" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/" $CHECKS <<'PY'
-          import json, sys
+          import json, os, re, sys
           hashes = json.load(open(sys.argv[1])).get("registryFileHashes", {})
           bad = []
+          # This htslib bundles its own htscodecs: no registry file of an htscodecs module may have
+          # been read, and the resolved graph may hold no htscodecs module.
+          read = [u for u, v in hashes.items() if v and v != "not found" and "/modules/htscodecs/" in u]
+          graph = open(os.path.join(os.environ["W"], "graph.txt")).read()
+          if read or re.search(r"\bhtscodecs@", graph):
+              bad.append("an htscodecs module is in the graph: %r" % (read or "see graph.txt"))
+          else:
+              print("htscodecs: no module in the graph and no registry file read")
           for check in sys.argv[3:]:
               entry, pin = check.split("=")
               want = sys.argv[2] + pin + "/"
