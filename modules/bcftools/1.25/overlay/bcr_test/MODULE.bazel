@@ -1,5 +1,6 @@
 bazel_dep(name = "bcftools")
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
+bazel_dep(name = "platforms", version = "0.0.9")
 
 local_path_override(
     module_name = "bcftools",

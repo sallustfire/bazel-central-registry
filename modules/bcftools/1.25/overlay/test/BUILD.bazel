@@ -36,6 +36,33 @@ cc_test(
 # Smoke tests: each runs one bcftools command or plugin on upstream's test data and compares the
 # output with the file upstream's test.pl expects. The genrules build bcftools and its plugins for
 # the exec configuration, which takes this module's flags but not --dynamic_mode.
+#
+# On Windows a program's inherited stdout starts in text mode, so text it prints with C stdio ends
+# each line with CRLF; output written through HTSlib, which switches stdout to binary, doesn't.
+# skylib's diff_test compares byte for byte, while test.pl turns CRLF into LF in both files before
+# it compares (test_cmd). The genrules whose program prints with stdio drop the CRs to match; the
+# expected files hold none.
+
+# The plugins the smoke tests run, by the file name of the platform they run on: a .dll on Windows,
+# a .so elsewhere. Each alias is a genrule's tool, so it is configured for the exec platform, where
+# bcftools loads the plugin, and its select() reads that platform rather than the target's.
+[
+    alias(
+        name = "%s_plugin" % plugin,
+        actual = select({
+            "@platforms//os:windows": "//plugins:%s.dll" % plugin,
+            "//conditions:default": "//plugins:%s.so" % plugin,
+        }),
+        visibility = ["//visibility:private"],
+    )
+    for plugin in [
+        "fill-tags",
+        "fixploidy",
+        "missing2ref",
+        "setGT",
+        "split-vep",
+    ]
+]
 
 genrule(
     name = "view_run",
@@ -71,7 +98,7 @@ genrule(
     name = "query_run",
     srcs = ["filter.regex.vcf"],
     outs = ["smoke/filter.regex.out"],
-    cmd = "$(execpath //:bcftools) query -f '%ID \\t %ANN' -i 'ANN~\"MODIFIER\"' $(execpath filter.regex.vcf) > $@",
+    cmd = "$(execpath //:bcftools) query -f '%ID \\t %ANN' -i 'ANN~\"MODIFIER\"' $(execpath filter.regex.vcf) | tr -d '\\r' > $@",
     tools = ["//:bcftools"],
 )
 
@@ -87,10 +114,10 @@ genrule(
     srcs = ["plugin1.vcf"],
     outs = ["smoke/missing2ref.out"],
     # Through BCFTOOLS_PLUGINS; the other plugin pairs name their plugin by path.
-    cmd = "p=$(execpath //plugins:missing2ref.so); BCFTOOLS_PLUGINS=$${p%/*} $(execpath //:bcftools) +missing2ref --no-version $(execpath plugin1.vcf) > $@",
+    cmd = "p=$(execpath :missing2ref_plugin); BCFTOOLS_PLUGINS=$${p%/*} $(execpath //:bcftools) +missing2ref --no-version $(execpath plugin1.vcf) > $@",
     tools = [
         "//:bcftools",
-        "//plugins:missing2ref.so",
+        ":missing2ref_plugin",
     ],
 )
 
@@ -108,10 +135,10 @@ genrule(
         "fill-tags.smpl.1.vcf",
     ],
     outs = ["smoke/fill-tags.smpl.1.out"],
-    cmd = "$(execpath //:bcftools) +$(execpath //plugins:fill-tags.so) --no-version $(execpath fill-tags.smpl.1.vcf) -- -S $(execpath fill-tags.smpl.1.txt) -t AN,AC > $@",
+    cmd = "$(execpath //:bcftools) +$(execpath :fill-tags_plugin) --no-version $(execpath fill-tags.smpl.1.vcf) -- -S $(execpath fill-tags.smpl.1.txt) -t AN,AC > $@",
     tools = [
         "//:bcftools",
-        "//plugins:fill-tags.so",
+        ":fill-tags_plugin",
     ],
 )
 
@@ -129,10 +156,10 @@ genrule(
         "split-vep.icase.1.vcf",
     ],
     outs = ["smoke/split-vep.icase.1.out"],
-    cmd = "$(execpath //:bcftools) +$(execpath //plugins:split-vep.so) $(execpath split-vep.icase.1.vcf) --csq-field Annotation_Impact -S $(execpath split-vep.icase.1.severity) -s :MODERATE+ -f '%Annotation_Impact\\n' > $@",
+    cmd = "$(execpath //:bcftools) +$(execpath :split-vep_plugin) $(execpath split-vep.icase.1.vcf) --csq-field Annotation_Impact -S $(execpath split-vep.icase.1.severity) -s :MODERATE+ -f '%Annotation_Impact\\n' > $@",
     tools = [
         "//:bcftools",
-        "//plugins:split-vep.so",
+        ":split-vep_plugin",
     ],
 )
 
@@ -147,10 +174,10 @@ genrule(
     name = "setGT_run",
     srcs = ["setGT.2.vcf"],
     outs = ["smoke/setGT.2.out"],
-    cmd = "$(execpath //:bcftools) +$(execpath //plugins:setGT.so) --no-version $(execpath setGT.2.vcf) -- -t a -n i > $@",
+    cmd = "$(execpath //:bcftools) +$(execpath :setGT_plugin) --no-version $(execpath setGT.2.vcf) -- -t a -n i > $@",
     tools = [
         "//:bcftools",
-        "//plugins:setGT.so",
+        ":setGT_plugin",
     ],
 )
 
@@ -169,10 +196,10 @@ genrule(
         "fixploidy.vcf",
     ],
     outs = ["smoke/fixploidy.out"],
-    cmd = "$(execpath //:bcftools) +$(execpath //plugins:fixploidy.so) --no-version $(execpath fixploidy.vcf) -- -s $(execpath fixploidy.samples) -p $(execpath fixploidy.ploidy) > $@",
+    cmd = "$(execpath //:bcftools) +$(execpath :fixploidy_plugin) --no-version $(execpath fixploidy.vcf) -- -s $(execpath fixploidy.samples) -p $(execpath fixploidy.ploidy) > $@",
     tools = [
         "//:bcftools",
-        "//plugins:fixploidy.so",
+        ":fixploidy_plugin",
     ],
 )
 
@@ -188,7 +215,7 @@ diff_test(
 genrule(
     name = "plugin_list_run",
     outs = ["smoke/plugin-lv.out"],
-    cmd = "set -- $(execpaths //plugins:all); BCFTOOLS_PLUGINS=$${1%/*} $(execpath //:bcftools) plugin -lv > $@",
+    cmd = "set -- $(execpaths //plugins:all); BCFTOOLS_PLUGINS=$${1%/*} $(execpath //:bcftools) plugin -lv | tr -d '\\r' > $@",
     tools = [
         "//:bcftools",
         "//plugins:all",
