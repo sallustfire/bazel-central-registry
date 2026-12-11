@@ -12,6 +12,15 @@ load("@rules_cc_autoconf//autoconf:autoconf_linkopts.bzl", "autoconf_linkopts")
 load("@rules_cc_autoconf//autoconf:autoconf_package_info.bzl", "autoconf_package_info")
 load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
+# The unit tests in test/ include them whole.
+exports_files(
+    [
+        "bam_sort.c",
+        "bam_split.c",
+    ],
+    visibility = ["//test:__pkg__"],
+)
+
 license(
     name = "license",
     kind = "@package_metadata//licenses/spdx:MIT",
@@ -76,136 +85,6 @@ bool_flag(
     name = "curses",
     build_setting_default = True,
     visibility = ["//visibility:public"],
-)
-
-cc_binary(
-    name = "samtools",
-    srcs = [
-        # AOBJS (Makefile), in its order.
-        "bam_aux.c",
-        "bam_index.c",
-        "bam_plcmd.c",
-        "sam_view.c",
-        "bam_fastq.c",
-        "bam_cat.c",
-        "bam_md.c",
-        "bam_plbuf.c",
-        "bam_reheader.c",
-        "bam_sort.c",
-        "bam_rmdup.c",
-        "bam_rmdupse.c",
-        "bam_mate.c",
-        "bam_stat.c",
-        "bam_color.c",
-        "bamtk.c",
-        "bam2bcf.c",
-        "sample.c",
-        "cut_target.c",
-        "phase.c",
-        "bam2depth.c",
-        "coverage.c",
-        "padding.c",
-        "bedcov.c",
-        "bamshuf.c",
-        "faidx.c",
-        "dict.c",
-        "stats.c",
-        "stats_isize.c",
-        "bam_flags.c",
-        "bam_split.c",
-        "bam_tview.c",
-        "bam_tview_curses.c",
-        "bam_tview_html.c",
-        "bam_lpileup.c",
-        "bam_quickcheck.c",
-        "bam_addrprg.c",
-        ":picard_srcs",
-        "tmp_file.c",
-        "bam_ampliconclip.c",
-        "amplicon_stats.c",
-        "bam_import.c",
-        "bam_samples.c",
-        ":staden_srcs",
-        "consensus_pileup.c",
-        "reference.c",
-        "reset.c",
-        "cram_size.c",
-        "bam_checksum.c",
-        "bam2bcf.h",
-        "bam_ampliconclip.h",
-        "bam_consensus_tab.h",
-        "bam_lpileup.h",
-        "bam_plbuf.h",
-        "bam_tview.h",
-        "consensus_pileup.h",
-        "sample.h",
-        "splaysort.h",
-        "stats_isize.h",
-        "tmp_file.h",
-    ],
-    linkopts = select({
-        "@rules_cc//cc/compiler:clang-cl": [],
-        "@rules_cc//cc/compiler:msvc-cl": [],
-        # The Makefile links both without a probe.
-        "//conditions:default": [
-            "-lm",
-            "-lpthread",
-        ],
-    }),
-    # configure adds it to CPPFLAGS on MinGW only after its checks, so config.h defines it too,
-    # with the same value.
-    local_defines = select({
-        "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
-        "//conditions:default": [],
-    }),
-    visibility = ["//visibility:public"],
-    deps = [
-        ":config",
-        ":libst",
-        ":linkopts",
-        ":samtools_h_view",
-        ":version",
-        "//lz4",
-        "@htslib",
-        "@zlib",
-    ] + select({
-        ":curses_on": ["@ncurses"],
-        "//conditions:default": [],
-    }) + select({
-        # MinGW has no <regex.h>, which bam_markdup.c, bam_split.c and bam_tview.c include.
-        "@platforms//os:windows": ["@tre//:posix"],
-        "//conditions:default": [],
-    }),
-)
-
-# The Makefile's libst.a, which it links into samtools and never installs.
-cc_library(
-    name = "libst",
-    srcs = [
-        # LIBST_OBJS, in its order.
-        "sam_opts.c",
-        "sam_utils.c",
-        "bedidx.c",
-        "bam.c",
-    ],
-    hdrs = [
-        "bam.h",
-        "bedidx.h",
-        "sam_opts.h",
-        "sam_utils.h",
-        "samtools.h",
-    ],
-    implementation_deps = ["@zlib"],
-    linkstatic = True,
-    local_defines = select({
-        "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
-        "//conditions:default": [],
-    }),
-    visibility = ["//test:__pkg__"],
-    deps = [
-        ":config",
-        "@htslib",
-    ],
 )
 
 config_setting(
@@ -407,6 +286,36 @@ autoconf_linkopts(
     deps = [":configure"],
 )
 
+# The Makefile's libst.a, which it links into samtools and never installs.
+cc_library(
+    name = "libst",
+    srcs = [
+        # LIBST_OBJS, in its order.
+        "sam_opts.c",
+        "sam_utils.c",
+        "bedidx.c",
+        "bam.c",
+    ],
+    hdrs = [
+        "bam.h",
+        "bedidx.h",
+        "sam_opts.h",
+        "sam_utils.h",
+        "samtools.h",
+    ],
+    implementation_deps = ["@zlib"],
+    linkstatic = True,
+    local_defines = select({
+        "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//test:__pkg__"],
+    deps = [
+        ":config",
+        "@htslib",
+    ],
+)
+
 # bam_samples.c includes <samtools.h>, which the Makefile finds through -I. Bazel refuses
 # includes = ["."] in the main repository's root package, and strip_include_prefix = "." builds no
 # include root there on some Bazel versions, so a copy sits in private/, which this library strips.
@@ -423,10 +332,102 @@ cc_library(
     deps = [":libst"],
 )
 
-exports_files(
-    [
+cc_binary(
+    name = "samtools",
+    srcs = [
+        # AOBJS (Makefile), in its order.
+        "bam_aux.c",
+        "bam_index.c",
+        "bam_plcmd.c",
+        "sam_view.c",
+        "bam_fastq.c",
+        "bam_cat.c",
+        "bam_md.c",
+        "bam_plbuf.c",
+        "bam_reheader.c",
         "bam_sort.c",
+        "bam_rmdup.c",
+        "bam_rmdupse.c",
+        "bam_mate.c",
+        "bam_stat.c",
+        "bam_color.c",
+        "bamtk.c",
+        "bam2bcf.c",
+        "sample.c",
+        "cut_target.c",
+        "phase.c",
+        "bam2depth.c",
+        "coverage.c",
+        "padding.c",
+        "bedcov.c",
+        "bamshuf.c",
+        "faidx.c",
+        "dict.c",
+        "stats.c",
+        "stats_isize.c",
+        "bam_flags.c",
         "bam_split.c",
+        "bam_tview.c",
+        "bam_tview_curses.c",
+        "bam_tview_html.c",
+        "bam_lpileup.c",
+        "bam_quickcheck.c",
+        "bam_addrprg.c",
+        ":picard_srcs",
+        "tmp_file.c",
+        "bam_ampliconclip.c",
+        "amplicon_stats.c",
+        "bam_import.c",
+        "bam_samples.c",
+        ":staden_srcs",
+        "consensus_pileup.c",
+        "reference.c",
+        "reset.c",
+        "cram_size.c",
+        "bam_checksum.c",
+        "bam2bcf.h",
+        "bam_ampliconclip.h",
+        "bam_consensus_tab.h",
+        "bam_lpileup.h",
+        "bam_plbuf.h",
+        "bam_tview.h",
+        "consensus_pileup.h",
+        "sample.h",
+        "splaysort.h",
+        "stats_isize.h",
+        "tmp_file.h",
     ],
-    visibility = ["//test:__pkg__"],
+    linkopts = select({
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        # The Makefile links both without a probe.
+        "//conditions:default": [
+            "-lm",
+            "-lpthread",
+        ],
+    }),
+    # configure adds it to CPPFLAGS on MinGW only after its checks, so config.h defines it too,
+    # with the same value.
+    local_defines = select({
+        "@platforms//os:windows": ["_XOPEN_SOURCE=700"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:public"],
+    deps = [
+        ":config",
+        ":libst",
+        ":linkopts",
+        ":samtools_h_view",
+        ":version",
+        "//lz4",
+        "@htslib",
+        "@zlib",
+    ] + select({
+        ":curses_on": ["@ncurses"],
+        "//conditions:default": [],
+    }) + select({
+        # MinGW has no <regex.h>, which bam_markdup.c, bam_split.c and bam_tview.c include.
+        "@platforms//os:windows": ["@tre//:posix"],
+        "//conditions:default": [],
+    }),
 )
