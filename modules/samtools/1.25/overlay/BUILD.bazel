@@ -224,8 +224,9 @@ autoconf(
 
 autoconf_hdr(
     name = "config_h",
-    # strip_include_prefix = "." in the root package builds no include root on some Bazel versions,
-    # so config.h sits in private/, which :config strips.
+    # With config.h in the root package and strip_include_prefix = ".", bam.c failed to compile on
+    # Bazel 8.0.0 ("config.h: No such file or directory"; 9.3.3 built it), so config.h sits in
+    # private/, which :config strips.
     out = "private/config.h",
     template = "config.h.in",
     deps = [":configure"],
@@ -316,9 +317,11 @@ cc_library(
     ],
 )
 
-# bam_samples.c includes <samtools.h>, which the Makefile finds through -I. Bazel refuses
-# includes = ["."] in the main repository's root package, and strip_include_prefix = "." builds no
-# include root there on some Bazel versions, so a copy sits in private/, which this library strips.
+# bam_samples.c includes <samtools.h>, which the Makefile finds through -I. In the main
+# repository's root package, includes = ["."] is refused ("'.' resolves to the workspace root") by
+# Bazel 8.0.0 and by Bazel 9.3.3 with rules_cc 0.2.17, this module's floor (9.3.3 with rules_cc
+# 0.2.30 accepts it), and strip_include_prefix = "." failed for config.h on 8.0.0 (see :config_h),
+# so a copy sits in private/, which this library strips.
 copy_file(
     name = "samtools_h",
     src = "samtools.h",
