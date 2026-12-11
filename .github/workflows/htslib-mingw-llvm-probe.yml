@@ -1,0 +1,274 @@
+# A CI probe, not a module draft. Its Windows jobs build and test htslib 1.25 as MinGW-w64
+# (x86_64-w64-windows-gnu) on GitHub Windows runners, one job per Bazel release, with a hermetic
+# LLVM toolchain that Bazel fetches: the registry's llvm module, 0.8.27 (clang and lld, with the
+# MinGW-w64 runtime on UCRT, compiler-rt, libunwind and libc++ built from source in the build).
+# No compiler of the runner's is used, neither Microsoft's nor MSYS2's nor the image's MinGW GCC:
+# the consumer turns off Bazel's detection of a host C++ toolchain, and a step checks Bazel's own
+# action listing.
+#
+# htslib comes from the commit named below: the fork's htslib-1.25 branch head, which is also the
+# head of the registry pull request for htslib 1.25 (number 12321). The registry is read over
+# HTTPS ahead of the public registry, as a consumer of a registry would. The steps mirror the
+# module's presubmit task "Run test targets" and its test module, plus a fresh consumer program
+# that runs, and compare htslib's config.h with the one upstream's configure writes for MinGW-w64.
+#
+# The registry's CI has no MinGW runner, so MinGW was checked by cross-building on Linux and
+# running the programs under Wine. This runs them on Windows itself.
+#
+# It runs only on a push to its own branch and uses no secret. Its one token is GitHub's default
+# token, which can only read, and no step passes it on.
+name: MinGW probe (htslib 1.25, hermetic LLVM)
+
+on:
+  push:
+    branches:
+      - ci-probe/htslib-1.25-mingw-llvm
+
+permissions:
+  contents: read
+
+# A group of its own: a push here never cancels or queues behind the MSVC, macOS or Arm probes.
+concurrency:
+  group: htslib-mingw-llvm-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The registry tree under test: the fork's htslib-1.25 branch head, pinned, which is the head of
+  # the registry pull request for htslib 1.25. htslib builds its bundled htscodecs, which
+  # links -lpthread itself from this commit on; under MinGW-w64 pthreads live in winpthreads, not
+  # in the C library.
+  HTSLIB_REGISTRY_COMMIT: d0e43f9e3d4457819c7a95fa84664da8913de032
+  # The toolchain module and its version, as the consumer's MODULE.bazel asks for it.
+  LLVM_MODULE: llvm@0.8.27
+  # Git Bash must pass Bazel labels such as //... through unchanged.
+  MSYS_NO_PATHCONV: "1"
+  MSYS2_ARG_CONV_EXCL: "*"
+
+jobs:
+  mingw:
+    name: htslib MinGW (hermetic LLVM), Bazel ${{ matrix.bazel }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    # Rolling is Bazel's pre-release line: a failure there is reported, not counted.
+    continue-on-error: ${{ matrix.bazel == 'rolling' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # htslib's presubmit tracks. Its floor, 8.0.0, is not here: llvm 0.8.27's MODULE.bazel does
+        # not load on Bazel 8.0.0 or 8.1.x, and on 8.2 to 8.4 a module extension in its graph
+        # fails. Its graph resolves from 8.5.0, the release its README recommends.
+        bazel: ["9.x", "8.x", "rolling"]
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+    steps:
+      - name: Fetch this branch's consumer (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git -c core.autocrlf=false checkout -q FETCH_HEAD
+          W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/consumer "$W/consumer"
+          cp -r probe/htslib "$W/htslib"
+          cp probe/check-tests.sh "$W/check-tests.sh"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "Probe commit: $GITHUB_SHA"
+          echo "Registry commit under test: $HTSLIB_REGISTRY_COMMIT"
+          echo "htslib-1.25 now (information only):"
+          git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/htslib-1.25 || true
+
+      # Bazel's genrules and shell actions need bash on Windows; the registry's Windows workers use
+      # MSYS2's. It is a shell only: no compiler is taken from MSYS2 or from PATH.
+      - name: Record the runner, bash and Bazel
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          if [ -x /c/msys64/usr/bin/bash.exe ]; then SH='C:\msys64\usr\bin\bash.exe'; else SH='C:\Program Files\Git\usr\bin\bash.exe'; fi
+          echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+          echo "BAZEL_SH: $SH"
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          bazelisk version 2>/dev/null | grep -E "Bazelisk version|Build label" || true
+          {
+            echo "### MinGW-w64 with $LLVM_MODULE, Bazel $USE_BAZEL_VERSION"
+            echo "- Bazel: $(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p')"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+            echo "- Registry commit: \`$HTSLIB_REGISTRY_COMMIT\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The platform is the llvm module's x86_64 Windows platform, whose ABI is GNU (MinGW-w64). With
+      # Bazel's host C++ toolchain detection off, no compiler of the runner's can stand in for the
+      # hermetic one: a configuration it does not cover fails at analysis.
+      - name: Write the consumer's registry and platform settings
+        run: |
+          R="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$HTSLIB_REGISTRY_COMMIT"
+          {
+            echo "common --registry=$R"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1"
+            echo "common --platforms=@llvm//platforms:windows_x86_64"
+            echo "build --verbose_failures"
+          } | tee "$W/consumer/.bazelrc"
+          # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
+          echo "BZL_STARTUP=--nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+
+      # htslib at this commit builds its bundled htscodecs, so no htscodecs module may be in the
+      # graph.
+      - name: Resolve the module graph
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          bazelisk $BZL_STARTUP mod graph > "$W/graph.txt"
+          grep -oE '(htslib|htscodecs|llvm|rules_cc|platforms|bazel_skylib|zlib|bzip2|xz|libdeflate|tre)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+          grep -q "$LLVM_MODULE" "$W/graph.txt" || { echo "::error::$LLVM_MODULE is not in the graph"; exit 1; }
+          if grep -qE 'htscodecs@' "$W/graph.txt"; then echo "::error::an htscodecs module is in the graph"; exit 1; fi
+
+      - name: Build the module and the consumer (every failure in one pass)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          bazelisk $BZL_STARTUP build --keep_going --@htslib//:libcurl=false \
+            -- @htslib//... //:consumer //:seek2g //:offt 2>&1 | tee "$W/build.txt" || rc=$?
+          { grep -E '^ERROR: .* failed: ' "$W/build.txt" || true; } | tr -d '\r' > "$W/build-failures.txt"
+          { grep -E ': error: ' "$W/build.txt" || true; } | tr -d '\r' | sort -u > "$W/build-errors.txt"
+          echo "Build exit $rc; failed actions: $(wc -l < "$W/build-failures.txt")"
+          cat "$W/build-failures.txt" "$W/build-errors.txt"
+          {
+            echo "- Build: exit $rc, $(wc -l < "$W/build-failures.txt") failed actions"
+            head -60 "$W/build-errors.txt" | sed 's/^/  - /'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      # Every C and C++ compile of htslib and everything it is built with, in the target and the
+      # exec (genrule and checker tool) configuration, which on a Windows runner is Windows too.
+      - name: Check the hermetic clang ran every compile, for x86_64-w64-windows-gnu
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          bazelisk $BZL_STARTUP aquery --@htslib//:libcurl=false --include_param_files --output=jsonproto \
+            'mnemonic("CppCompile", deps(@htslib//:htslib))' > "$W/aquery.json"
+          python -I "$W/htslib/compiles.py" "$W/aquery.json" | tr -d '\r' | tee "$W/compiles.txt"
+          CLANG="$(sed -n 's/^  [0-9]* target by //p' "$W/compiles.txt" | tr '\\' / | grep -m1 -E 'clang(\.exe)?$' || true)"
+          OB="$(bazelisk $BZL_STARTUP info output_base 2>/dev/null | tr -d '\r')"
+          CLANG_PATH="$(cygpath -u "$OB")/${CLANG#external/}"
+          [ -e "$CLANG_PATH" ] || CLANG_PATH="$(cygpath -u "$OB")/execroot/_main/$CLANG"
+          "$CLANG_PATH" --version 2>&1 | head -2 | tr -d '\r' | tee "$W/clang-version.txt" || true
+          echo "- Compiler: $(head -1 "$W/clang-version.txt"); $(tail -1 "$W/compiles.txt")" >> "$GITHUB_STEP_SUMMARY"
+
+      # The playbook's MinGW step: htslib's config.h, as its configure checks wrote it with this
+      # toolchain, against upstream configure's own MinGW-w64 header (made with every optional
+      # library off), with bz2, lzma and libdeflate on as here.
+      - name: Compare htslib's config.h with configure's MinGW-w64 header
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          H="$(ls bazel-bin/external/htslib+/private/config.h bazel-bin/external/htslib~/private/config.h 2>/dev/null | head -1 || true)"
+          test -n "$H" || { echo "::error::no config.h under bazel-bin: the configure step did not finish"; exit 1; }
+          tr -d '\r' < "$H" > "$W/config.h"
+          grep -E '^#' "$W/config.h"
+          python -I "$W/htslib/config_diff.py" "$W/config.h" "$W/htslib/config.h.mingw-x86_64-flags-off" \
+            --arm bz2-on --arm lzma-on --arm libdeflate-on | tr -d '\r' | tee "$W/config-diff.txt"
+          echo "- config.h against configure's MinGW-w64 header: $(tail -1 "$W/config-diff.txt")" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Test the module (presubmit test targets)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          set -o pipefail
+          bazelisk $BZL_STARTUP test --keep_going --@htslib//:libcurl=false --enable_runfiles --test_output=errors \
+            -- @htslib//... 2>&1 | tee "$W/test.txt"
+          tr -d '\r' < "$W/test.txt" > "$W/test.lf"
+          { grep -E '^Executed .* tests?' "$W/test.lf" || true; } | tail -1 | tee "$W/test-count.txt"
+          echo "- Module tests: $(cat "$W/test-count.txt")" >> "$GITHUB_STEP_SUMMARY"
+          # Each of the module's 22 tests by name: all run and pass, test_bgzf and
+          # bgzip_round_trip_4_threads, which start threads (winpthreads), and varint, from the
+          # bundled htscodecs, among them. A missing or extra test, any other result, or a result
+          # served from Bazel's cache fails the step.
+          {
+            for t in annot_tsv_overlap bgzip_round_trip bgzip_round_trip_4_threads fieldarith hfile \
+                     hts_endian htsfile_copy sam tabix_query test-parse-reg test-regidx test_alloc \
+                     test_bgzf test_expr test_kfunc test_khash test_ksort test_kstring test_nibbles \
+                     test_str2int test_time_funcs; do echo "test:$t PASSED"; done
+            echo "htscodecs/tests:varint PASSED"
+          } > "$W/test-expected.txt"
+          bazelisk $BZL_STARTUP query 'tests(@htslib//...)' > "$W/test-targets.txt"
+          bash "$W/check-tests.sh" htslib "$W/test.txt" "$W/test-expected.txt" \
+            'Executed 22 out of 22 tests: 22 tests pass.' "$W/test-targets.txt"
+
+      - name: Run the fresh consumer
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          set -o pipefail
+          export TMPDIR="$(cygpath -m "$RUNNER_TEMP")"
+          ./bazel-bin/consumer.exe | tr -d '\r' | tee "$W/consumer.txt"
+          grep -qx 'CONSUMER OK' "$W/consumer.txt"
+          grep -qx 'sizeof(off_t): 8' "$W/consumer.txt"
+          grep -qx 'feature names: CONFIGURE LIBDEFLATE LZMA BZIP2 HTSCODECS' "$W/consumer.txt" \
+            || { echo "::error::features differ from the expected Windows set"; exit 1; }
+          echo "- Consumer: $(grep '^feature names' "$W/consumer.txt"), off_t 8 bytes, OK" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Seek past 2 GB through hFILE
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          F="$(cygpath -m "$RUNNER_TEMP")/seek2g.bin"
+          rc=0; ./bazel-bin/seek2g.exe -w "$F" || rc=$?
+          rm -f "$F"
+          echo "- 3 GB seek: exit $rc" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Check htslib's registry files came from the pinned commit
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python - "MODULE.bazel.lock" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/" "$HTSLIB_REGISTRY_COMMIT" <<'PY'
+          import json, sys
+          lock = json.load(open(sys.argv[1])); want = sys.argv[2] + sys.argv[3] + "/"
+          # A registry that lacks the module records "not found" for it.
+          urls = [u for u, v in lock.get("registryFileHashes", {}).items()
+                  if v and v != "not found" and "/modules/htslib/1.25/" in u]
+          for u in urls: print(u)
+          bad = [u for u in urls if not u.startswith(want)]
+          if not urls or bad: sys.exit("htslib/1.25 was not read from its pinned commit: %r" % (bad or "no entries"))
+          print("htslib/1.25: %d registry files, all from the pinned commit" % len(urls))
+          PY
+
+      # The module's own test module, with the same toolchain added to its MODULE.bazel (the BCR
+      # presubmit can't add one). Two of its ten tests, the two that turn libcurl on, are left out:
+      # curl 8.23.0's BUILD gives every Windows build Microsoft-style options (/D...), which clang's
+      # GNU driver reads as file names, so curl does not compile for MinGW-w64. The next step builds
+      # them, for information.
+      - name: Test module (presubmit bcr_test_module task, libcurl-off tests)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          set -o pipefail
+          OB="$(bazelisk $BZL_STARTUP info output_base 2>/dev/null | tr -d '\r')"
+          EXT="$(cygpath -u "$OB")/external"
+          SRC="$(ls -d "$EXT/htslib+" "$EXT/htslib~" 2>/dev/null | head -1 || true)"
+          test -n "$SRC" || { echo "::error::fetched htslib tree not found under $EXT"; exit 1; }
+          # A copy of the files, not of a link: from Bazel 9 the fetched tree can be a link into
+          # Bazel's repository contents cache, which the lines below must not change.
+          rm -rf "$W/htslib-src"; mkdir -p "$W/htslib-src"
+          cp -RL "$SRC/." "$W/htslib-src/"; rm -f "$W/htslib-src/MODULE.bazel.lock"
+          test ! -L "$W/htslib-src/bcr_test/MODULE.bazel" || { echo "::error::the copy is a link"; exit 1; }
+          cp "$W/consumer/.bazelrc" "$W/htslib-src/bcr_test/.bazelrc"
+          cat "$W/htslib/bcr_test_toolchain.bazel" >> "$W/htslib-src/bcr_test/MODULE.bazel"
+          cd "$W/htslib-src/bcr_test"
+          cat MODULE.bazel
+          bazelisk $BZL_STARTUP test --keep_going --build_tests_only --@htslib//:libcurl=false --test_output=errors \
+            -- //... -//:flag_surface_test_all_on -//:flag_surface_test_only_libcurl 2>&1 | tee "$W/testmodule.txt"
+          { grep -E '^Executed .* tests?' "$W/testmodule.txt" || true; } | tail -1 | tr -d '\r' | tee "$W/testmodule-count.txt"
+          echo "- Test module: $(cat "$W/testmodule-count.txt") (the two libcurl-on tests left out)" >> "$GITHUB_STEP_SUMMARY"
+          grep -qE ' out of 8 tests: 8 tests pass' "$W/testmodule-count.txt" \
+            || { echo "::error::expected the test module's 8 libcurl-off tests to pass"; exit 1; }
+
+      - name: Build the test module's libcurl-on tests (report only)
+        if: always()
+        continue-on-error: true
+        working-directory: ${{ env.W }}/htslib-src/bcr_test
+        run: |
+          rc=0
+          bazelisk $BZL_STARTUP build --keep_going --@htslib//:libcurl=false \
+            -- //:flag_surface_test_all_on //:flag_surface_test_only_libcurl 2>&1 | tee "$W/curl-build.txt" || rc=$?
+          n="$({ grep -E '^ERROR: .* failed: ' "$W/curl-build.txt" || true; } | wc -l)"
+          first="$({ grep -m1 -E ': error: ' "$W/curl-build.txt" || true; } | tr -d '\r' | cut -c1-200)"
+          echo "libcurl-on tests: build exit $rc, $n failed actions; first error: $first"
+          echo "- Test module's libcurl-on tests: build exit $rc, $n failed actions ($first)" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc

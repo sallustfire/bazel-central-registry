@@ -1,0 +1,32 @@
+module(name = "htslib_mingw_probe_consumer")
+
+bazel_dep(name = "htslib", version = "1.25")
+
+# The version the graph resolves with llvm 0.8.27 in it, which asks for 0.2.25. With an older one,
+# Bazel warns that the root module asks for a version it did not get.
+bazel_dep(name = "rules_cc", version = "0.2.25")
+
+# The hermetic toolchain: clang, lld and the MinGW-w64 runtime (UCRT), with compiler-rt, libunwind
+# and libc++, all from this module; nothing from the host's compilers or MSYS2.
+bazel_dep(name = "llvm", version = "0.8.27")
+
+toolchain = use_extension("@llvm//extensions:toolchain.bzl", "toolchain")
+
+# The Windows runner, and Linux x86_64, where the same consumer cross-builds for a dry run.
+toolchain.exec(
+    arch = "x86_64",
+    os = "windows",
+)
+toolchain.exec(
+    arch = "x86_64",
+    os = "linux",
+)
+
+# x86_64-w64-windows-gnu (MinGW-w64), the only target registered.
+toolchain.target(
+    arch = "x86_64",
+    os = "windows",
+)
+use_repo(toolchain, "llvm_toolchains")
+
+register_toolchains("@llvm_toolchains//:all")
