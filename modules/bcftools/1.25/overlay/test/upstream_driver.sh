@@ -6,12 +6,13 @@
 #   upstream_driver.sh TESTDIR_FILE [PROGRAM AS]... -- DIR COMMAND [ARG]...
 #
 # TESTDIR_FILE and each PROGRAM are $(rlocationpath)s under TEST_SRCDIR. The directory holding
-# TESTDIR_FILE is copied, as files, to test/ under TEST_TMPDIR, which stands in for the source root:
-# test.pl finds the tree, and the bcftools beside it, from its own real path, and some cases write
-# beside their inputs. Each PROGRAM is linked at the relative path AS. Each file named in
-# BCFTOOLS_TEST_PLUGINS (space-separated $(rlocationpath)s) is linked into plugins/, where test.pl
-# points BCFTOOLS_PLUGINS. Then COMMAND replaces this process in DIR, relative to that root, with
-# TMPDIR set to TEST_TMPDIR, so test.pl's temporary directory is in the test's own scratch space.
+# TESTDIR_FILE, bar this test's own script and launcher, is copied, as files, to test/ under
+# TEST_TMPDIR, which stands in for the source root: test.pl finds the tree, and the bcftools beside
+# it, from its own real path, and some cases write beside their inputs. Each PROGRAM is linked at
+# the relative path AS. Each file named in BCFTOOLS_TEST_PLUGINS (space-separated $(rlocationpath)s)
+# is linked into plugins/, where test.pl points BCFTOOLS_PLUGINS. Then COMMAND replaces this process
+# in DIR, relative to that root, with TMPDIR set to TEST_TMPDIR, so test.pl's temporary directory is
+# in the test's own scratch space.
 set -euo pipefail
 
 if [ $# -lt 4 ] || [ -z "${TEST_SRCDIR:-}" ] || [ -z "${TEST_TMPDIR:-}" ]; then
@@ -21,8 +22,23 @@ fi
 
 root="$TEST_TMPDIR/source"
 rm -rf "$root"
-mkdir -p "$root"
-cp -RL "$TEST_SRCDIR/$(dirname "$1")" "$root/test"
+mkdir -p "$root/test"
+src="$TEST_SRCDIR/$(dirname "$1")"
+# That folder also holds this test's own script and, on Windows, Bazel's launcher for it beside it,
+# <name>.exe. Neither is upstream's, so both stay out. Under MSYS2 they couldn't both be copied:
+# its runtime takes <name> to mean <name>.exe, so when cp reaches the launcher first, creating
+# <name> next fails with "File exists". On Windows, $0 may separate folders with \ as well as /.
+self="${0##*[/\\]}"
+entries=()
+shopt -s dotglob
+for entry in "$src"/*; do
+    case "${entry##*/}" in
+        "$self" | "$self.exe") ;;
+        *) entries+=("${entry##*/}") ;;
+    esac
+done
+shopt -u dotglob
+(cd "$src" && cp -RL -- "${entries[@]}" "$root/test/")
 chmod -R u+w "$root/test"
 shift
 

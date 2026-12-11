@@ -465,11 +465,14 @@ copy_file(
 
 # bash, perl and the usual POSIX tools come from the host, as for make check. It carries no Windows
 # marker. A Windows sh_test needs Bazel's launcher: on a Windows host Bazel registers a prebuilt one,
-# so it should build there (not tried). Off Windows, Bazel compiles that launcher from source, which
-# a MinGW-w64 toolchain can't, so a cross-build from Linux to MinGW must leave it out by target
-# pattern. Whether it runs under Bazel on Windows is untried; upstream's own Windows CI runs make
-# check, test.pl included, under MSYS2. Presubmit has no Windows task. Under MSVC and clang-cl it
-# is incompatible through //:bcftools.
+# and it builds there. Off Windows, Bazel compiles that launcher from source, which a MinGW-w64
+# toolchain can't, so a cross-build from Linux to MinGW must leave it out by target pattern. On a
+# Windows host it runs under the MSYS2 bash that BAZEL_SH names, and needs that MSYS2's own perl
+# (its perl package). Run by a perl of another MSYS install, such as Git for Windows', test.pl
+# makes its temporary folder under that install's /tmp but names it through MSYS2's cygpath, under
+# MSYS2's /tmp, where it doesn't exist. Upstream's own Windows CI runs make check, test.pl
+# included, under MSYS2. Presubmit has no Windows task. Under MSVC and clang-cl it is incompatible
+# through //:bcftools.
 sh_test(
     name = "test_pl",
     size = "medium",
