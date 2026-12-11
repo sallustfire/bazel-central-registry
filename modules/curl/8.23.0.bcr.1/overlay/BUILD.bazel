@@ -110,6 +110,30 @@ config_setting(
     flag_values = {":ca_path": ""},
 )
 
+# Microsoft's cl and clang-cl name a Windows system library to the linker with -DEFAULTLIB:;
+# MinGW-w64 toolchains (GCC, or clang with its GNU driver) with -l.
+config_setting(
+    name = "windows_msvc_cl",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {"@rules_cc//cc/compiler:compiler": "msvc-cl"},
+)
+
+config_setting(
+    name = "windows_clang_cl",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {"@rules_cc//cc/compiler:compiler": "clang-cl"},
+)
+
+_WINDOWS_SYSTEM_LIBS = [
+    "ws2_32",
+    "advapi32",
+    "crypt32",
+    "Normaliz",
+    "bcrypt",
+    "iphlpapi",
+    "secur32",
+]
+
 _BASE_CURL_COPTS = [
     "-DCURL_DISABLE_LDAP=1",
     "-DUSE_IPV6=1",
@@ -321,14 +345,14 @@ cc_library(
     ]),
     copts = select({
         "@platforms//os:windows": [
-            "/DBUILDING_LIBCURL",
-            "/DCURL_DISABLE_LDAP",
-            "/DUSE_IPV6",
-            "/DUSE_SCHANNEL",
-            "/DUSE_WIN32_IDN",
-            "/DUSE_WINDOWS_SSPI",
-            "/DWANT_IDN_PROTOTYPES",
-            "/DWIN32",
+            "-DBUILDING_LIBCURL",
+            "-DCURL_DISABLE_LDAP",
+            "-DUSE_IPV6",
+            "-DUSE_SCHANNEL",
+            "-DUSE_WIN32_IDN",
+            "-DUSE_WINDOWS_SSPI",
+            "-DWANT_IDN_PROTOTYPES",
+            "-DWIN32",
         ],
         "@platforms//os:macos": _BASE_CURL_COPTS,
         "@platforms//os:openbsd": _BASE_CURL_COPTS + [
@@ -357,15 +381,9 @@ cc_library(
         "//conditions:default": [],
     }) + select({
         "@platforms//os:android": [],
-        "@platforms//os:windows": [
-            "-DEFAULTLIB:ws2_32.lib",
-            "-DEFAULTLIB:advapi32.lib",
-            "-DEFAULTLIB:crypt32.lib",
-            "-DEFAULTLIB:Normaliz.lib",
-            "-DEFAULTLIB:bcrypt.lib",
-            "-DEFAULTLIB:iphlpapi.lib",
-            "-DEFAULTLIB:secur32.lib",
-        ],
+        ":windows_msvc_cl": ["-DEFAULTLIB:%s.lib" % lib for lib in _WINDOWS_SYSTEM_LIBS],
+        ":windows_clang_cl": ["-DEFAULTLIB:%s.lib" % lib for lib in _WINDOWS_SYSTEM_LIBS],
+        "@platforms//os:windows": ["-l" + lib.lower() for lib in _WINDOWS_SYSTEM_LIBS],
         "@platforms//os:macos": [
             "-Wl,-framework,SystemConfiguration",
         ],
