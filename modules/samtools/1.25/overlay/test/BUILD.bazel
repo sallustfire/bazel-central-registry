@@ -414,8 +414,12 @@ genrule(
         "smoke/wgsim.mutations.txt",
     ],
     # wgsim skips reference sequences shorter than its default outer distance plus three standard
-    # deviations, 650 bases; this one has 4,200.
-    cmd = "$(execpath //misc:wgsim) -N 3 -S 7 $(execpath dat/mpileup.ref.fa) $(execpath smoke/wgsim.read1.fq) $(execpath smoke/wgsim.read2.fq) > $(execpath smoke/wgsim.mutations.txt)",
+    # deviations, 650 bases; this one has 4,200. It writes text: its reads to files it opens in text
+    # mode, its mutations to stdout, which starts in text mode on Windows, so there each line ends
+    # with CRLF. The expected files hold none, and diff_test compares byte for byte, so the CRs are
+    # dropped, as upstream's test.pl drops a line's ending CR where it compares SAM text line by
+    # line (sam_compare).
+    cmd = "$(execpath //misc:wgsim) -N 3 -S 7 $(execpath dat/mpileup.ref.fa) $(execpath smoke/wgsim.read1.fq) $(execpath smoke/wgsim.read2.fq) > $(execpath smoke/wgsim.mutations.txt) && for f in $(OUTS); do tr -d '\\r' < $$f > $$f.lf && mv $$f.lf $$f; done",
     tools = ["//misc:wgsim"],
 )
 
