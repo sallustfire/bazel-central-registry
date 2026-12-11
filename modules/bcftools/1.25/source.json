@@ -15,17 +15,19 @@
         "LICENSE.variantkey": "sha256-Qkf/Y/ofwsat0jyMJk98bT7z5EmvWivLj77D7wJXXN4=",
         "MODULE.bazel": "sha256-Q9BmLVtoP7DYyBjl47RlqKntBqkh81CF4tGiCLB0qvA=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
-        "bcr_test/BUILD.bazel": "sha256-p4MUiPQvXyhCliMq1bA1hwozwLWpFcqO3t0PTCiUPtk=",
-        "bcr_test/MODULE.bazel": "sha256-3LcwvofF9KRLA/nr0lcHExhGJyhZZYuxRrp543iz274=",
+        "bcr_test/BUILD.bazel": "sha256-LJ+sMzr3JA2iTQ+nbzD3MrPY1/RuHPTVrZ2oHyeBFjA=",
+        "bcr_test/MODULE.bazel": "sha256-7pEbTSWbfOsP+Bq7QEg+Vfg08Y+1AKuocVDfZ4Oe8GA=",
         "bcr_test/calls.vcf": "sha256-ahbr2MPVRXrxHzmt5oGzCcV2QBqiIMzy/gfeu5qMpAE=",
         "bcr_test/fill-tags.expected.vcf": "sha256-MoCrh/cu0zYFVEChskdIECk3GxMLmO4lIQljdq81VsQ=",
         "bcr_test/plugin-l.expected": "sha256-Q3aBYqocTmH12IQ55vrKO0KBdYdWY/39uUEXHLbGzpA=",
         "headers_only.bzl": "sha256-n200qMMnjjDyqfGKNW00iDBHqXmUvZz8GJ9G410GRIA=",
-        "plugins/BUILD.bazel": "sha256-g3ZZGJ8v1uSTdpcjYobT6OsxpYqz+Gi0M95I9gZufaA=",
+        "plugins/BUILD.bazel": "sha256-/3b2h+Ej637t+Lrv7VdOhfx5dLYxBb/nfN1ezLdxhYo=",
         "plugins/LICENSE.bankers": "sha256-otuvoRCRHgdtuJtD4WzEMEHkQsDRg3AsOk7tDhN/tpQ=",
-        "test/BUILD.bazel": "sha256-/wxNRg34z4iKY8e1j+hRp2KC1zf9Ky3zg5Ok+0dcdOU=",
+        "plugins/plugins.bzl": "sha256-6B2Ghr8N7Zy3cLV0ZOZCDBwIQkWEVumK8EiUTjl3kVs=",
+        "test/BUILD.bazel": "sha256-rTs41Tv7hePpGFsoq+Zmy92aoYybmaOV5mcgtJv7vWw=",
         "test/flag_wiring.c": "sha256-1waXvJ6ZC993n3F1VPxI3NRjDfcESDkfjhyExTqRGfk=",
         "test/plugin-lv.expected": "sha256-y98UOvQv5lvgKTx3gBVk+ZpXB365M5dNcxeJGkxyRbs=",
+        "test/staging_launcher.c": "sha256-Z21Ph8WnW+5ptiLY8m6rK3JhhazkueXlt/gfFX5Vxac=",
         "test/upstream_driver.sh": "sha256-cmAeJQjI64jxQaCZZaFnpHJthS6GAdtDXtoDxg/zOTA="
     }
 }
