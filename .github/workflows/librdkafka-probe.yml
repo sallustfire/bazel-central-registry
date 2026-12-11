@@ -1,0 +1,354 @@
+# A CI probe, not a module draft. It runs the registry presubmit of librdkafka 2.15.0.bcr.2 on
+# GitHub's macOS runners, the two macOS platforms that presubmit lists and that no earlier check of
+# this revision reached: "macos_arm64", Apple Silicon (macos-latest), and "macos", Intel
+# (macos-15-intel), with Apple clang, Apple's linker and Darwin's C library.
+#
+# The revision is the fork's librdkafka-2.15.0.bcr.2 branch, commit ea766729, pinned below; this
+# probe is one commit on top of it that adds only this file. The first step checks that, so the
+# module entry it reads from this branch is the pinned one, byte for byte.
+#
+# The presubmit has no top-level task, only bcr_test_module (module_path "test"). So each job does
+# what the registry's presubmit does for that: it lays out the source tree from the entry's
+# source.json (the release tarball, the overlay files and the patches, each checked against its
+# integrity hash there), then, in its test/ folder, where the test module takes librdkafka by
+# local_path_override, runs each of the presubmit's tasks with that task's own flags and targets
+# read from presubmit.yml: build, then test. The registry is this branch's commit, read over HTTPS
+# alone, as the presubmit reads the registry of the pull request alone.
+#
+# Each job is one platform on one Bazel: 7.2.1, the module's floor (bazel_compatibility >=7.2.1),
+# and 9.3.3, the newest 9.x release when this was written. The presubmit itself names 7.x, 8.x and
+# rolling; those are not rows here.
+#
+# The last job, on Linux, lists every row's result, naming any row that never got a runner (GitHub
+# drops a macOS job that waits too long for one), so that such a row reads as unrun, not as failed.
+#
+# It runs only on a push to a branch named ci-probe/librdkafka-2.15.0.bcr.2 (or a later remake,
+# such as ci-probe/librdkafka-2.15.0.bcr.2-2), uses no secret, and its token can only read (the
+# last job also reads this run's list of jobs). No workflow from the registry's main runs on such
+# a push.
+name: librdkafka 2.15.0.bcr.2 probe (macOS Apple Silicon and Intel)
+
+on:
+  push:
+    branches:
+      - "ci-probe/librdkafka-2.15.0.bcr.2*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: librdkafka-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The registry commit under test: the head of this fork's librdkafka-2.15.0.bcr.2 branch,
+  # librdkafka@2.15.0.bcr.2 on the registry's main at 50bdde90.
+  LIBRDKAFKA_COMMIT: ea7667298cf3dfe85b83ee5e67c6c678444252f7
+  VERSION: 2.15.0.bcr.2
+  # This file, the one path the probe commit may change on top of LIBRDKAFKA_COMMIT.
+  PROBE_FILE: .github/workflows/librdkafka-probe.yml
+  # Tests in the presubmit's test targets: librdkafka's own five that run without a Kafka cluster,
+  # and the test module's lz4_round_trip_test. Every one must run and pass in each task.
+  EXPECT_TESTS: "6"
+  # Bazelisk, if the image lacks it: the release binary, checked against these SHA-256 sums.
+  BAZELISK_VERSION: v1.28.1
+  BAZELISK_SHA256_DARWIN_ARM64: dea3f3f5de2dbc5e269e0132cdd369d5efe738f7b973d5d4eb2b4f7055a97b39
+  BAZELISK_SHA256_DARWIN_AMD64: 023225736cea5dc88f2b0807d5b1af4eb0f69a4ed45e3994b2c18c263bc80e48
+
+jobs:
+  probe:
+    name: ${{ matrix.platform }}, Bazel ${{ matrix.bazel }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [macos_arm64, macos]
+        bazel: ["9.3.3", "7.2.1"]
+        include:
+          - { platform: macos_arm64, runner: macos-latest }
+          - { platform: macos, runner: macos-15-intel }
+    defaults:
+      run:
+        # macOS's /bin/bash is 3.2: every script here keeps to it and to the BSD tools.
+        shell: bash
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      # The registry: this branch's commit, whose modules/ tree the first step shows is
+      # LIBRDKAFKA_COMMIT's.
+      REGISTRY: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}
+    steps:
+      - name: Check out the module entry from this branch (plain git, no token)
+        run: |
+          W="$RUNNER_TEMP/w"
+          mkdir -p "$W/bin"
+          git -c init.defaultBranch=probe init -q "$W/registry"
+          cd "$W/registry"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          # Commits and trees only; the entry's files are fetched as the checkout needs them.
+          git -c core.autocrlf=false fetch -q --filter=blob:none --depth 2 origin "$GITHUB_SHA"
+          [ "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" ] || { echo "::error::fetched $(git rev-parse FETCH_HEAD), not $GITHUB_SHA"; exit 1; }
+          PARENT="$(git rev-parse FETCH_HEAD^)"
+          [ "$PARENT" = "$LIBRDKAFKA_COMMIT" ] \
+            || { echo "::error::this probe commit's parent is $PARENT, not the pinned $LIBRDKAFKA_COMMIT"; exit 1; }
+          CHANGED="$(git diff --name-only FETCH_HEAD^ FETCH_HEAD)"
+          [ "$CHANGED" = "$PROBE_FILE" ] \
+            || { echo "::error::the probe commit changes more than $PROBE_FILE:"; echo "$CHANGED"; exit 1; }
+          git -c core.autocrlf=false checkout -q FETCH_HEAD -- "modules/librdkafka/$VERSION"
+          E="$W/registry/modules/librdkafka/$VERSION"
+          ls -R "$E"
+          {
+            echo "W=$W"
+            echo "E=$E"
+            # Each Bazel run gets no system or user rc, and an output root of its own.
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$RUNNER_TEMP/b"
+          } | tee -a "$GITHUB_ENV"
+          echo "$W/bin" >> "$GITHUB_PATH"
+          echo "Probe commit $GITHUB_SHA on $LIBRDKAFKA_COMMIT; it changes only $PROBE_FILE."
+
+      - name: Record the toolchain (macOS, Xcode, clang, linker, Bazel)
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}; machine $(uname -m)"
+          sw_vers || true
+          echo "Developer dir: $(xcode-select -p 2>/dev/null || true)"
+          xcodebuild -version 2>/dev/null | tr '\n' ' ' || true; echo
+          echo "SDK: $(xcrun --show-sdk-version 2>/dev/null || echo '?')"
+          CLANG="$(clang --version 2>/dev/null | head -1 || true)"; echo "clang: $CLANG"
+          LD="$(ld -v 2>&1 | head -1 || true)"; echo "ld: $LD"
+          # Homebrew's prefix holds headers and libraries (OpenSSL, lz4, zstd) a build must not
+          # pick up by accident; on Intel it is /usr/local, which Apple's tools search by default.
+          for d in /opt/homebrew /usr/local/include /usr/local/include/openssl /usr/local/include/lz4.h /usr/local/lib; do
+            if [ -e "$d" ]; then echo "present: $d"; fi
+          done
+          if ! command -v bazelisk > /dev/null; then
+            case "$(uname -m)" in
+              arm64) A=darwin-arm64; SUM="$BAZELISK_SHA256_DARWIN_ARM64" ;;
+              x86_64) A=darwin-amd64; SUM="$BAZELISK_SHA256_DARWIN_AMD64" ;;
+              *) echo "::error::unknown machine $(uname -m)"; exit 1 ;;
+            esac
+            curl -fsSL --retry 3 -o "$W/bin/bazelisk" \
+              "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-$A"
+            GOT="$(shasum -a 256 "$W/bin/bazelisk" | cut -d' ' -f1)"
+            [ "$GOT" = "$SUM" ] || { echo "::error::bazelisk-$A has SHA-256 $GOT, expected $SUM"; exit 1; }
+            chmod +x "$W/bin/bazelisk"
+            echo "Installed Bazelisk $BAZELISK_VERSION ($A)"
+          fi
+          echo "bazelisk: $(command -v bazelisk)"
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p')"
+          echo "Bazel: $BL"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel is $BL, not $USE_BAZEL_VERSION"; exit 1; }
+          {
+            echo "### librdkafka $VERSION, $PLATFORM, Bazel $BL, $(uname -m)"
+            echo "- Registry: \`$GITHUB_SHA\` (librdkafka at \`$LIBRDKAFKA_COMMIT\`); runner image ${ImageOS:-?} ${ImageVersion:-?}"
+            echo "- macOS $(sw_vers -productVersion 2>/dev/null || echo '?'), $(xcodebuild -version 2>/dev/null | head -1 || echo 'Xcode ?'), SDK $(xcrun --show-sdk-version 2>/dev/null || echo '?')"
+            echo "- $CLANG; linker: $LD"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Lay out the source tree from source.json (tarball, overlay, patches)
+        run: |
+          cd "$W"
+          # Every hash, path and strip level comes from the entry's own source.json.
+          python3 -I - "$E/source.json" > "$W/plan.txt" <<'PY'
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          print(s["url"]); print(s["integrity"]); print(s["strip_prefix"]); print(s.get("patch_strip", 0))
+          PY
+          URL="$(sed -n 1p plan.txt)"; STRIP="$(sed -n 3p plan.txt)"; PSTRIP="$(sed -n 4p plan.txt)"
+          echo "Archive: $URL; strip_prefix $STRIP; patch_strip $PSTRIP"
+          curl -fsSL --retry 3 -o src.tar.gz "$URL"
+          # The archive, each overlay file and each patch must match its SRI hash in source.json.
+          python3 -I - "$E" "$W/src.tar.gz" <<'PY'
+          import base64, hashlib, json, os, sys
+          entry, archive = sys.argv[1], sys.argv[2]
+          s = json.load(open(os.path.join(entry, "source.json")))
+          def check(path, sri):
+              algo, _, want = sri.partition("-")
+              got = base64.b64encode(hashlib.new(algo, open(path, "rb").read()).digest()).decode()
+              if got != want:
+                  sys.exit("%s: %s-%s, source.json has %s" % (path, algo, got, sri))
+              print("ok %s %s" % (sri, os.path.relpath(path, entry) if path.startswith(entry) else path))
+          check(archive, s["integrity"])
+          for name, sri in s.get("overlay", {}).items():
+              check(os.path.join(entry, "overlay", name), sri)
+          for name, sri in s.get("patches", {}).items():
+              check(os.path.join(entry, "patches", name), sri)
+          on_disk = set()
+          for root, _, files in os.walk(os.path.join(entry, "overlay")):
+              for f in files:
+                  on_disk.add(os.path.relpath(os.path.join(root, f), os.path.join(entry, "overlay")))
+          if on_disk != set(s.get("overlay", {})):
+              sys.exit("overlay files on disk %r differ from source.json %r" % (sorted(on_disk), sorted(s.get("overlay", {}))))
+          with open(os.path.join(os.path.dirname(archive), "patches.txt"), "w") as out:
+              for name in s.get("patches", {}):
+                  out.write(name + "\n")
+          PY
+          rm -rf "$STRIP" src
+          tar -xzf src.tar.gz
+          mv "$STRIP" src
+          cp -R "$E/overlay/." src/
+          while IFS= read -r p; do
+            echo "patch -p$PSTRIP < $p"
+            patch -d src -p"$PSTRIP" -f -s < "$E/patches/$p"
+          done < patches.txt
+          # GNU patch keeps a .orig copy of a file a hunk reached at an offset; Bazel's patcher
+          # keeps none, and the release tarball has no .orig file of its own.
+          find src -name '*.orig' -type f -print -exec rm -f {} +
+          cmp "$E/MODULE.bazel" src/MODULE.bazel
+          # The test module reads the registry of this branch alone.
+          printf 'common --registry=%s\n' "$REGISTRY" > src/test/.bazelrc
+          cat src/test/MODULE.bazel src/test/.bazelrc
+
+      - name: Read the presubmit's tasks
+        run: |
+          # Each task of bcr_test_module: its name, then its build flags, build targets, test flags
+          # and test targets, one line each. The rows' platform must be one the presubmit lists.
+          ruby -ryaml -e '
+            p = YAML.load_file(ARGV[0])["bcr_test_module"]
+            abort "module_path is #{p["module_path"]}, not test" unless p["module_path"] == "test"
+            plats = p["matrix"]["unix_platform"]
+            abort "#{ARGV[1]} is not in the presubmit matrix #{plats}" unless plats.include?(ARGV[1])
+            puts "presubmit Bazel: #{p["matrix"]["bazel"].join(" ")}"
+            File.open(ARGV[2], "w") do |f|
+              p["tasks"].each do |name, t|
+                f.puts name
+                %w[build_flags build_targets test_flags test_targets].each { |k| f.puts((t[k] || []).join(" ")) }
+              end
+            end
+          ' "$E/presubmit.yml" "$PLATFORM" "$W/tasks.txt"
+          cat "$W/tasks.txt"
+          [ "$(grep -c . "$W/tasks.txt")" = 10 ] || { echo "::error::expected two tasks in presubmit.yml"; exit 1; }
+
+      - name: Resolve the test module's graph
+        working-directory: ${{ env.W }}/src/test
+        run: |
+          $BZL mod graph > "$W/graph.txt"
+          grep -oE '[a-z_0-9]+@[0-9_][^ ]*' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+          # librdkafka is the overridden local tree; lz4 must be at least the revision this one needs.
+          grep -E 'librdkafka@|lz4@' "$W/graph.txt" || true
+          grep -qE '(^|[^a-z0-9_])lz4@1\.10\.0\.bcr\.2( |$)' "$W/graph.txt" || { echo "::error::lz4 is not at 1.10.0.bcr.2"; exit 1; }
+
+      - name: Write the task runner
+        run: |
+          cat > "$W/bin/run-task" <<'SH'
+          #!/bin/bash
+          # run-task N: the Nth task of tasks.txt, as the presubmit runs it: build, then test.
+          set -eo pipefail
+          N="$1"; B=$(( (N - 1) * 5 + 1 ))
+          NAME="$(sed -n "${B}p" "$W/tasks.txt")"
+          BF="$(sed -n "$((B + 1))p" "$W/tasks.txt")"; BT="$(sed -n "$((B + 2))p" "$W/tasks.txt")"
+          TF="$(sed -n "$((B + 3))p" "$W/tasks.txt")"; TT="$(sed -n "$((B + 4))p" "$W/tasks.txt")"
+          test -n "$NAME" && test -n "$BT" && test -n "$TT" || { echo "::error::task $N is incomplete"; exit 1; }
+          echo "Task $NAME"
+          echo "+ bazel build $BF -- $BT"
+          rc=0
+          $BZL build $BF -- $BT 2>&1 | tee "$W/$NAME-build.txt" || rc=$?
+          if [ "$rc" != 0 ]; then
+            echo "- $NAME: build failed, exit $rc" >> "$GITHUB_STEP_SUMMARY"
+            { grep -E '^ERROR: |^ld: |^Undefined symbols|duplicate symbol|error: ' "$W/$NAME-build.txt" || true; } | head -40 | sed 's/^/  - /' >> "$GITHUB_STEP_SUMMARY"
+            exit $rc
+          fi
+          echo "+ bazel test $TF -- $TT"
+          $BZL test --test_output=errors $TF -- $TT 2>&1 | tee "$W/$NAME-test.txt" || rc=$?
+          SUMMARY="$({ grep -E '^Executed .* tests?' "$W/$NAME-test.txt" || echo 'no test summary'; } | tail -1 | tr -d '\r')"
+          echo "- $NAME: build passed; tests exit $rc, $SUMMARY" >> "$GITHUB_STEP_SUMMARY"
+          { grep -E ' (FAILED|TIMEOUT|NO STATUS|SKIPPED)( |$)' "$W/$NAME-test.txt" || true; } | head -20 | sed 's/^/  - /' >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] || exit $rc
+          # Every test runs and passes: none skipped as incompatible, none taken from a cache.
+          WANT="Executed $EXPECT_TESTS out of $EXPECT_TESTS tests: $EXPECT_TESTS tests pass."
+          [ "$SUMMARY" = "$WANT" ] || { echo "::error::expected \"$WANT\", got \"$SUMMARY\""; exit 1; }
+          # What the lz4 test program, and each shared library of the build it loads, load at run
+          # time: only the system's libraries and the build's own, none from Homebrew, so the lz4,
+          # OpenSSL and zstd in it are the registry's.
+          T="$($BZL cquery $TF --output=files //:lz4_round_trip_test 2>/dev/null | head -1)"
+          test -f "$T" || { echo "::error::no lz4_round_trip_test binary at '$T'"; exit 1; }
+          if command -v otool > /dev/null; then
+            # A cc_test links its deps' shared libraries, found through @rpath in its runfiles;
+            # otool lists one file's own load commands, so read each of those libraries too.
+            { echo "$T"; find -L "$T.runfiles" -type f \( -name '*.so' -o -name '*.dylib' \) 2>/dev/null || true; } > "$W/$NAME-files.txt"
+            : > "$W/$NAME-linked.txt"
+            while IFS= read -r f; do
+              # A library lists its own install name first; a program has none.
+              id="$(otool -D "$f" | sed -n '2p')"
+              otool -L "$f" | sed -n '2,$p' | sed -E 's/^[[:space:]]+//; s/ \(compatibility.*$//' \
+                | { if [ -n "$id" ]; then grep -vxF -- "$id" || true; else cat; fi; } >> "$W/$NAME-linked.txt"
+            done < "$W/$NAME-files.txt"
+            ALLOWED='^(/usr/lib/|/System/Library/|@rpath/|@loader_path/|@executable_path/)'
+          else
+            # ldd follows every library, the build's own ones included.
+            echo "$T" > "$W/$NAME-files.txt"
+            ldd "$T" | sed -E 's/^[[:space:]]+//; s/ \(0x[0-9a-f]+\)$//; s/^.* => //' > "$W/$NAME-linked.txt"
+            ALLOWED="^(/lib|/usr/lib|linux-vdso|$PWD/bazel-out/|$RUNNER_TEMP/b/)"
+          fi
+          sort -u -o "$W/$NAME-linked.txt" "$W/$NAME-linked.txt"
+          echo "Files read: $(grep -c . "$W/$NAME-files.txt")"; cat "$W/$NAME-linked.txt"
+          echo "  - lz4_round_trip_test and $(( $(grep -c . "$W/$NAME-files.txt") - 1 )) libraries load: $(tr '\n' ' ' < "$W/$NAME-linked.txt")" >> "$GITHUB_STEP_SUMMARY"
+          [ -s "$W/$NAME-linked.txt" ] || { echo "::error::read no load commands"; exit 1; }
+          if grep -vE "$ALLOWED" "$W/$NAME-linked.txt"; then
+            echo "::error::lz4_round_trip_test loads a library from outside the system and the build"; exit 1
+          fi
+          SH
+          chmod +x "$W/bin/run-task"
+
+      - name: Presubmit task 1 (verify_targets_unix)
+        working-directory: ${{ env.W }}/src/test
+        run: run-task 1
+
+      - name: Presubmit task 2 (verify_targets_no_features_unix)
+        if: ${{ !cancelled() }}
+        working-directory: ${{ env.W }}/src/test
+        run: run-task 2
+
+  # Every row's result in one table, on Linux. A row that GitHub never gave a runner has no steps
+  # and no runner; it is named as such, apart from rows that ran and failed.
+  report:
+    name: Result of every row
+    needs: [probe]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: List each row's result
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          python3 - "$RUNNER_TEMP/jobs.json" <<'PY'
+          import json, os, sys
+          jobs = json.load(open(sys.argv[1]))["jobs"]
+          rows = []
+          for j in jobs:
+              if j["name"] == "Result of every row":
+                  continue
+              steps = j.get("steps") or []
+              c = j.get("conclusion")
+              if j.get("status") != "completed":
+                  verdict = "not finished (%s)" % j.get("status")
+              elif c == "success":
+                  verdict = "passed"
+              elif c == "failure":
+                  failed = [s["name"] for s in steps if s.get("conclusion") == "failure"]
+                  verdict = "failed at: %s" % (", ".join(failed) if failed else "no step recorded")
+              elif c == "cancelled" and not j.get("runner_name") and not steps:
+                  verdict = "never ran: GitHub gave it no runner"
+              elif c == "cancelled":
+                  verdict = "cancelled while running"
+              else:
+                  verdict = c or "unknown"
+              rows.append((j["name"], verdict, j.get("runner_name") or "none"))
+          rows.sort()
+          unplaced = [r[0] for r in rows if r[1].startswith("never ran")]
+          table = ["### Every row of this run", "", "| Row | Result | Runner |", "|---|---|---|"]
+          table += ["| %s | %s | %s |" % r for r in rows]
+          table += ["", "%d rows; %d passed; %d never got a runner." % (
+              len(rows), sum(1 for r in rows if r[1] == "passed"), len(unplaced))]
+          print("\n".join(table))
+          if os.environ.get("GITHUB_STEP_SUMMARY"):
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+                  f.write("\n".join(table) + "\n")
+          for name in unplaced:
+              print("::warning::%s never got a runner: GitHub dropped it unrun." % name)
+          PY
