@@ -1,6 +1,6 @@
 # A CI probe, not a module draft. It builds and tests htslib 1.25 as the fork's htslib-1.25 branch
-# has it (commit d0e43f9e: htscodecs bundled, Bazel 8.0.0 or newer, no Windows), and samtools and
-# bcftools 1.25 restacked on that commit, on GitHub's macOS runners: Apple clang, Apple's linker and
+# has it (commit 560ae137: htscodecs bundled, Bazel 8.0.0 or newer), and samtools and bcftools 1.25
+# restacked on its parent, d0e43f9e, on GitHub's macOS runners: Apple clang, Apple's linker and
 # archiver, and Darwin's C library, on Apple Silicon (macos-latest) and on Intel (macos-15-intel).
 # The ci-probe/macos-1.25 branch keeps testing the earlier drafts, with htscodecs as a module.
 #
@@ -44,23 +44,28 @@ concurrency:
 
 env:
   # The registry commits under test, pinned.
-  # d0e43f9e is the head of this fork's htslib-1.25 branch and of its registry pull request,
-  # bazelbuild/bazel-central-registry#12321, and the htslib@1.25 commit that samtools and bcftools
-  # below are restacked on: htslib with its own bundled copy of htscodecs (no htscodecs module),
-  # which it links with -lpthread, bazel_compatibility >=8.0.0 and no Windows support. Its registry
-  # needs nothing else from this fork.
-  HTSLIB_REGISTRY_COMMIT: d0e43f9e3d4457819c7a95fa84664da8913de032
-  # samtools-1.25-on-d0e43f9e-target-scope: that htslib commit, then samtools@1.25 with upstream's
-  # test.pl and six regression runs as tests in @samtools//test, no configure probe for a library
-  # the build graph supplies (curses, zlib, regcomp on Windows), its floor raised to Bazel 8.0.0,
-  # the oldest this htslib resolves on, and its curses flag at bazel_skylib's default scope. Its
-  # registry carries the htslib entry too, so it is read alone.
-  SAMTOOLS_REGISTRY_COMMIT: 5ec6145ccbb607160d189565210554f257bd9a07
-  # bcftools-1.25-on-d0e43f9e-target-scope: the same htslib commit, then bcftools@1.25 with
-  # upstream's test.pl as a test in @bcftools//test, with the long timeout (900 seconds, in place
-  # of 300), its floor raised to Bazel 8.0.0, and its plugins flag at bazel_skylib's default scope.
-  # Read alone, as samtools'.
-  BCFTOOLS_REGISTRY_COMMIT: 6d738dde296a6c06a576931d6f1ac2c74a864cbb
+  # 560ae137 is the head of this fork's htslib-1.25 branch and of its registry pull request,
+  # bazelbuild/bazel-central-registry#12321: htslib with its own bundled copy of htscodecs (no
+  # htscodecs module), which it links with -lpthread, and bazel_compatibility >=8.0.0. It is
+  # d0e43f9e, the htslib@1.25 commit that samtools and bcftools below are restacked on, plus one
+  # commit that changes only htslib's test launcher (it folds CRLF in tabix_query's compare on
+  # Windows), so the htslib rows run that launcher here too. Its registry needs nothing else from
+  # this fork.
+  HTSLIB_REGISTRY_COMMIT: 560ae1378e64805bf98f088cb21922af9a775d3f
+  # samtools-1.25-windows-script-tests, the head the samtools pull-request draft opens from:
+  # htslib@1.25 at d0e43f9e, then samtools@1.25 with upstream's test.pl and six regression runs as
+  # tests in @samtools//test, no configure probe for a library the build graph supplies (curses,
+  # zlib, regcomp on Windows), its floor raised to Bazel 8.0.0, the oldest this htslib resolves on,
+  # its curses flag at bazel_skylib's default scope, its smoke tests as cc_tests run through htslib's
+  # step launcher, and the script tests' copied tree without the test's own files. Its registry
+  # carries the htslib entry too, byte for byte d0e43f9e's, so it is read alone.
+  SAMTOOLS_REGISTRY_COMMIT: 81018a6ae52792bc300fec702fa02705945c8653
+  # bcftools-1.25-on-d0e43f9e-windows-script-tests, the head the bcftools pull-request draft opens
+  # from: the same htslib commit, then bcftools@1.25 with upstream's test.pl as a test in
+  # @bcftools//test, with the long timeout (900 seconds, in place of 300), its floor raised to
+  # Bazel 8.0.0, its plugins flag at bazel_skylib's default scope, its smoke tests as launcher
+  # cc_tests, and test.pl's copied tree without its own files. Read alone, as samtools'.
+  BCFTOOLS_REGISTRY_COMMIT: 589e75e2c9fdbe71e594a79c28231bf05861a09d
   # Bazelisk, if the image lacks it: the release binary, checked against these SHA-256 sums.
   BAZELISK_VERSION: v1.28.1
   BAZELISK_SHA256_DARWIN_ARM64: dea3f3f5de2dbc5e269e0132cdd369d5efe738f7b973d5d4eb2b4f7055a97b39
@@ -108,7 +113,7 @@ jobs:
               FLAGS=""; TM_FLAGS=""
               OFF="--@htslib//:bz2=false --@htslib//:lzma=false --@htslib//:libdeflate=false --@htslib//:libcurl=false" ;;
             samtools)
-              VERSION=1.25; PINS="$SAMTOOLS_REGISTRY_COMMIT"; TESTS=26
+              VERSION=1.25; PINS="$SAMTOOLS_REGISTRY_COMMIT"; TESTS=24
               FLAGS=""; TM_FLAGS=""
               OFF="--@samtools//:curses=false" ;;
             bcftools)
@@ -258,7 +263,7 @@ jobs:
           [ "$rc" = 0 ] || exit $rc
           # Every one of the module's tests runs and passes, none skipped or served from a cache:
           # a test that became incompatible on macOS would otherwise drop out with the job green.
-          # htslib's 22 are the module's own; samtools' 26 its 19, upstream's test.pl and six
+          # htslib's 22 are the module's own; samtools' 24 its 17, upstream's test.pl and six
           # regression runs; bcftools' 14 its 13 and upstream's test.pl. With every flag false,
           # htslib runs all 22 too.
           RUN=$((TESTS - SKIPPED))
