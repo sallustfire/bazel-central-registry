@@ -19,6 +19,8 @@ cc_test(
 cc_test(
     name = "test-regidx",
     size = "small",
+    # As the Makefile links it, with bcftools' regidx.o, not a library: see the root package's
+    # exports_files.
     srcs = [
         "test-regidx.c",
         "//:regidx.c",

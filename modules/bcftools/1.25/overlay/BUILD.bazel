@@ -18,16 +18,15 @@ exports_files(
     visibility = ["//test:__pkg__"],
 )
 
-# Program sources that plugins/*.mk also compile into plugins.
+# Program sources that plugins and a test compile in themselves, as the Makefile does, rather than
+# link from a library: each .so plugin's version() (Makefile:214-215, and plugins/*.mk), which bcftools
+# looks up in the plugin alone and which several plugins call nothing else of, so an archive member
+# would be dropped; and test-regidx's regidx.o (Makefile's test/test-regidx rule), whose region-index
+# functions HTSlib also defines, so only an object, which a link always takes, keeps the test on
+# bcftools' own.
 exports_files(
     [
-        "HMM.c",
-        "bin.c",
-        "convert.c",
-        "filter.c",
-        "ploidy.c",
         "regidx.c",
-        "smpl_ilist.c",
         "version.c",
     ],
     visibility = ["//:__subpackages__"],
@@ -421,6 +420,102 @@ headers_only(
         "//conditions:default": [],
     }),
     visibility = ["//:__subpackages__"],
+)
+
+# The other program sources that plugins/*.mk compile into a plugin, one library each, so a plugin
+# links the objects it calls. Each takes HTSlib's headers without its library, as the .so plugins do:
+# a plugin takes HTSlib, and whatever else of the program these call, from the program at run time.
+# Only the .so plugins link them: a Windows plugin takes the same objects from libbcftools.
+_SO_PLUGINS_ONLY = select({
+    ":plugins_on_windows": ["@platforms//:incompatible"],
+    ":plugins_on": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
+cc_library(
+    name = "HMM",
+    srcs = ["HMM.c"],
+    implementation_deps = [":headers"],
+    linkstatic = True,
+    target_compatible_with = _SO_PLUGINS_ONLY,
+    visibility = ["//plugins:__pkg__"],
+)
+
+cc_library(
+    name = "bin",
+    srcs = ["bin.c"],
+    implementation_deps = [
+        ":headers",
+        ":htslib_headers",
+    ],
+    linkstatic = True,
+    target_compatible_with = _SO_PLUGINS_ONLY,
+    visibility = ["//plugins:__pkg__"],
+)
+
+# Not :filter, whose functions convert.c calls: plugins/ad-bias.so, its one user, compiles convert.c
+# alone and takes them from the program, as the Makefile's rule does.
+cc_library(
+    name = "convert",
+    srcs = ["convert.c"],
+    implementation_deps = [
+        ":headers",
+        ":htslib_headers",
+    ],
+    linkstatic = True,
+    target_compatible_with = _SO_PLUGINS_ONLY,
+    visibility = ["//plugins:__pkg__"],
+)
+
+cc_library(
+    name = "filter",
+    srcs = ["filter.c"],
+    implementation_deps = [
+        ":config",
+        ":headers",
+        ":htslib_headers",
+    ],
+    linkstatic = True,
+    target_compatible_with = _SO_PLUGINS_ONLY,
+    visibility = ["//plugins:__pkg__"],
+)
+
+cc_library(
+    name = "ploidy",
+    srcs = ["ploidy.c"],
+    implementation_deps = [
+        ":headers",
+        ":htslib_headers",
+        # ploidy.c calls it; plugins/fixploidy.so compiles both (plugins/fixploidy.mk).
+        ":regidx",
+    ],
+    linkstatic = True,
+    target_compatible_with = _SO_PLUGINS_ONLY,
+    visibility = ["//plugins:__pkg__"],
+)
+
+cc_library(
+    name = "regidx",
+    srcs = ["regidx.c"],
+    implementation_deps = [
+        ":headers",
+        ":htslib_headers",
+    ],
+    linkstatic = True,
+    target_compatible_with = _SO_PLUGINS_ONLY,
+    visibility = ["//plugins:__pkg__"],
+)
+
+cc_library(
+    name = "smpl_ilist",
+    srcs = ["smpl_ilist.c"],
+    implementation_deps = [
+        ":headers",
+        ":htslib_headers",
+    ],
+    linkstatic = True,
+    target_compatible_with = _SO_PLUGINS_ONLY,
+    visibility = ["//plugins:__pkg__"],
 )
 
 # OBJS (Makefile:37-47), in its order, before the Makefile appends PLUGIN_OBJS.

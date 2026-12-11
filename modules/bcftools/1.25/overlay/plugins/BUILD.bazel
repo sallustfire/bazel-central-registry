@@ -56,7 +56,6 @@ cc_binary(
     name = "ad-bias.so",
     srcs = [
         "ad-bias.c",
-        "//:convert.c",
         "//:version.c",
     ],
     linkopts = _LINKOPTS,
@@ -64,6 +63,7 @@ cc_binary(
     target_compatible_with = _COMPATIBLE,
     visibility = ["//visibility:public"],
     deps = [
+        "//:convert",
         "//:headers",
         "//:htslib_headers",
         "//:version",
@@ -91,7 +91,6 @@ cc_binary(
     name = "af-dist.so",
     srcs = [
         "af-dist.c",
-        "//:bin.c",
         "//:version.c",
     ],
     linkopts = _LINKOPTS,
@@ -99,6 +98,7 @@ cc_binary(
     target_compatible_with = _COMPATIBLE,
     visibility = ["//visibility:public"],
     deps = [
+        "//:bin",
         "//:headers",
         "//:htslib_headers",
         "//:version",
@@ -160,7 +160,6 @@ cc_binary(
     name = "color-chrs.so",
     srcs = [
         "color-chrs.c",
-        "//:HMM.c",
         "//:version.c",
     ],
     linkopts = _LINKOPTS,
@@ -168,6 +167,7 @@ cc_binary(
     target_compatible_with = _COMPATIBLE,
     visibility = ["//visibility:public"],
     deps = [
+        "//:HMM",
         "//:headers",
         "//:htslib_headers",
         "//:version",
@@ -246,16 +246,14 @@ cc_binary(
     name = "fill-from-fasta.so",
     srcs = [
         "fill-from-fasta.c",
-        "//:filter.c",
         "//:version.c",
     ],
     linkopts = _LINKOPTS,
     linkshared = True,
     target_compatible_with = _COMPATIBLE,
     visibility = ["//visibility:public"],
-    # filter.c includes config.h.
     deps = [
-        "//:config",
+        "//:filter",
         "//:headers",
         "//:htslib_headers",
         "//:version",
@@ -283,8 +281,6 @@ cc_binary(
     name = "fixploidy.so",
     srcs = [
         "fixploidy.c",
-        "//:ploidy.c",
-        "//:regidx.c",
         "//:version.c",
     ],
     linkopts = _LINKOPTS,
@@ -294,6 +290,7 @@ cc_binary(
     deps = [
         "//:headers",
         "//:htslib_headers",
+        "//:ploidy",
         "//:version",
     ],
 )
@@ -438,7 +435,6 @@ cc_binary(
     name = "isecGT.so",
     srcs = [
         "isecGT.c",
-        "//:smpl_ilist.c",
         "//:version.c",
     ],
     linkopts = _LINKOPTS,
@@ -448,6 +444,7 @@ cc_binary(
     deps = [
         "//:headers",
         "//:htslib_headers",
+        "//:smpl_ilist",
         "//:version",
     ],
 )
