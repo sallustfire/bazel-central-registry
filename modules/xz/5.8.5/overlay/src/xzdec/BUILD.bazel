@@ -24,6 +24,7 @@ cc_binary(
             "//lib:gnu",
             "//src:w32_application_manifest",
         ],
+        "@platforms//os:windows": ["//src:w32_application_manifest"],
         "//conditions:default": [],
     }),
 )
@@ -55,6 +56,7 @@ cc_binary(
             "//lib:gnu",
             "//src:w32_application_manifest",
         ],
+        "@platforms//os:windows": ["//src:w32_application_manifest"],
         "//conditions:default": [],
     }),
 )
