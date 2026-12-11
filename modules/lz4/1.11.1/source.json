@@ -3,8 +3,15 @@
     "integrity": "sha256-aD/tCKhErQEhljgeQLrfgMC75JYpWXYUFtQcnmfXfsc=",
     "strip_prefix": "lz4-1.11.1",
     "overlay": {
+        ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
         "BUILD.bazel": "sha256-rZR8OkrBFazG3l080VROAQ5fmhETUA06iDvHEKfDqWU=",
         "MODULE.bazel": "sha256-yBtW/yQx3Z+AZOi3EyD1zo4+Be7IYqaG0lDw0ZfE4H8=",
+        "bcr_test/BUILD.bazel": "sha256-hVV/iLbtG7dQVRuS3S7VeHCbpIfZ6efh7066CnMLwp8=",
+        "bcr_test/MODULE.bazel": "sha256-wy+6Qm/Lw7u+Rfj6A87mW2lMCAPhoG8zb2HdK39kvGk=",
+        "bcr_test/frame_only_test.c": "sha256-y3MLuFruJ8R5JWKyS2Nb0mGsDerU7X5LMt9Vb4Oxf4I=",
+        "bcr_test/header_spellings_test.c": "sha256-0d+GmMa7HRNxaNeP14gSw1bMgMUkOOEnc3JpXVdxrrs=",
+        "bcr_test/round_trip_test.c": "sha256-9Swx63XnuoppUxOWkUA71tiZSv/9puFqNfk6VF3a5QQ=",
+        "bcr_test/xxhash_clash_test.c": "sha256-DFOEIPwnIgXhAfstNCM9DX8tqD87cqE6dK+K4w4Hjz4=",
         "programs/BUILD.bazel": "sha256-7fHQID1KNJlgS08dmrQ7Q4Uq3iBsBlOrdyAjdzSQYls=",
         "tests/BUILD.bazel": "sha256-6aRRjHtOdljtn0m8UVNeMK68RgDRSWH3o6z3l3gsIuI="
     }
