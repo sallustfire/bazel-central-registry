@@ -222,12 +222,27 @@ cc_test(
     }),
 )
 
-# The same check for the bcftools the genrules run, built for the exec configuration. If the flag
-# stops reaching that configuration, the plugin smoke tests still build and pass with the plugins
-# off, and only this test turns red.
+# The same check for the bcftools the genrules run, built for the exec configuration. The flag
+# sets no scope, so it has bazel_skylib's default (target from 1.9.1), and the value that
+# configuration holds depends on the versions: the command line's through Bazel 9, the flag's
+# default from Bazel 10. This checks that the program built there matches the arm its own
+# configuration selects, whichever that is: flag_wiring_exec_selected, a tool too, is built for
+# the same configuration.
+genrule(
+    name = "flag_wiring_exec_selected",
+    outs = ["smoke/flag_wiring_exec.selected"],
+    cmd = select({
+        ":plugins_on": "echo true > $@",
+        "//conditions:default": "echo false > $@",
+    }),
+)
+
 genrule(
     name = "flag_wiring_exec_run",
-    outs = ["smoke/flag_wiring_exec.out"],
+    outs = [
+        "smoke/flag_wiring_exec.expected",
+        "smoke/flag_wiring_exec.out",
+    ],
     # A plugin folder that doesn't exist keeps the host's plugins out of the run. Both arms exit 1,
     # so only the output tells them apart.
     cmd = """
@@ -236,18 +251,13 @@ case $$o in
 *"No functional bcftools plugins were found"*) echo true ;;
 *"unrecognized command 'plugin'"*) echo false ;;
 *) printf '%s\\n' "$$o" ;;
-esac > $@
+esac > $(execpath smoke/flag_wiring_exec.out)
+cp $(execpath :flag_wiring_exec_selected) $(execpath smoke/flag_wiring_exec.expected)
 """,
-    tools = ["//:bcftools"],
-)
-
-genrule(
-    name = "flag_wiring_exec_expected",
-    outs = ["smoke/flag_wiring_exec.expected"],
-    cmd = select({
-        ":plugins_on": "echo true > $@",
-        "//conditions:default": "echo false > $@",
-    }),
+    tools = [
+        ":flag_wiring_exec_selected",
+        "//:bcftools",
+    ],
 )
 
 diff_test(

@@ -50,9 +50,9 @@ tasks:
       - "@bcftools//..."
     test_targets:
       - "@bcftools//..."
-  # The same on rolling, which applies bool_flag's default scope, "target": there the flag reaches
-  # the bcftools that the smoke tests' genrules build for the exec configuration only through its
-  # "universal" scope, and test:flag_wiring_exec checks that it does.
+  # The same on rolling, which keeps a flag at bazel_skylib's default scope (target from 1.9.1) out
+  # of the exec configuration: the smoke tests' genrules there run a bcftools built with plugins,
+  # and test:flag_wiring_exec checks that it matches the arm its own configuration selects.
   plugins_off_rolling:
     name: "Build/test with every flag false on rolling"
     platform: ubuntu2404
