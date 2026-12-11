@@ -17,11 +17,13 @@
 # registry is the module branch's commit, pinned below, read over HTTPS ahead of the public
 # registry, as the registry's own presubmit and any consumer would read it. No htscodecs registry
 # is read: this htslib needs none, and each row checks that no htscodecs module is in its graph.
-# The pins are the macOS probe's on ci-probe/macos-1.25-on-main-ece87fc8, so both probes test the
-# same three modules.
+# The pins are the macOS probe's on ci-probe/macos-1.25-on-main-ece87fc8-bazel10, so both probes
+# test the same three modules.
 #
-# Bazel is pinned to 9.3.3, the newest release on the 9.x track when this was written, and to
-# 8.0.0, the modules' declared floor. Test timeouts are the modules' own, as the registry runs them;
+# Bazel is pinned to 10.0.0rc4, the newest release candidate of Bazel 10 when this was written. Its
+# parent branch, ci-probe/linux-arm-1.25-on-main-ece87fc8, runs the same rows at the same pins on
+# Bazel 9.3.3 and 8.0.0; this branch runs them on Bazel 10 alone, and the parent's results stay
+# where they are. Test timeouts are the modules' own, as the registry runs them;
 # the Test step lists each test's time so the margin to its limit shows. The job limit, 180
 # minutes, leaves room for the slowest row (bcftools: BoringSSL, curl and its test script).
 #
@@ -31,22 +33,23 @@
 # it, and a re-run of an older one waits too rather than cancelling the newer. No workflow from main
 # runs on such a push. It uses no secret, and its token can only read (the last job also reads this
 # run's list of jobs).
-name: Linux Arm probe on registry main ece87fc8 (htslib, samtools, bcftools 1.25)
+name: Linux Arm probe on Bazel 10.0.0rc4, registry main ece87fc8 (htslib, samtools, bcftools 1.25)
 
 on:
   push:
     branches:
-      - ci-probe/linux-arm-1.25-on-main-ece87fc8
+      - ci-probe/linux-arm-1.25-on-main-ece87fc8-bazel10
 
 permissions:
   contents: read
 
 concurrency:
-  group: linux-arm-probe-on-main-ece87fc8-${{ github.ref }}
+  group: linux-arm-probe-on-main-ece87fc8-bazel10-${{ github.ref }}
   cancel-in-progress: false
 
 env:
-  # The registry commits under test, pinned, the same three that the macOS probe pins.
+  # The registry commits under test, pinned, the same three that the macOS probe pins, and the same
+  # as the parent branch's.
   # All three sit on the registry's main (bazelbuild/bazel-central-registry) at ece87fc8.
   # d13deffa is a CI base for this fork, not for the registry: main at ece87fc8 with the htslib 1.25
   # entry of this fork's htslib-1.25 branch at 560ae137, the head of its registry pull request,
@@ -88,12 +91,13 @@ jobs:
       matrix:
         module: [htslib, samtools, bcftools]
         runner: [ubuntu-24.04-arm]
-        # The newest release and the modules' declared floor.
-        bazel: ["9.3.3", "8.0.0"]
+        # Bazel 10's newest release candidate when this was written (releases.bazel.build lists rc1
+        # to rc4 under 10.0.0, and no final release). 9.3.3 and 8.0.0 run on the parent branch.
+        bazel: ["10.0.0rc4"]
         flags: [defaults]
         # Every flag false, as htslib's presubmit's x86-only flags_off task.
         include:
-          - { module: htslib, runner: ubuntu-24.04-arm, bazel: "9.3.3", flags: flags-off }
+          - { module: htslib, runner: ubuntu-24.04-arm, bazel: "10.0.0rc4", flags: flags-off }
     defaults:
       run:
         shell: bash
