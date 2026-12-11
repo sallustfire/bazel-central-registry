@@ -1,10 +1,16 @@
-# MinGW probe: htslib, samtools and bcftools 1.25 on Windows runners with a hermetic LLVM toolchain
+# MinGW probe on Bazel 10.0.0rc4: htslib, samtools and bcftools 1.25 on Windows runners with a hermetic LLVM toolchain
 
 A CI probe, not a module draft. This branch holds only a GitHub Actions workflow, a small consumer
 and the checks it runs. When this branch is updated on the fork, the workflow builds and tests
 htslib, samtools and bcftools 1.25 as MinGW-w64 (`x86_64-w64-windows-gnu`) on `windows-latest`
-runners, on Bazel 9.x, 8.x and rolling: one job per module and release, and for the tools two more
-on rolling with other htslib and curl commits (see below), thirteen in all.
+runners, on Bazel 10.0.0rc4, the newest release candidate of Bazel 10: one job for htslib, and for
+each tool three, one per htslib and curl wiring (see below), seven in all.
+
+Its parent branch, `ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8`, runs the same jobs at the
+same pins on Bazel 9.x, 8.x and rolling. Rolling is not Bazel 10: it is Bazel's next major line
+(11.0.0 pre-releases). Each job here checks that Bazel's build label is exactly 10.0.0rc4, and,
+unlike a rolling row, a 10.0.0rc4 row counts: a failed build, test, test module or script test
+fails the job.
 
 ## Why
 
@@ -35,7 +41,7 @@ such test fails with "No matching toolchain found for type
 @bazel_tools//tools/test:default_test_toolchain_type", whose message names this remedy. The runner
 does run the programs it builds, so the registration states a fact about it.
 
-Bazel 8.0.0, htslib's declared floor, is not in the matrix: llvm 0.8.27's MODULE.bazel does not load
+Bazel 8.0.0, htslib's declared floor, is not in the parent branch's matrix: llvm 0.8.27's MODULE.bazel does not load
 on 8.0.0 or 8.1.x (`repo_name = None`), and on 8.2 to 8.4 a module extension in its graph
 (`windows_support`'s `msvc_runtime`) fails. Its graph resolves from 8.5.0, the release its README
 recommends, although the module declares `>=7.7.0`. Older llvm releases (0.6.0 to 0.8.11) need a
@@ -81,16 +87,16 @@ d13deffa with the tool on top. The rows at the drafts' heads before that rebase 
 `ci-probe/mingw-llvm-1.25-tools` branch. A fresh consumer names the tool and htslib, with the same
 toolchain. Which htslib and curl a row builds on is its "wiring":
 
-- `draft` (9.x, 8.x and rolling): the tool's commit alone, whose htslib entry is d13deffa's, and so
-  560ae137's, and the registry's curl 8.23.0.
-- `curl` (rolling only): curl 8.23.0.bcr.1 from the fork's `curl-8.23.0.bcr.1-mingw` commit,
+- `draft`: the tool's commit alone, whose htslib entry is d13deffa's, and so 560ae137's, and the
+  registry's curl 8.23.0. This row is the drafts as they are.
+- `curl`: curl 8.23.0.bcr.1 from the fork's `curl-8.23.0.bcr.1-mingw` commit,
   8d738277, whose Microsoft-only options are keyed on the compiler, and htslib from d13deffa.
-- `curl-wincrypt` (rolling only): the same curl, and htslib from the fork's `htslib-1.25-wincrypt`
+- `curl-wincrypt`: the same curl, and htslib from the fork's `htslib-1.25-wincrypt`
   commit, 28380dfb: 560ae137 plus one commit that compiles htslib with NOCRYPT on Windows.
 
 Each override is a `single_version_override` with that commit's tree as the module's registry,
-added to the consumer's and the test module's `MODULE.bazel`. They matter on rolling: from Bazel
-10, htslib's target-scoped libcurl flag takes its default (on) where htslib is built for the exec
+added to the consumer's and the test module's `MODULE.bazel`. They matter on Bazel 10 and rolling:
+from Bazel 10, htslib's target-scoped libcurl flag takes its default (on) where htslib is built for the exec
 configuration, so a tool built as a tool compiles curl, and htslib's hfile_s3.c compiles too, with
 BoringSSL's headers, which wincrypt.h's macros break without NOCRYPT. Both faults were found in a
 Linux cross-build; these rows check them on Windows.
@@ -117,15 +123,15 @@ The jobs mirror the tool's presubmit task "Run test targets" and its test module
 - run the tool's test module with the toolchain and the row's overrides added: samtools 3 of 3,
   bcftools 4 of 4. Its tests run through htslib's step launcher, which reads their files from the
   runfiles tree, so this step takes `--enable_runfiles` too;
-- on rolling, report, without failing, a build of the tool program with htslib's libcurl on, as
+- report, without failing, a build of the tool program with htslib's libcurl on, as
   htslib's defaults have it: the `curl` and `curl-wincrypt` rows differ in one htslib commit, so
   this shows whether the NOCRYPT fix is needed;
 - run the script tests, as fetched (`tools/unmark_script_tests.py` remains for a commit that marks
   them, with `MARKED` above 0), on a Windows host, with the prebuilt launcher Bazel takes there and
   the bash, perl and POSIX tools of the shell Bazel uses, and check each by name with
-  `check-tests.sh`: every script test PASSED, no other test run. On 9.x and 8.x a failed script
-  test fails the job; on rolling the step only reports, so a rolling row's conclusion answers only
-  for its build, tests and test module. When the runner's MSYS2 is that shell, the step installs
+  `check-tests.sh`: every script test PASSED, no other test run. On 9.x, 8.x and 10.0.0rc4 a failed
+  script test fails the job; on rolling the step only reports, so a rolling row's conclusion
+  answers only for its build, tests and test module. When the runner's MSYS2 is that shell, the step installs
   MSYS2's own perl and diffutils (`diff`, `cmp`) with pacman first, and reports which perl the
   tests take, its version and its package, and where `diff` and `cmp` were before and after. On
   Bazel 9 and later an action's PATH holds only MSYS2's and Windows' folders, not Git for Windows'

@@ -1,10 +1,16 @@
 # A CI probe, not a module draft. Its Windows jobs build and test htslib, samtools and bcftools 1.25
-# as MinGW-w64 (x86_64-w64-windows-gnu) on GitHub Windows runners, one job per module and Bazel
-# release, with a hermetic LLVM toolchain that Bazel fetches: the registry's llvm module, 0.8.27
-# (clang and lld, with the MinGW-w64 runtime on UCRT, compiler-rt, libunwind and libc++ built from
-# source in the build). No compiler of the runner's is used, neither Microsoft's nor MSYS2's nor the
+# as MinGW-w64 (x86_64-w64-windows-gnu) on GitHub Windows runners, on Bazel 10.0.0rc4, the newest
+# release candidate of Bazel 10, one job per module (and per wiring, below), with a hermetic LLVM
+# toolchain that Bazel fetches: the registry's llvm module, 0.8.27 (clang and lld, with the
+# MinGW-w64 runtime on UCRT, compiler-rt, libunwind and libc++ built from source in the build). No compiler of the runner's is used, neither Microsoft's nor MSYS2's nor the
 # image's MinGW GCC: each consumer turns off Bazel's detection of a host C++ toolchain, and a step
 # checks Bazel's own action listing.
+#
+# Bazel 10 alone. Its parent branch, ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8, runs the same
+# jobs at the same pins on Bazel 9.x, 8.x and rolling; this branch runs them on 10.0.0rc4, pinned
+# exactly (each job checks the build label), and the parent's results stay where they are. Rolling
+# is not Bazel 10: it is Bazel's next major line (11.0.0 pre-releases). Unlike rolling, a
+# 10.0.0rc4 row counts: a failure fails the job, and so does a failed script test.
 #
 # htslib comes from the commit named below: d13deffa, the registry's main at ece87fc8 with the
 # htslib 1.25 entry of the fork's htslib-1.25 branch at 560ae137 laid in, as if the registry pull
@@ -22,14 +28,14 @@
 # header, and report, without failing, samtools with curses on, which the rows turn off. The script
 # tests (upstream's test.pl, and samtools' regression runs), which neither tool marks incompatible
 # with Windows any more, are left out of the test step by target pattern and run in a step of their
-# own, checked by name: on 9.x and 8.x a failed script test fails the job; on rolling that step only
-# reports.
+# own, checked by name: on 9.x, 8.x and 10.0.0rc4 a failed script test fails the job; on rolling
+# that step only reports.
 #
 # Which htslib and curl each tool row builds on (the tools job's "wiring"):
-# - 9.x and 8.x, and the first rolling row ("draft"): the tool's commit alone. Its registry tree
-#   carries the htslib entry too, byte for byte d13deffa's (and so 560ae137's), so the tools build
-#   on that htslib, as their drafts do, and on the registry's curl 8.23.0.
-# - Two more rolling rows. On Bazel 10 and later htslib's target-scoped libcurl flag takes its
+# - "draft": the tool's commit alone. Its registry tree carries the htslib entry too, byte for byte
+#   d13deffa's (and so 560ae137's), so the tools build on that htslib, as their drafts do, and on
+#   the registry's curl 8.23.0. This row shows the drafts as they are on Bazel 10.
+# - Two more rows per tool. On Bazel 10 and later htslib's target-scoped libcurl flag takes its
 #   default (on) wherever htslib is built for the exec configuration, so a tool built as a tool
 #   compiles curl, whose 8.23.0 entry gives every Windows build Microsoft-style options. "curl"
 #   takes curl 8.23.0.bcr.1 from the fork's curl-8.23.0.bcr.1-mingw commit, whose options are keyed
@@ -37,8 +43,8 @@
 #   "curl-wincrypt" takes the same curl and htslib from the fork's htslib-1.25-wincrypt commit,
 #   560ae137 plus one commit that compiles htslib with NOCRYPT on Windows, so wincrypt.h's
 #   X509_NAME macros don't break BoringSSL's headers in hfile_s3.c. Each comes in by
-#   single_version_override with that commit's tree as the module's only registry. On every rolling
-#   row a report-only step also builds the tool with htslib's libcurl on, as htslib's defaults have
+#   single_version_override with that commit's tree as the module's only registry. On every row
+#   a report-only step also builds the tool with htslib's libcurl on, as htslib's defaults have
 #   it: the two rows' htslib entries differ by that one htslib commit, so that step shows whether
 #   the NOCRYPT fix is needed.
 #
@@ -51,21 +57,22 @@
 # It runs only when its own branch is updated, and uses no secret. Its one token is GitHub's default
 # token, which can only read, and no step passes it on. Its one action, used only when a step
 # fails, is GitHub's own upload-artifact, pinned by commit, which saves the test logs.
-name: MinGW probe (htslib, samtools, bcftools 1.25, hermetic LLVM)
+name: MinGW probe on Bazel 10.0.0rc4 (htslib, samtools, bcftools 1.25, hermetic LLVM)
 
 on:
   push:
     branches:
-      - ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8
+      - ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8-bazel10
 
 permissions:
   contents: read
 
 # A group of its own: a run here never cancels or queues behind the MSVC, macOS or Arm probes, the
-# htslib-only MinGW probes, or ci-probe/mingw-llvm-1.25-tools, which keeps these rows at the tools'
-# heads before their rebase onto main ece87fc8.
+# htslib-only MinGW probes, ci-probe/mingw-llvm-1.25-tools, which keeps these rows at the tools'
+# heads before their rebase onto main ece87fc8, or ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8,
+# which runs them on Bazel 9.x, 8.x and rolling.
 concurrency:
-  group: mingw-llvm-probe-tools-on-main-ece87fc8-${{ github.ref }}
+  group: mingw-llvm-probe-tools-on-main-ece87fc8-bazel10-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -74,8 +81,8 @@ env:
   # of the fork's htslib-1.25 branch at 560ae137, the head of the registry pull request for htslib
   # 1.25, laid in as if it had merged; its modules/htslib is byte for byte 560ae137's. htslib builds
   # its bundled htscodecs, which links -lpthread itself; under MinGW-w64 pthreads live in
-  # winpthreads, not in the C library. The tools job's "curl" rows on rolling take htslib from this
-  # commit too.
+  # winpthreads, not in the C library. The tools job's "curl" rows take htslib from this commit
+  # too.
   HTSLIB_REGISTRY_COMMIT: d13deffa345e1312fe6bd8dab5bb5c49d94f19c3
   # samtools-1.25-on-main-ece87fc8: d13deffa, then samtools@1.25 with upstream's test.pl and six
   # regression runs as tests in @samtools//test (no Windows marker), no configure probe for a
@@ -91,7 +98,7 @@ env:
   # bcftools-1.25-on-d0e43f9e-windows-script-tests' 14 commits (to 589e75e2) replayed, then one
   # that changes only a comment.
   BCFTOOLS_REGISTRY_COMMIT: 128281c4e303d13d0cbb62aa3cc701e7c58cdc0e
-  # The tools job's rolling rows only (see the header). htslib-1.25-wincrypt: 560ae137, then htslib
+  # The tools job's "curl" and "curl-wincrypt" rows only (see the header). htslib-1.25-wincrypt: 560ae137, then htslib
   # compiled with NOCRYPT on Windows; its htslib entry is d13deffa's but for that one change.
   # curl-8.23.0.bcr.1-mingw: the public registry's 563e930e with curl 8.23.0.bcr.1, whose
   # Microsoft-only options are keyed on the compiler. Main at ece87fc8 still has no curl newer than
@@ -115,10 +122,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # htslib's presubmit tracks. Its floor, 8.0.0, is not here: llvm 0.8.27's MODULE.bazel does
-        # not load on Bazel 8.0.0 or 8.1.x, and on 8.2 to 8.4 a module extension in its graph
-        # fails. Its graph resolves from 8.5.0, the release its README recommends.
-        bazel: ["9.x", "8.x", "rolling"]
+        # Bazel 10's newest release candidate when this was written (releases.bazel.build lists rc1
+        # to rc4 under 10.0.0, and no final release). 9.x, 8.x and rolling run on the parent branch.
+        bazel: ["10.0.0rc4"]
     defaults:
       run:
         shell: bash
@@ -152,6 +158,12 @@ jobs:
           echo "BAZEL_SH: $SH"
           command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
           bazelisk version 2>/dev/null | grep -E "Bazelisk version|Build label" || true
+          # A row that names a release, not a track, runs that release and no other.
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          case "$USE_BAZEL_VERSION" in
+            *.x|rolling) ;;
+            *) [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel $BL, expected $USE_BAZEL_VERSION"; exit 1; } ;;
+          esac
           {
             echo "### MinGW-w64 with $LLVM_MODULE, Bazel $USE_BAZEL_VERSION"
             echo "- Bazel: $(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p')"
@@ -390,18 +402,12 @@ jobs:
       fail-fast: false
       matrix:
         module: [samtools, bcftools]
-        # The tools' presubmit tracks. Their floor, 8.0.0, is not here, as for htslib: llvm 0.8.27
-        # resolves from Bazel 8.5.0.
-        bazel: ["9.x", "8.x", "rolling"]
-        # Which htslib and curl the row builds on (see the header): the tool's commit alone, or, on
-        # rolling only, with curl 8.23.0.bcr.1 and htslib d13deffa, or with that curl and htslib's
-        # NOCRYPT commit.
+        # As the htslib job: Bazel 10's newest release candidate.
+        bazel: ["10.0.0rc4"]
+        # Which htslib and curl the row builds on (see the header): the tool's commit alone, or
+        # with curl 8.23.0.bcr.1 and htslib d13deffa, or with that curl and htslib's NOCRYPT
+        # commit.
         wiring: [draft, curl, curl-wincrypt]
-        exclude:
-          - { bazel: "9.x", wiring: curl }
-          - { bazel: "9.x", wiring: curl-wincrypt }
-          - { bazel: "8.x", wiring: curl }
-          - { bazel: "8.x", wiring: curl-wincrypt }
     defaults:
       run:
         shell: bash
@@ -534,6 +540,12 @@ jobs:
           echo "BAZEL_SH: $SH"
           command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
           bazelisk version 2>/dev/null | grep -E "Bazelisk version|Build label" || true
+          # A row that names a release, not a track, runs that release and no other.
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          case "$USE_BAZEL_VERSION" in
+            *.x|rolling) ;;
+            *) [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel $BL, expected $USE_BAZEL_VERSION"; exit 1; } ;;
+          esac
           {
             echo "### $MODULE 1.25, MinGW-w64 with $LLVM_MODULE, Bazel $USE_BAZEL_VERSION"
             echo "- Bazel: $(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p')"
@@ -728,12 +740,12 @@ jobs:
           echo "- samtools with curses on: build exit $rc, $n failed actions ($first)" >> "$GITHUB_STEP_SUMMARY"
           exit $rc
 
-      # Report only, on rolling: the tool with htslib's libcurl on, as htslib's defaults have it, and
-      # curl's ssl_lib at its default, BoringSSL. Run whether or not the row's build passed, it shows
+      # Report only, on rolling and on Bazel 10: the tool with htslib's libcurl on, as htslib's
+      # defaults have it, and curl's ssl_lib at its default, BoringSSL. Run whether or not the row's build passed, it shows
       # whether curl compiles for MinGW-w64 (not with curl 8.23.0's Microsoft-style options) and
       # whether htslib's hfile_s3.c does, which the "curl" and "curl-wincrypt" rows differ in.
-      - name: Build the tool with htslib's libcurl on (report only, rolling)
-        if: ${{ matrix.bazel == 'rolling' && !cancelled() && steps.graph.outcome == 'success' }}
+      - name: Build the tool with htslib's libcurl on (report only, rolling and Bazel 10)
+        if: ${{ (matrix.bazel == 'rolling' || startsWith(matrix.bazel, '10.')) && !cancelled() && steps.graph.outcome == 'success' }}
         continue-on-error: true
         working-directory: ${{ env.W }}/consumer
         run: |
@@ -756,10 +768,10 @@ jobs:
       # Windows host they build with the prebuilt launcher Bazel takes for a Windows sh_test (a
       # cross-build can't build one), and run with bash, perl and the POSIX tools of the shell Bazel
       # runs them with. Each must run and pass, checked by name with check-tests.sh: every script
-      # test PASSED, every other test of the module without a line. On 9.x and 8.x a failure here
-      # fails the job; on rolling it only reports, so a rolling row's conclusion still answers only
-      # for its build, tests and test module. Nothing here changes a module's commit.
-      - name: Script tests on a Windows host (fail the job on 9.x and 8.x, report only on rolling)
+      # test PASSED, every other test of the module without a line. On 9.x, 8.x and 10.0.0rc4 a
+      # failure here fails the job; on rolling it only reports, so a rolling row's conclusion still
+      # answers only for its build, tests and test module. Nothing here changes a module's commit.
+      - name: Script tests on a Windows host (fail the job; report only on rolling)
         id: script_tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         continue-on-error: ${{ matrix.bazel == 'rolling' }}
