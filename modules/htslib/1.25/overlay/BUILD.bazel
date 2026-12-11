@@ -842,6 +842,15 @@ cc_library(
         "@platforms//os:windows": ["_FILE_OFFSET_BITS=64"],
         "//conditions:default": [],
     }),
+    # hfile_s3.c includes <curl/curl.h>, whose <winsock2.h> pulls in <windows.h> and, through it,
+    # <wincrypt.h>, before <openssl/hmac.h>. wincrypt.h defines X509_NAME and other names of
+    # OpenSSL's API as macros; OpenSSL's headers undefine them, BoringSSL's don't, so its base.h
+    # fails to compile after them. htslib calls nothing of the CryptoAPI, so NOCRYPT keeps
+    # wincrypt.h out of windows.h for its own sources, whichever library curl's ssl_lib names.
+    local_defines = select({
+        "@platforms//os:windows": ["NOCRYPT"],
+        "//conditions:default": [],
+    }),
     implementation_deps = [
         # HAZARD: first, so <config.h> resolves here before any dependency's include path; xz's
         # liblzma publishes a config.h of its own.
