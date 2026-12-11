@@ -1,0 +1,218 @@
+# A CI probe, not a module draft. It checks xz 5.8.5 as the fork's xz-5.8.5 branch has it (the
+# commit pinned below) where this fork's other checks can't reach: on Apple Silicon with Apple's
+# clang and C library (macos-latest), and under Microsoft's own compiler, cl.exe, which is Bazel's
+# default Windows toolchain and the registry's "windows" platform (windows-latest).
+#
+# Each job is one row on Bazel 9.3.3, 8.0.0 or the declared floor 7.4.0:
+# - the module's presubmit: its verify_targets task (@xz//:lzma, with its flag) from a fresh
+#   consumer that reads the pinned registry over HTTPS ahead of the public one, and its
+#   bcr_test_module task, which runs :all_tests with the module as the root (module_path ""), in
+#   the release tarball with the overlay laid in from the same commit;
+# - the consumer test module, bcr_test/, and the three programs and lzmainfo, built and run once;
+# - the configuration header: on macOS against a stock ./configure of the release on the same
+#   runner, macro by macro (config_diff.py); under cl.exe against the definitions upstream's CMake
+#   gives liblzma for MSVC, which writes no config.h (cmake_diff.py);
+# - on Windows, the manifest each program carries (CVE-2024-47611): read back with the SDK's
+#   mt.exe, it must set the UTF-8 code page.
+#
+# It sits on a branch of its own, made from the fork's main with this file and probe/xz/ added. It
+# runs only on a push to that branch, uses no secret, and its token can only read.
+name: xz 5.8.5 probe (macOS arm64, MSVC)
+
+on:
+  push:
+    branches:
+      - ci-probe/xz-5.8.5
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xz-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The registry tree under test: the fork's xz-5.8.5 branch head, pinned. It is the registry's
+  # main at ece87fc8 with xz 5.8.5 added.
+  XZ_REGISTRY_COMMIT: 41afeebe01c61ce494e7780e945b5252652f28a9
+  XZ_TARBALL_URL: https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.gz
+  XZ_TARBALL_SHA256: 7393bd41ebac79c9817547f27b599a55db5574978f5902453f5a9e6665fec789
+  # Git Bash must pass Bazel labels such as //... through unchanged.
+  MSYS_NO_PATHCONV: "1"
+  MSYS2_ARG_CONV_EXCL: "*"
+
+jobs:
+  probe:
+    name: ${{ matrix.os }}, Bazel ${{ matrix.bazel }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos_arm64, windows]
+        bazel: ["9.3.3", "8.0.0", "7.4.0"]
+        include:
+          - { os: macos_arm64, runner: macos-latest }
+          - { os: windows, runner: windows-latest }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+    steps:
+      - name: Fetch this branch's probe files (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git -c core.autocrlf=false checkout -q FETCH_HEAD
+          W="$RUNNER_TEMP/w"
+          [ "$RUNNER_OS" = Windows ] && W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/xz "$W/probe"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "Probe commit: $GITHUB_SHA"
+          echo "Registry commit under test: $XZ_REGISTRY_COMMIT"
+          echo "xz-5.8.5 now (information only):"
+          git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/xz-5.8.5 || true
+
+      - name: Fetch the module entry at the pinned commit (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$W/registry"
+          cd "$W/registry"
+          git -c core.autocrlf=false fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$XZ_REGISTRY_COMMIT"
+          git -c core.autocrlf=false checkout -q FETCH_HEAD -- modules/xz
+          ls modules/xz/5.8.5/overlay
+
+      - name: Record the toolchain
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          if [ "$RUNNER_OS" = Windows ]; then
+            VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+            VS="$("$VSWHERE" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | tr -d '\r')"
+            test -n "$VS" || { echo "::error::No Visual Studio with the C++ x64 tools found"; exit 1; }
+            echo "BAZEL_VC=$VS\\VC" >> "$GITHUB_ENV"
+            if [ -x /c/msys64/usr/bin/bash.exe ]; then SH='C:\msys64\usr\bin\bash.exe'; else SH='C:\Program Files\Git\usr\bin\bash.exe'; fi
+            echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+            echo "Visual Studio: $VS"
+            # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+            echo "RUNFILES_FLAG=--enable_runfiles" >> "$GITHUB_ENV"
+          else
+            sw_vers; xcode-select -p; cc --version | head -1
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
+            echo "RUNFILES_FLAG=" >> "$GITHUB_ENV"
+          fi
+          bazelisk version 2>/dev/null | grep -E "Bazelisk version|Build label" || true
+          {
+            echo "### xz 5.8.5, ${{ matrix.os }}, Bazel $USE_BAZEL_VERSION"
+            echo "- Registry commit: \`$XZ_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fetch the release tarball and lay the overlay in (the presubmit's module root)
+        run: |
+          cd "$W"
+          curl -fsSL -o xz-5.8.5.tar.gz "$XZ_TARBALL_URL"
+          echo "$XZ_TARBALL_SHA256  xz-5.8.5.tar.gz" | shasum -a 256 -c
+          tar -xzf xz-5.8.5.tar.gz
+          cp -r registry/modules/xz/5.8.5/overlay/. xz-5.8.5/
+          cmp registry/modules/xz/5.8.5/MODULE.bazel xz-5.8.5/MODULE.bazel
+
+      - name: Write a fresh consumer of the module
+        run: |
+          mkdir -p "$W/consumer"
+          cd "$W/consumer"
+          printf 'bazel_dep(name = "xz", version = "5.8.5")\n' > MODULE.bazel
+          : > BUILD.bazel
+          {
+            echo "common --registry=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$XZ_REGISTRY_COMMIT"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "build --verbose_failures"
+          } > .bazelrc
+          $BZL mod graph | grep -oE '(xz|rules_cc|rules_cc_autoconf|platforms|bazel_skylib|package_metadata)@[^ ]+' | sort -u | tr '\n' ' '; echo
+
+      - name: Presubmit verify_targets (@xz//:lzma), and the header
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL build --incompatible_disallow_empty_glob @xz//:lzma @xz//:config_h
+          H="$($BZL cquery --output=files @xz//:config_h 2>/dev/null | tr -d '\r')"
+          cp "$H" "$W/config.h.rendered"
+          cat "$W/config.h.rendered"
+
+      - name: Presubmit bcr_test_module (all_tests, the module as the root)
+        working-directory: ${{ env.W }}/xz-5.8.5
+        run: |
+          rc=0
+          $BZL test --incompatible_disallow_empty_glob --enable_runfiles --test_output=errors all_tests 2>&1 | tee "$W/all_tests.txt" || rc=$?
+          echo "- all_tests: exit $rc; $(grep -E '^Executed .* tests?' "$W/all_tests.txt" | tail -1 | tr -d '\r')" >> "$GITHUB_STEP_SUMMARY"
+          n=$(grep -cE '^//tests:test_[a-z_]+ +PASSED' "$W/all_tests.txt" || true)
+          echo "upstream C tests passed: $n of 18"
+          [ "$rc" = 0 ] && [ "$n" = 18 ]
+
+      - name: Consumer test module (bcr_test/)
+        working-directory: ${{ env.W }}/xz-5.8.5/bcr_test
+        run: |
+          rc=0
+          $BZL test --test_output=errors //... 2>&1 | tee "$W/bcr_test.txt" || rc=$?
+          echo "- bcr_test: exit $rc; $(grep -E '^Executed .* tests?' "$W/bcr_test.txt" | tail -1 | tr -d '\r')" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: The programs, built and run once
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL build @xz//:xz @xz//:xzdec @xz//:lzmadec @xz//:lzmainfo
+          X="$($BZL cquery --output=files @xz//:xz 2>/dev/null | tr -d '\r')"
+          D="$($BZL cquery --output=files @xz//:xzdec 2>/dev/null | tr -d '\r')"
+          I="$($BZL cquery --output=files @xz//:lzmainfo 2>/dev/null | tr -d '\r')"
+          L="$($BZL cquery --output=files @xz//:lzmadec 2>/dev/null | tr -d '\r')"
+          printf 'xz probe round trip\n' > "$W/in.txt"
+          "$X" --version
+          "$X" -c "$W/in.txt" > "$W/in.txt.xz"
+          "$D" "$W/in.txt.xz" | cmp - "$W/in.txt"
+          "$X" -c --format=lzma "$W/in.txt" > "$W/in.txt.lzma"
+          "$L" "$W/in.txt.lzma" | cmp - "$W/in.txt"
+          "$I" "$W/in.txt.lzma"
+          echo "PROGRAMS=$X $D $L $I" >> "$GITHUB_ENV"
+
+      - name: The manifest each program carries (Windows)
+        if: runner.os == 'Windows'
+        # PROGRAMS holds cquery's paths, relative to the consumer's workspace.
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          MT="$(ls "/c/Program Files (x86)/Windows Kits/10/bin/"*/x64/mt.exe | sort -V | tail -1)"
+          echo "mt.exe: $MT"
+          rc=0
+          for p in $PROGRAMS; do
+            rm -f "$W/m.xml"
+            "$MT" -nologo "-inputresource:$(cygpath -w "$p");#1" "-out:$(cygpath -w "$W/m.xml")" || { echo "::error::$p: no manifest resource 1"; rc=1; continue; }
+            if grep -q '<activeCodePage[^>]*>UTF-8</activeCodePage>' "$W/m.xml" && [ "$(grep -o '<trustInfo' "$W/m.xml" | wc -l | tr -d ' ')" = 1 ]; then
+              echo "OK $p"
+            else
+              echo "::error::$p: the manifest lacks the UTF-8 code page, or has trustInfo twice"; cat "$W/m.xml"; rc=1
+            fi
+          done
+          echo "- Manifests: exit $rc" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Header against a stock ./configure (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          cd "$W"
+          mkdir stock && tar -xzf xz-5.8.5.tar.gz -C stock --strip-components=1
+          (cd stock && ./configure > ../configure.txt 2>&1) || { tail -40 configure.txt; exit 1; }
+          rc=0
+          python3 -I probe/config_diff.py config.h.rendered stock/config.h 2>&1 | tee header.txt || rc=$?
+          echo "- Header vs stock configure: $(tail -1 header.txt)" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Header against CMake's MSVC definitions (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          cd "$W"
+          mkdir stock && tar -xzf xz-5.8.5.tar.gz -C stock --strip-components=1
+          cmake -S stock -B cmake-build -G "Visual Studio 17 2022" -A x64 > cmake.txt 2>&1 || { tail -40 cmake.txt; exit 1; }
+          rc=0
+          python3 -I probe/cmake_diff.py config.h.rendered stock/config.h.in cmake-build/liblzma.vcxproj 2>&1 | tee header.txt || rc=$?
+          echo "- Header vs CMake's MSVC definitions: $(tail -1 header.txt)" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
