@@ -105,6 +105,10 @@ jobs:
           if [ -n "$P" ]; then
             grep -iE 'snprintf|vprintf|strn?casecmp|RETSIGTYPE' "$P" | grep -v '^ \*' > "$W/printf.txt" || true
             echo "::notice title=portable.h printf and strcasecmp lines::$(enc < "$W/printf.txt")"
+            # The four generated headers' digests and portable.h whole, to compare renders across commits.
+            (cd "$(dirname "$P")" && sha256sum portable.h lber_types.h ldap_features.h ldap_config.h) > "$W/hdrsum.txt" 2>&1 || true
+            echo "::notice title=generated header sha256::$(enc < "$W/hdrsum.txt")"
+            echo "::notice title=portable.h::$(enc < "$P")"
           fi
           if [ "$RUNNER_OS" = Windows ]; then
             UCRT="$(ls -d "/c/Program Files (x86)/Windows Kits/10/Include/"*/ucrt | tail -1 || true)"
