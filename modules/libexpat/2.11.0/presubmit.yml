@@ -13,3 +13,5 @@ tasks:
     bazel: ${{ bazel }}
     build_targets:
       - "@libexpat"
+    test_targets:
+      - "@libexpat//..."

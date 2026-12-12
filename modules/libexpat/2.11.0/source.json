@@ -2,10 +2,11 @@
     "url": "https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.gz",
     "strip_prefix": "expat-2.11.0",
     "overlay": {
-        "BUILD.bazel": "sha256-57zLnrZksjvfdIpLaXaDCm+XO5F3vCPvuk0HTy+tZHU=",
+        "BUILD.bazel": "sha256-dgNvgYiA6T2G450dZpVUZhczUN80C1qD1gvN8kRu+tM=",
         "LICENSE.siphash": "sha256-15DT8JiyLHvoJD3WDvwBN3E/IUmqxTGqM1x1s9GLBO4=",
         "MODULE.bazel": "sha256-85j0OeiqlqBGc3hm8k5UtyHg0n/MAoCiICi+dr2NLEs=",
-        "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0="
+        "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
+        "tests/BUILD.bazel": "sha256-JwYpH7q0m/muiR90Er+RAabwgTuW9pXBkAzwZgyNYOo="
     },
     "patch_strip": 1,
     "patches": {

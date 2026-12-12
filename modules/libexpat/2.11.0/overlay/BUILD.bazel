@@ -201,49 +201,70 @@ autoconf_srcs(
     deps = [":configure"],
 )
 
-cc_library(
-    name = "libexpat",
-    srcs = [
-        # libexpat_la_SOURCES (lib/Makefile.am), in its order: the four sources it always lists, then
-        # the entropy sources it lists by configure's findings, and the Windows one.
-        "lib/xcs.c",
-        "lib/xmlparse.c",
-        "lib/xmltok.c",
-        "lib/xmlrole.c",
-        ":entropy_srcs",
-    ] + select({
-        "@platforms//os:windows": ["lib/random_rand_s.c"],
-        "//conditions:default": [],
-    }),
-    # include_HEADERS (lib/Makefile.am), what upstream installs, served from an include root that
-    # holds them alone.
-    hdrs = [
-        "lib/expat.h",
-        "lib/expat_external.h",
-        ":expat_config_h",
-    ],
-    copts = select({
-        "@rules_cc//cc/compiler:clang-cl": [],
-        "@rules_cc//cc/compiler:msvc-cl": [],
-        # configure's AM_CFLAGS for GCC and Clang that change the code: unwind tables, so a C++
-        # exception thrown by a handler can pass through Expat, and no type-based alias analysis,
-        # which 2.11.0's Changes call a risk of miscompilation at -O2, -O3 and -Os.
-        "//conditions:default": [
-            "-fexceptions",
-            "-fno-strict-aliasing",
+# libexpat.la and libtestpat.la (lib/Makefile.am): one list of sources, compiled once as the library
+# and once with the test hooks for tests/.
+[
+    cc_library(
+        name = name,
+        testonly = testonly,
+        srcs = [
+            # libexpat_la_SOURCES (lib/Makefile.am), in its order: the four sources it always lists,
+            # then the entropy sources it lists by configure's findings, and the Windows one.
+            "lib/xcs.c",
+            "lib/xmlparse.c",
+            "lib/xmltok.c",
+            "lib/xmlrole.c",
+            ":entropy_srcs",
+        ] + select({
+            "@platforms//os:windows": ["lib/random_rand_s.c"],
+            "//conditions:default": [],
+        }),
+        # include_HEADERS (lib/Makefile.am), what upstream installs, served from an include root
+        # that holds them alone.
+        hdrs = [
+            "lib/expat.h",
+            "lib/expat_external.h",
+            ":expat_config_h",
         ],
-    }),
-    # On Windows a dependent links the static library, so under MSVC and clang-cl expat_external.h
-    # must not declare the API __declspec(dllimport), or the link fails. CMake publishes the same
-    # define for its static library.
-    defines = select({
-        "@platforms//os:windows": ["XML_STATIC"],
-        "//conditions:default": [],
-    }),
-    strip_include_prefix = "lib",
-    visibility = ["//visibility:public"],
-    implementation_deps = [":internal_hdrs"],
-)
+        copts = select({
+            "@rules_cc//cc/compiler:clang-cl": [],
+            "@rules_cc//cc/compiler:msvc-cl": [],
+            # configure's AM_CFLAGS for GCC and Clang that change the code: unwind tables, so a
+            # C++ exception thrown by a handler can pass through Expat, and no type-based alias
+            # analysis, which 2.11.0's Changes call a risk of miscompilation at -O2, -O3 and -Os.
+            "//conditions:default": [
+                "-fexceptions",
+                "-fno-strict-aliasing",
+            ],
+        }),
+        # On Windows a dependent links the static library, so under MSVC and clang-cl
+        # expat_external.h must not declare the API __declspec(dllimport), or the link fails. CMake
+        # publishes the same define for its static library.
+        defines = select({
+            "@platforms//os:windows": ["XML_STATIC"],
+            "//conditions:default": [],
+        }) + defines,
+        strip_include_prefix = "lib",
+        visibility = visibility,
+        implementation_deps = [":internal_hdrs"],
+    )
+    for name, testonly, defines, visibility in [
+        (
+            "libexpat",
+            False,
+            [],
+            ["//visibility:public"],
+        ),
+        # XML_TESTING also changes expat.h and internal.h, which the tests include, so it reaches
+        # their compiles too.
+        (
+            "testpat",
+            True,
+            ["XML_TESTING"],
+            ["//tests:__pkg__"],
+        ),
+    ]
+]
 
 # Not in the library's hdrs: a header there reaches every dependent's compile.
 cc_library(
@@ -281,4 +302,5 @@ cc_library(
         "lib/xmltok_impl.c",
         "lib/xmltok_ns.c",
     ],
+    visibility = ["//tests:__pkg__"],
 )
