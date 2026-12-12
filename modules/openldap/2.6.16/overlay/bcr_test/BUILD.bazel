@@ -14,7 +14,6 @@ cc_test(
     # libldap then skips ldap.conf, ldaprc and LDAP* variables, so host configuration can't change
     # the result.
     env = {"LDAPNOINIT": "1"},
-    linkstatic = True,
     deps = ["@openldap//:ldap"],
 )
 

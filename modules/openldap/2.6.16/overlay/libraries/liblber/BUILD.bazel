@@ -40,6 +40,9 @@ cc_library(
         "@platforms//os:windows": ["-lws2_32"],
         "//conditions:default": [],
     }),
+    # Upstream applies lber.map only to its shared library. Without this, a dynamic-mode link makes this
+    # target a shared object of its own that exports every symbol, untagged.
+    linkstatic = True,
     local_defines = ["LBER_LIBRARY"],
     strip_include_prefix = "/include",
     visibility = ["//:__subpackages__"],

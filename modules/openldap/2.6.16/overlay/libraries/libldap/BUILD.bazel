@@ -181,6 +181,9 @@ cc_library(
         ],
         "//conditions:default": [],
     }),
+    # Upstream applies ldap.map only to its shared library. Without this, a dynamic-mode link makes this
+    # target a shared object of its own that exports every symbol, untagged.
+    linkstatic = True,
     local_defines = ["LDAP_LIBRARY"],
     strip_include_prefix = "/include",
     visibility = ["//:__subpackages__"],
