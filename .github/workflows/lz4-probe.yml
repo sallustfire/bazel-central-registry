@@ -26,6 +26,9 @@
 #   are left out (--test_lang_filters=-sh), as the presubmit will leave them out, and their
 #   threaded-against-unthreaded comparison runs here as two programs instead;
 # - the consumer test module, bcr_test/ (its graph checked the same way);
+# - on the cl.exe rows, how the runfiles tree holds fullbench's input file and what upstream's
+#   fullbench alone makes of it: Bazel 7 links each runfile, and run 1's fullbench failed on 7.2.1
+#   only. Report only;
 # - on one Windows row, three faults planted in the Windows settings of the overlay, one at a time,
 #   to show what each setting holds off with cl.exe. Report only: they never fail the job.
 #
@@ -57,11 +60,12 @@ concurrency:
 
 env:
   # The registry tree under test: the fork's lz4-1.11.1 branch head, pinned. It is the registry's
-  # main at ece87fc8 with lz4 1.11.1 added in eight commits: library, program, tests, the
+  # main at ece87fc8 with lz4 1.11.1 added in ten commits: library, program, tests, the
   # amalgamation's file written without a shell, the consumer test module, the tag that lets the
   # libraries be linked into more than one shared library, the dependency floors lowered to the
-  # measured minimum, and the presubmit's test tasks.
-  LZ4_REGISTRY_COMMIT: 80abae8e5021e5fd3af51990543adac0a3faa110
+  # measured minimum, the presubmit's test tasks, fullbench run on a copy of its input, and a long
+  # timeout for the threaded-against-unthreaded frame test.
+  LZ4_REGISTRY_COMMIT: 2d175de8172d0af0eb42cbf274698871b8766216
   LZ4_TARBALL_URL: https://github.com/lz4/lz4/releases/download/v1.11.1/lz4-1.11.1.tar.gz
   # The SHA-256 that source.json's integrity names; upstream publishes the same digest.
   LZ4_TARBALL_SHA256: 683fed08a844ad012196381e40badf80c0bbe4962959761416d41c9e67d77ec7
@@ -311,6 +315,12 @@ jobs:
           n=$(tr -d '\r' < "$W/bcr_test.txt" | grep -cE '^//[^ ]+ +(\(cached\) )?PASSED' || true)
           echo "- bcr_test: exit $rc; $n of $LZ4_BCR_TESTS passed" >> "$GITHUB_STEP_SUMMARY"
           [ "$rc" = 0 ] && [ "$n" = "$LZ4_BCR_TESTS" ]
+
+      # Run 1: fullbench found its input empty on Bazel 7.2.1 alone. Report only, also after a failure.
+      - name: fullbench's input in the runfiles tree (Windows, report only)
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        working-directory: ${{ env.W }}/lz4-1.11.1
+        run: bash "$W/probe/fullbench_input.sh"
 
       # test-frameMT-quick, whose shell test the Windows rows leave out: the same frames compressed
       # with and without threads in the frame code must give the same digest.

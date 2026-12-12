@@ -45,14 +45,20 @@ run() {
 }
 
 # 1. The static linking that Windows gets: without LZ4_DLL_EXPORT the headers export nothing, so a
-#    test that Bazel links against DLLs of the library should find none of its functions.
+#    test that Bazel links against DLLs of the library should find none of its functions. Bazel
+#    links a test against a library's DLL only with --dynamic_mode=fully: under the default the
+#    plant left every link as it was, and run 1 could not catch it. So both runs add that flag, and
+#    test the consumer test module, bcr_test/, which reads this BUILD.bazel through its
+#    local_path_override and links nothing but lz4's own targets. (The module's own tests also link
+#    the test helpers util, timefn and datagen_lib, which the setting doesn't cover; with cl.exe
+#    their DLLs would export nothing too, so no control could pass there.)
 n=linkstatic
 if plant $n '"@platforms//os:windows": True,' '"@platforms//os:windows": False,'; then
   cp "$W/BUILD.bazel.orig" BUILD.bazel
-  ctl="$(run $n control test "${C[@]}" --copt=-DLZ4_PLANT_1 --enable_runfiles //tests:unittest //tests:frametest)"
+  ctl="$(cd bcr_test && run $n control test "${C[@]}" --copt=-DLZ4_PLANT_1 --dynamic_mode=fully --enable_runfiles //...)"
   plant $n '"@platforms//os:windows": True,' '"@platforms//os:windows": False,'
-  got="$(run $n planted test "${C[@]}" --copt=-DLZ4_PLANT_1 --enable_runfiles //tests:unittest //tests:frametest)"
-  row "library linked dynamically on Windows" "$ctl" "$got"
+  got="$(cd bcr_test && run $n planted test "${C[@]}" --copt=-DLZ4_PLANT_1 --dynamic_mode=fully --enable_runfiles //...)"
+  row "library linked dynamically on Windows (bcr_test, --dynamic_mode=fully)" "$ctl" "$got"
 else
   row "library linked dynamically on Windows" "-" "PLANT TEXT MISSING"
 fi
