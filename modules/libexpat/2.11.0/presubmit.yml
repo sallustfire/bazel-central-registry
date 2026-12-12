@@ -6,12 +6,55 @@ matrix:
     - ubuntu2404
     - macos_arm64
     - windows
-  bazel: [7.4.0, 8.x, 9.x, rolling]
+  bazel:
+    - rolling
+    # Bazel 10's newest release candidate.
+    - 10.0.0rc4
+    - 9.x
+    - 8.x
+    # The declared floor.
+    - 7.4.0
 tasks:
+  # Upstream's own suite, tests/runtests, with no flags: it links a test-only copy of the library.
   verify_targets:
+    name: Verify build targets
     platform: ${{ platform }}
     bazel: ${{ bazel }}
     build_targets:
       - "@libexpat"
     test_targets:
       - "@libexpat//..."
+bcr_test_module:
+  module_path: bcr_test
+  matrix:
+    platform:
+      - debian12
+      - debian13
+      - ubuntu2204
+      - ubuntu2404
+      - macos_arm64
+      - windows
+    bazel:
+      - rolling
+      - 10.0.0rc4
+      - 9.x
+      - 8.x
+      - 7.4.0
+  tasks:
+    run_test_module:
+      name: Run test module
+      platform: ${{ platform }}
+      bazel: ${{ bazel }}
+      test_targets:
+        - "//..."
+    # A fresh clang: each public header must be reached through the target that declares it.
+    run_test_module_layering_check:
+      name: Run test module with layering_check
+      platform: ubuntu2404
+      bazel: ${{ bazel }}
+      environment:
+        CC: clang
+      test_flags:
+        - "--features=layering_check"
+      test_targets:
+        - "//..."

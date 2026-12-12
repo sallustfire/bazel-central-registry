@@ -2,10 +2,15 @@
     "url": "https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.gz",
     "strip_prefix": "expat-2.11.0",
     "overlay": {
+        ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
         "BUILD.bazel": "sha256-dgNvgYiA6T2G450dZpVUZhczUN80C1qD1gvN8kRu+tM=",
         "LICENSE.siphash": "sha256-15DT8JiyLHvoJD3WDvwBN3E/IUmqxTGqM1x1s9GLBO4=",
-        "MODULE.bazel": "sha256-85j0OeiqlqBGc3hm8k5UtyHg0n/MAoCiICi+dr2NLEs=",
+        "MODULE.bazel": "sha256-TyzD9G7efW3YyRS4aFRZM0GklSiLAshFn7xAE5Lyo5M=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
+        "bcr_test/BUILD.bazel": "sha256-iYP931RC+e7zrVtJBhvN0RlD7zobylM13EExFHICd4o=",
+        "bcr_test/MODULE.bazel": "sha256-Ja4vvjN2KV3mVT1L+Jp29jxO/kOZ51w0VUXW5Q2x4GY=",
+        "bcr_test/smoke_cc_test.cc": "sha256-7uKlkznlXfW5mgiCsCJVt0WTzOkpzqfZs5PkFNwYuA0=",
+        "bcr_test/smoke_test.c": "sha256-8Hzf+R6Xa224UH24oMnThTH5cgEelp4WAG7tYBeaIFs=",
         "tests/BUILD.bazel": "sha256-JwYpH7q0m/muiR90Er+RAabwgTuW9pXBkAzwZgyNYOo="
     },
     "patch_strip": 1,
