@@ -1,0 +1,762 @@
+# A CI probe, not a module draft. It checks libyaml 0.2.7 as the fork's libyaml-0.2.7 branch has it
+# (the commit pinned below: the library with its static switch, upstream's three tests, the final
+# presubmit with its bcr_test module) where this machine-less draft hasn't run yet:
+# - under Microsoft's own compiler, cl.exe, which is Bazel's default Windows toolchain and the
+#   registry's "windows" platform (windows-latest), in fastbuild and in -c opt, on the floor Bazel
+#   7.2.1, today's 9.3.3 and Bazel 10's newest release candidate 10.0.0rc4. Upstream has had no
+#   Windows CI since its 0.2.6 release removed AppVeyor;
+# - as MinGW-w64 on the same Windows machines, with a hermetic LLVM toolchain that Bazel fetches
+#   (the registry's llvm module), wired as the htslib, xz, lz4 and libexpat MinGW probes wire it;
+# - on macOS: Apple Silicon (macos-latest) on the three Bazels, and Intel (macos-15-intel) on 9.3.3;
+# - on Linux Arm (ubuntu-24.04-arm), the floor and Bazel 10's candidate, with Bazelisk fetched at a
+#   pinned release and checked;
+# - on Linux x86_64 once, which also links everything with GNU ld from static archives;
+# - for the registry's four libyaml users, each built against this draft.
+#
+# The "probe" job, one row per platform, Bazel version and compilation mode:
+# - what the module graph resolved (graph_check.py): a fresh consumer asks for nothing above
+#   libyaml's own floors (rules_cc 0.0.10) and nothing forces a version, so libyaml resolves to
+#   0.2.7 and rules_cc, platforms and package_metadata to what this Bazel lifts them to, as
+#   measured on Linux for the pinned commit;
+# - the presubmit's tasks for this platform, read from the pinned presubmit.yml with their targets,
+#   flags and environment: verify_targets in the consumer, where upstream's three tests must pass,
+#   and, if the pin has a bcr_test_module, its tasks in its module_path inside the module's source
+#   as the registry serves it (the tarball and the overlay files source.json lists, hashes checked);
+# - a check that libyaml's registry files came from the pinned commit;
+# - the consumer's own tests: C through each label users write (@libyaml, @libyaml//:libyaml,
+#   @libyaml//:yaml), and C++ through @libyaml (emitter and loader);
+# - clang's layering_check (the playbook's decision 6): Apple's clang on macOS, clang on Linux, on
+#   the consumer and the module's tests, and a consumer that reaches yaml.h through a wrapper must
+#   be refused; cl.exe has no such check;
+# - flags.py on the same build's compiles: YAML_DECLARE_STATIC on every compile of the library, the
+#   tests and the consumer; the version defines and, on cl.exe, _CRT_SECURE_NO_WARNINGS on the
+#   library's alone; nothing that silences warnings;
+# - on the Linux x86_64 row, the same tests linked by GNU ld from static archives (link order);
+# - on one Windows row, faults planted in the overlay's Windows settings, one at a time (plants.sh):
+#   the static switch removed or kept private, and CMake's MSVC define dropped.
+#
+# The "mingw" job runs the same for MinGW-w64 (x86_64-w64-windows-gnu) with the llvm module's
+# clang and lld, added to the consumer as lines of its MODULE.bazel, and plants on its 10.0.0rc4 row.
+# The "users" job builds dtc, rtipc, gz-fuel-tools and rules_ros2 with the targets and flags of their
+# own presubmit, beside a bazel_dep on libyaml 0.2.7 that lifts them off 0.2.5. If one fails, the
+# same build with the registry's libyaml 0.2.5 runs: when it fails too, the fault is the user's own,
+# and the row says so and stays green. The "lint" job runs buildifier on the module's files and only
+# reports.
+#
+# Every job fetches both branches from the fork by name: this one (its head must be this run's
+# commit) and libyaml-0.2.7, whose head must be the pinned commit. This branch must sit on the pinned
+# commit and change nothing since it but the probe's own files (probe/libyaml/ and this workflow),
+# so libyaml-0.2.7 must be on the fork, at the pinned commit, before this branch goes up. The diff
+# lists a rename as both of its paths (--no-renames), so a module file moved into the probe's folder
+# still counts as a change to the module.
+# The branch runs only on a push to a branch named ci-probe/libyaml-0.2.7*, uses no secret, and its
+# token can only read. Its one action from outside is GitHub's own upload-artifact, pinned by commit,
+# which keeps each row's action listing and the checks' output as a run artifact.
+name: libyaml 0.2.7 probe (MSVC, MinGW LLVM, macOS, Linux Arm, GNU ld, users; Bazel 7.2.1, 9.3.3, 10.0.0rc4)
+
+on:
+  push:
+    branches:
+      - "ci-probe/libyaml-0.2.7*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libyaml-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The registry tree under test: the fork's libyaml-0.2.7 branch head, pinned. It is the registry's
+  # main at e92a8f1b with libyaml 0.2.7 added in four commits: the library, upstream's tests, the
+  # floors with the final presubmit and its bcr_test module, and the maintainer entry. To re-pin,
+  # change this commit alone (and, if the floors moved, the graph table in "Record the toolchain");
+  # the fork's libyaml-0.2.7 must be at the new commit, and this branch on it, before a push.
+  LIBYAML_MODULE_BRANCH: libyaml-0.2.7
+  LIBYAML_REGISTRY_COMMIT: 0ea989177e99e5d5287044c97b0eb2ff286144ad
+  LIBYAML_TARBALL_URL: https://github.com/yaml/libyaml/releases/download/0.2.7/yaml-0.2.7.tar.gz
+  # The SHA-256 that source.json's integrity names.
+  LIBYAML_TARBALL_SHA256: 0c39256b8be0fc689f5c7bfdea1bc9f3fb1fd648468fd3cc6fd375e09ffb6f13
+  # The MinGW toolchain module and its version, as llvm_mingw_toolchain.bazel asks for it.
+  LLVM_MODULE: llvm@0.8.27
+  # Bazelisk for the Linux Arm rows, whose image brings none: always this release, checked by
+  # SHA-256 (the amd64 sum is for a run of the steps off a runner).
+  BAZELISK_VERSION: v1.28.1
+  BAZELISK_SHA256_LINUX_ARM64: 8ded44b58a0d9425a4178af26cf17693feac3b87bdcfef0a2a0898fcd1afc9f2
+  BAZELISK_SHA256_LINUX_AMD64: 22e7d3a188699982f661cf4687137ee52d1f24fec1ec893d91a6c4d791a75de8
+  # Git Bash must pass Bazel labels such as //... through unchanged.
+  MSYS_NO_PATHCONV: "1"
+  MSYS2_ARG_CONV_EXCL: "*"
+
+jobs:
+  probe:
+    name: ${{ matrix.os }}, Bazel ${{ matrix.bazel }}, ${{ matrix.mode }}${{ matrix.gnu_ld && ', GNU ld' || '' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Bazel 10's newest release candidate when this was written (releases.bazel.build serves
+          # 10.0.0 rc1 to rc4).
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "7.2.1", mode: fastbuild }
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "7.2.1", mode: opt }
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "9.3.3", mode: fastbuild }
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "9.3.3", mode: opt }
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "10.0.0rc4", mode: fastbuild, plants: true }
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "10.0.0rc4", mode: opt }
+          - { os: macos_arm64, runner: macos-latest, arch: arm64, bazel: "7.2.1", mode: fastbuild }
+          - { os: macos_arm64, runner: macos-latest, arch: arm64, bazel: "9.3.3", mode: fastbuild }
+          - { os: macos_arm64, runner: macos-latest, arch: arm64, bazel: "10.0.0rc4", mode: fastbuild }
+          # Intel is nice to have: if it fails for the runner's sake, the row is recorded and dropped.
+          - { os: macos, runner: macos-15-intel, arch: x86_64, bazel: "9.3.3", mode: fastbuild }
+          - { os: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "7.2.1", mode: fastbuild }
+          - { os: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "9.3.3", mode: fastbuild }
+          - { os: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "10.0.0rc4", mode: fastbuild }
+          # The module's one GNU ld build (the playbook's decision 1), beside the usual steps.
+          - { os: linux_x86_64, runner: ubuntu-24.04, arch: x86_64, bazel: "9.3.3", mode: fastbuild, gnu_ld: true }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      MODE: ${{ matrix.mode }}
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 8 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBYAML_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$LIBYAML_MODULE_BRANCH: $MOD (pinned: $LIBYAML_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$LIBYAML_REGISTRY_COMMIT" ] || { echo "::error::$LIBYAML_MODULE_BRANCH is at $MOD, not the pinned $LIBYAML_REGISTRY_COMMIT"; exit 1; }
+          # The probe's commits sit on the pin and change nothing but the probe's own files, so the
+          # module under test is the pinned one.
+          git merge-base --is-ancestor "$LIBYAML_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $LIBYAML_REGISTRY_COMMIT (within 8 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$LIBYAML_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/libyaml/|\.github/workflows/libyaml-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          echo "probe commits on the pin: $(git rev-list --count "$LIBYAML_REGISTRY_COMMIT..$THIS")"
+          git -c core.autocrlf=false checkout -q "$THIS"
+          W="$RUNNER_TEMP/w"
+          [ "$RUNNER_OS" = Windows ] && W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/libyaml "$W/probe"
+          cp -r modules/libyaml/0.2.7 "$W/entry"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LIBYAML_REGISTRY_COMMIT" >> "$GITHUB_ENV"
+          find "$W/entry" -type f | sort
+
+      - name: Record the toolchain
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          if [ "$RUNNER_OS" = Windows ]; then
+            VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+            VS="$("$VSWHERE" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | tr -d '\r')"
+            test -n "$VS" || { echo "::error::No Visual Studio with the C++ x64 tools found"; exit 1; }
+            echo "BAZEL_VC=$VS\\VC" >> "$GITHUB_ENV"
+            if [ -x /c/msys64/usr/bin/bash.exe ]; then SH='C:\msys64\usr\bin\bash.exe'; else SH='C:\Program Files\Git\usr\bin\bash.exe'; fi
+            echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+            echo "Visual Studio: $VS"
+            # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+            echo "KIND=msvc" >> "$GITHUB_ENV"
+          elif [ "$RUNNER_OS" = macOS ]; then
+            sw_vers; uname -m; xcode-select -p; cc --version | sed -n 1p
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
+            echo "KIND=gnu" >> "$GITHUB_ENV"
+          else
+            sed -n 's/^PRETTY_NAME=//p' /etc/os-release; uname -m; cc --version | sed -n 1p; ldd --version 2>&1 | sed -n 1p
+            ld.bfd --version 2>&1 | sed -n 1p || true
+            # The Arm image brings no Bazelisk: this release, checked, ahead of any on PATH.
+            case "$(uname -m)" in
+              aarch64) A=linux-arm64; SUM="$BAZELISK_SHA256_LINUX_ARM64" ;;
+              x86_64) A=linux-amd64; SUM="$BAZELISK_SHA256_LINUX_AMD64" ;;
+              *) echo "::error::unknown machine $(uname -m)"; exit 1 ;;
+            esac
+            mkdir -p "$W/bin"
+            curl -fsSL --retry 3 -o "$W/bin/bazelisk" \
+              "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-$A"
+            GOT="$(sha256sum "$W/bin/bazelisk" | cut -d' ' -f1)"
+            [ "$GOT" = "$SUM" ] || { echo "::error::bazelisk-$A has SHA-256 $GOT, expected $SUM"; exit 1; }
+            chmod +x "$W/bin/bazelisk"
+            export PATH="$W/bin:$PATH"
+            echo "$W/bin" >> "$GITHUB_PATH"
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
+            echo "KIND=gnu" >> "$GITHUB_ENV"
+          fi
+          # A label that ever gave another kind of machine would pass every other step.
+          [ "$(uname -m)" = "${{ matrix.arch }}" ] || { echo "::error::expected a ${{ matrix.arch }} machine, got $(uname -m)"; exit 1; }
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          bazelisk version 2>/dev/null | grep -E "Bazelisk version|Build label" || true
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          # What the graph must resolve, measured on Linux for the pinned commit with only
+          # bazel_dep(libyaml) and rules_cc 0.0.10 in the root: libyaml's own rules_cc floor on
+          # 7.2.1, and what Bazel's own bazel_tools lifts rules_cc and platforms to on 9.3.3 and
+          # 10.0.0rc4.
+          case "$BL" in
+            7.2.1) RCC=0.0.10; PLAT=0.0.10 ;;
+            9.3.3) RCC=0.2.17; PLAT=1.0.0 ;;
+            10.0.0rc4) RCC=0.2.25; PLAT=1.0.0 ;;
+            *) echo "::error::no expected graph for Bazel $BL"; exit 1 ;;
+          esac
+          echo "GRAPH_WANT=libyaml@0.2.7 rules_cc@$RCC platforms@$PLAT package_metadata@0.0.5" >> "$GITHUB_ENV"
+          {
+            echo "### libyaml 0.2.7, ${{ matrix.os }}, Bazel $BL, $MODE"
+            echo "- Registry commit: \`$LIBYAML_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fetch the release tarball and check it
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o yaml-0.2.7.tar.gz "$LIBYAML_TARBALL_URL"
+          # Git Bash on the Windows runner has coreutils' sha256sum, macOS has shasum. Compare the
+          # digest itself, so that neither a missing tool nor an odd output can pass.
+          if command -v sha256sum >/dev/null 2>&1; then SUM="sha256sum"
+          elif command -v shasum >/dev/null 2>&1; then SUM="shasum -a 256"
+          else echo "::error::Neither sha256sum nor shasum is on PATH"; exit 1; fi
+          GOT="$($SUM yaml-0.2.7.tar.gz | cut -d' ' -f1 | tr -d '\r')"
+          GOT="${GOT#\\}"
+          echo "sha256 by $SUM: $GOT"
+          [[ "$GOT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::$SUM gave no sha256 digest"; exit 1; }
+          [ "$GOT" = "$LIBYAML_TARBALL_SHA256" ] || { echo "::error::yaml-0.2.7.tar.gz has sha256 $GOT, not $LIBYAML_TARBALL_SHA256"; exit 1; }
+
+      - name: Write a fresh consumer of the module, check its graph
+        run: |
+          mkdir -p "$W/consumer"
+          cd "$W/consumer"
+          {
+            echo 'module(name = "libyaml_probe_consumer")'
+            echo
+            echo 'bazel_dep(name = "libyaml", version = "0.2.7")'
+            echo 'bazel_dep(name = "rules_cc", version = "0.0.10")'
+          } > MODULE.bazel
+          cp "$W"/probe/consumer/* .
+          {
+            echo "common --registry=$PIN_REGISTRY"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "build --verbose_failures"
+            echo "build --compilation_mode=$MODE"
+          } > .bazelrc
+          $BZL mod graph > "$W/graph.txt"
+          grep -oE '(libyaml|rules_cc|platforms|bazel_skylib|package_metadata|rules_license)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+          rc=0
+          # shellcheck disable=SC2086 # GRAPH_WANT is a list of name@version words.
+          python3 -I "$W/probe/graph_check.py" "$W/graph.txt" $GRAPH_WANT 2>&1 | tr -d '\r' | tee "$W/graph-check.txt" || rc=$?
+          echo "- Graph ($GRAPH_WANT): $(sed -n '$p' "$W/graph-check.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      # The registry's presubmit, read from the pinned presubmit.yml (presubmit.py) and run by
+      # presubmit_run.sh: each task that applies to this row with its own targets, flags and
+      # environment; the "tasks" in the consumer, where upstream's three tests must pass, and the
+      # bcr_test_module's tasks, if the pin has one, in its module_path inside the module's source as
+      # the registry serves it.
+      - name: Presubmit tasks, and the bcr_test_module if the pin has one
+        run: bash "$W/probe/presubmit_run.sh" "${{ matrix.os }}"
+
+      - name: Check libyaml's registry files came from the pinned commit
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock "$PIN_REGISTRY/" libyaml/0.2.7
+
+      - name: The consumer's own tests (C through each label, C++ through @libyaml)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          $BZL test --test_output=all //... 2>&1 | tee "$W/consumer.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/consumer.txt" | grep -cE '^//:consumer_(default|libyaml|yaml|cc) +(\(cached\) )?PASSED' || true)
+          echo "- consumer: exit $rc; $n of 4 passed" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] && [ "$n" = 4 ]
+
+      # Apple's clang on macOS, clang on Linux (CC=clang); cl.exe has no such check. Whether the
+      # toolchain applied it is read from the compiles themselves, and a consumer that reaches yaml.h
+      # only through a wrapper must be refused.
+      - name: layering_check on the consumer and the module's tests (macOS, Linux)
+        if: runner.os != 'Windows'
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            command -v clang > /dev/null || { echo "::error::no clang on this image for layering_check"; exit 1; }
+            export CC=clang
+          fi
+          L=(--features=layering_check)
+          rc=0
+          $BZL test "${L[@]}" --test_output=errors //... @libyaml//... 2>&1 | tee "$W/layering.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/layering.txt" | grep -cE '(^//:consumer_(default|libyaml|yaml|cc)|^@+libyaml[~+]?//tests:test-(version|reader|nesting)) +(\(cached\) )?PASSED' || true)
+          # Bazel 7.2.1's aquery and cquery refuse @libyaml//... once the module has a .bazelignore
+          # ("package is not in scope"; build, test and query take it), so they name its packages.
+          $BZL aquery "${L[@]}" --output=text "mnemonic('CppCompile', //... + @libyaml//:all + @libyaml//tests:all)" > "$W/layering-aquery.txt"
+          m=$(grep -c 'fmodules-strict-decluse' "$W/layering-aquery.txt" || true)
+          prc=0
+          $BZL build "${L[@]}" //:planted_layering > "$W/layering-planted.txt" 2>&1 || prc=$?
+          if grep -E "does not depend on a module exporting '[^']*yaml\.h'" "$W/layering-planted.txt" > /dev/null; then P="refused"; else P="NOT refused"; fi
+          echo "- layering_check${CC:+ (CC=$CC)}: exit $rc, $n of 7 passed; the flag in $m compile(s); wrapper consumer $P (build exit $prc)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" != 0 ] || [ "$n" != 7 ]; then exit 1; fi
+          [ "$m" -gt 0 ] || { echo "::error::layering_check was not applied to any compile"; exit 1; }
+          if [ "$prc" = 0 ] || [ "$P" != refused ]; then
+            echo "::error::the wrapper consumer was not refused: build exit $prc"; tail -20 "$W/layering-planted.txt"; exit 1
+          fi
+
+      # compiler_param_file off: Bazel's cl.exe toolchain passes each compile's arguments in a param
+      # file, which Bazel 7.x and 9.x don't list, even with --include_param_files (the libexpat
+      # probe's first run). Off, the same arguments are listed inline.
+      - name: The overlay's settings on this toolchain's compiles (flags.py)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL aquery --features=-compiler_param_file --include_param_files --output=jsonproto \
+            "mnemonic('CppCompile', deps(@libyaml//:yaml) + deps(@libyaml//tests:all) + deps(//:all))" > "$W/aquery.json"
+          rc=0
+          python3 -I "$W/probe/flags.py" "$W/aquery.json" "$KIND" 2>&1 | tr -d '\r' | tee "$W/flags.txt" || rc=$?
+          echo "- Settings: $(sed -n '$p' "$W/flags.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      # The playbook's one GNU ld build per module. The auto-configured toolchain links with lld or
+      # gold where the image has them, and with start-end-lib, which GNU ld lacks; so the linker is
+      # named last on the command line, start-end-lib is off, and nothing links a shared libyaml.
+      # Then libyaml.a is an archive on the link line, where GNU ld is sensitive to order. Each test
+      # binary must show no other linker's mark (lld's "Linker:" comment, gold's version note) and
+      # no libyaml in its dynamic section.
+      - name: The module's tests and the consumer linked by GNU ld from static archives (Linux x86_64)
+        if: matrix.gnu_ld
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          F=(--linkopt=-fuse-ld=bfd --features=-supports_start_end_lib --dynamic_mode=off)
+          # The seven tests; the manual wrapper consumer is for layering_check alone.
+          # Its packages by name for aquery and cquery, as in the layering_check step.
+          Q="kind('cc_test', //... + @libyaml//:all + @libyaml//tests:all) except attr(tags, 'manual', //...)"
+          rc=0
+          $BZL test "${F[@]}" --test_output=errors //... @libyaml//... 2>&1 | tee "$W/gnu-ld.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/gnu-ld.txt" | grep -cE '(^//:consumer_(default|libyaml|yaml|cc)|^@+libyaml[~+]?//tests:test-(version|reader|nesting)) +(\(cached\) )?PASSED' || true)
+          if [ "$rc" != 0 ] || [ "$n" != 7 ]; then echo "::error::GNU ld: exit $rc, $n of 7 passed"; exit 1; fi
+          # Each link's own command line: the last -fuse-ld must be bfd, and libyaml.a an input.
+          $BZL aquery "${F[@]}" --output=jsonproto "mnemonic('CppLink', $Q)" > "$W/gnu-ld-aquery.json"
+          read -r a s < <(python3 -I -c '
+          import json, sys
+          acts = json.load(open(sys.argv[1])).get("actions", [])
+          ld = [[x for x in a.get("arguments", []) if x.startswith("-fuse-ld=")] for a in acts]
+          print(sum(1 for x in ld if x and x[-1] == "-fuse-ld=bfd"),
+                sum(1 for a in acts if any(x.endswith("/libyaml.a") for x in a.get("arguments", []))))
+          ' "$W/gnu-ld-aquery.json")
+          ER="$($BZL info "${F[@]}" execution_root 2>/dev/null)"
+          mapfile -t BINS < <($BZL cquery "${F[@]}" --output=files "$Q" 2>/dev/null)
+          [ "${#BINS[@]}" = 7 ] || { echo "::error::probe: ${#BINS[@]} test binaries listed, not 7: ${BINS[*]}"; exit 2; }
+          bad=0
+          for b in "${BINS[@]}"; do
+            f="$ER/$b"
+            c="$(readelf -p .comment "$f" | grep -oE 'Linker: .*' || true)"
+            g="$(readelf -S -W "$f" | grep -c 'gnu.gold-version' || true)"
+            d="$(readelf -d "$f" | grep -E 'NEEDED.*yaml' || true)"
+            echo "$b: ${c:-no Linker comment}; gold note: $g; libyaml NEEDED: ${d:-none}" | tee -a "$W/gnu-ld.txt"
+            if [ -n "$c" ] || [ "$g" != 0 ] || [ -n "$d" ]; then bad=1; fi
+          done
+          echo "- GNU ld, static archives: $n of 7 passed; $a link(s) name -fuse-ld=bfd, $s name libyaml.a; $([ $bad = 0 ] && echo 'every binary GNU ld, static' || echo 'a binary NOT linked as asked')" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$bad" != 0 ] || [ "$a" != 7 ] || [ "$s" != 7 ]; then
+            echo "::error::probe: GNU ld was not what linked: $a bfd links, $s with libyaml.a, bad=$bad"; exit 2
+          fi
+
+      # The release tarball with the entry's overlay laid in, as the registry serves the module, read
+      # by a copy of the consumer through local_path_override.
+      - name: Faults planted in the overlay's Windows settings, one at a time
+        if: matrix.plants
+        run: |
+          cd "$W"
+          mkdir mod && tar -xzf yaml-0.2.7.tar.gz -C mod --strip-components=1
+          test ! -e mod/BUILD.bazel || { echo "::error::the tarball has its own BUILD.bazel"; exit 1; }
+          cp -r entry/overlay/. mod/
+          cmp entry/MODULE.bazel mod/MODULE.bazel
+          mkdir plant && cp consumer/BUILD.bazel consumer/main.c consumer/main_cc.cc consumer/.bazelrc plant/
+          { cat consumer/MODULE.bazel; echo; echo "local_path_override(module_name = \"libyaml\", path = \"$W/mod\")"; } > plant/MODULE.bazel
+          bash probe/plants.sh "$W/mod" "$W/plant" "$KIND"
+
+      # The listings and the checks' output, kept whatever happened, so a failure can be read later.
+      - name: Keep the action listings and the checks' output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libyaml-probe-${{ matrix.os }}-${{ matrix.bazel }}-${{ matrix.mode }}
+          path: |
+            ${{ env.W }}/*.json
+            ${{ env.W }}/*.txt
+            ${{ env.W }}/plants-*
+          if-no-files-found: warn
+          retention-days: 30
+
+  mingw:
+    name: windows MinGW-w64 (hermetic LLVM), Bazel ${{ matrix.bazel }}
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # No Bazel 7 rows: the llvm module asks for 7.7.0 or later, and on 7.7.3 it still fails to
+        # load ("'repository_ctx' value has no field or method 'repo_metadata'", the libexpat
+        # probe). The floor 7.2.1 has MinGW only with GCC under Wine, off GitHub.
+        bazel: ["9.3.3", "10.0.0rc4"]
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      KIND: mingw
+      # The llvm module lifts rules_cc, platforms and package_metadata, so they are only shown.
+      GRAPH_WANT: libyaml@0.2.7 rules_cc@ platforms@ package_metadata@
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 8 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBYAML_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$LIBYAML_MODULE_BRANCH: $MOD (pinned: $LIBYAML_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$LIBYAML_REGISTRY_COMMIT" ] || { echo "::error::$LIBYAML_MODULE_BRANCH is at $MOD, not the pinned $LIBYAML_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$LIBYAML_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $LIBYAML_REGISTRY_COMMIT (within 8 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$LIBYAML_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/libyaml/|\.github/workflows/libyaml-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          echo "probe commits on the pin: $(git rev-list --count "$LIBYAML_REGISTRY_COMMIT..$THIS")"
+          git -c core.autocrlf=false checkout -q "$THIS"
+          W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/libyaml "$W/probe"
+          cp -r modules/libyaml/0.2.7 "$W/entry"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LIBYAML_REGISTRY_COMMIT" >> "$GITHUB_ENV"
+          find "$W/entry" -type f | sort
+
+      # Bazel's shell actions need bash on Windows; the registry's Windows workers use MSYS2's. It is
+      # a shell only: no compiler is taken from MSYS2, Visual Studio or PATH.
+      - name: Record the runner, bash and Bazel
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          if [ -x /c/msys64/usr/bin/bash.exe ]; then SH='C:\msys64\usr\bin\bash.exe'; else SH='C:\Program Files\Git\usr\bin\bash.exe'; fi
+          echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+          echo "BAZEL_SH: $SH"
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          bazelisk version 2>/dev/null | grep -E "Bazelisk version|Build label" || true
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+          {
+            echo "### libyaml 0.2.7, MinGW-w64 with $LLVM_MODULE, Bazel $BL"
+            echo "- Registry commit: \`$LIBYAML_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fetch the release tarball and check it
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o yaml-0.2.7.tar.gz "$LIBYAML_TARBALL_URL"
+          GOT="$(sha256sum yaml-0.2.7.tar.gz | cut -d' ' -f1 | tr -d '\r')"
+          GOT="${GOT#\\}"
+          echo "sha256: $GOT"
+          [[ "$GOT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::sha256sum gave no sha256 digest"; exit 1; }
+          [ "$GOT" = "$LIBYAML_TARBALL_SHA256" ] || { echo "::error::yaml-0.2.7.tar.gz has sha256 $GOT, not $LIBYAML_TARBALL_SHA256"; exit 1; }
+
+      # The platform is the llvm module's x86_64 Windows platform, whose ABI is GNU (MinGW-w64). With
+      # Bazel's host C++ toolchain detection off, no compiler of the runner's can stand in for the
+      # hermetic one: a configuration it does not cover fails at analysis. The runner runs what it
+      # builds, so the same platform is an execution platform too.
+      - name: Write a fresh consumer with the hermetic MinGW toolchain, check its graph
+        run: |
+          mkdir -p "$W/consumer"
+          cd "$W/consumer"
+          {
+            echo 'module(name = "libyaml_mingw_probe_consumer")'
+            echo
+            echo 'bazel_dep(name = "libyaml", version = "0.2.7")'
+            echo 'bazel_dep(name = "rules_cc", version = "0.0.10")'
+            echo
+            cat "$W/probe/llvm_mingw_toolchain.bazel"
+          } > MODULE.bazel
+          cp "$W"/probe/consumer/* .
+          {
+            echo "common --registry=$PIN_REGISTRY"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1"
+            echo "common --platforms=@llvm//platforms:windows_x86_64"
+            echo "common --extra_execution_platforms=@llvm//platforms:windows_x86_64"
+            echo "build --verbose_failures"
+          } > .bazelrc
+          cat MODULE.bazel .bazelrc
+          $BZL mod graph > "$W/graph.txt"
+          grep -oE '(libyaml|llvm|rules_cc|platforms|bazel_skylib|package_metadata)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+          rc=0
+          # shellcheck disable=SC2086 # GRAPH_WANT is a list of name@version words.
+          python3 -I "$W/probe/graph_check.py" "$W/graph.txt" "$LLVM_MODULE" $GRAPH_WANT 2>&1 | tr -d '\r' | tee "$W/graph-check.txt" || rc=$?
+          echo "- Graph: $(sed -n '$p' "$W/graph-check.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      # As in the probe job; a bcr_test_module gets the hermetic toolchain and the consumer's
+      # platform lines.
+      - name: Presubmit tasks, and the bcr_test_module if the pin has one
+        run: bash "$W/probe/presubmit_run.sh" mingw
+
+      - name: Check libyaml's registry files came from the pinned commit
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock "$PIN_REGISTRY/" libyaml/0.2.7
+
+      - name: The consumer's own tests (C through each label, C++ through @libyaml)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          $BZL test --test_output=all //... 2>&1 | tee "$W/consumer.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/consumer.txt" | grep -cE '^//:consumer_(default|libyaml|yaml|cc) +(\(cached\) )?PASSED' || true)
+          echo "- consumer: exit $rc; $n of 4 passed" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] && [ "$n" = 4 ]
+
+      # compiler_param_file off, as in the probe job, so every Bazel lists the arguments inline.
+      - name: The hermetic clang and the overlay's MinGW settings on every compile (flags.py)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL aquery --features=-compiler_param_file --include_param_files --output=jsonproto \
+            "mnemonic('CppCompile', deps(@libyaml//:yaml) + deps(@libyaml//tests:all) + deps(//:all))" > "$W/aquery.json"
+          rc=0
+          python3 -I "$W/probe/flags.py" "$W/aquery.json" mingw 2>&1 | tr -d '\r' | tee "$W/flags.txt" || rc=$?
+          echo "- Settings: $(sed -n '$p' "$W/flags.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Faults planted in the overlay's Windows settings, one at a time
+        if: matrix.bazel == '10.0.0rc4'
+        run: |
+          cd "$W"
+          mkdir mod && tar -xzf yaml-0.2.7.tar.gz -C mod --strip-components=1
+          test ! -e mod/BUILD.bazel || { echo "::error::the tarball has its own BUILD.bazel"; exit 1; }
+          cp -r entry/overlay/. mod/
+          cmp entry/MODULE.bazel mod/MODULE.bazel
+          mkdir plant && cp consumer/BUILD.bazel consumer/main.c consumer/main_cc.cc consumer/.bazelrc plant/
+          { cat consumer/MODULE.bazel; echo; echo "local_path_override(module_name = \"libyaml\", path = \"$W/mod\")"; } > plant/MODULE.bazel
+          bash probe/plants.sh "$W/mod" "$W/plant" "$KIND"
+
+      - name: Keep the action listings and the checks' output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libyaml-probe-mingw-${{ matrix.bazel }}
+          path: |
+            ${{ env.W }}/aquery.json
+            ${{ env.W }}/*.txt
+            ${{ env.W }}/plants-*
+          if-no-files-found: warn
+          retention-days: 30
+
+  users:
+    name: user ${{ matrix.user }} ${{ matrix.version }}, ${{ matrix.os }}, Bazel ${{ matrix.bazel }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each user's newest registry version, with the targets and flags of its own presubmit, on a
+        # platform and Bazel its presubmit runs. dtc doesn't build on 7.2.1 even with libyaml 0.2.5
+        # (its flex dependency needs a newer Bazel), so the floor is rtipc's alone.
+        include:
+          - { user: rtipc, version: "1.0.4", os: linux_x86_64, runner: ubuntu-24.04, bazel: "7.2.1", targets: "@rtipc//:rtipc", flags: "" }
+          - { user: rtipc, version: "1.0.4", os: linux_x86_64, runner: ubuntu-24.04, bazel: "9.3.3", targets: "@rtipc//:rtipc", flags: "" }
+          - { user: dtc, version: "1.7.2.bcr.2", os: linux_x86_64, runner: ubuntu-24.04, bazel: "9.3.3", targets: "@dtc//...", flags: "" }
+          - { user: gz-fuel-tools, version: "11.0.2", os: linux_x86_64, runner: ubuntu-24.04, bazel: "9.3.3", targets: "@gz-fuel-tools", flags: "--cxxopt=-std=c++17 --host_cxxopt=-std=c++17" }
+          - { user: gz-fuel-tools, version: "11.0.2", os: macos_arm64, runner: macos-latest, bazel: "9.3.3", targets: "@gz-fuel-tools", flags: "--cxxopt=-std=c++17 --host_cxxopt=-std=c++17" }
+          - { user: com_github_mvukov_rules_ros2, version: "0.0.0-20260718-352a8e3", os: linux_x86_64, runner: ubuntu-24.04, bazel: "8.9.0", targets: "@com_github_mvukov_rules_ros2//ros2:all", flags: "--cxxopt=-std=c++17" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      USER_MODULE: ${{ matrix.user }}
+      USER_VERSION: ${{ matrix.version }}
+      USER_TARGETS: ${{ matrix.targets }}
+      USER_FLAGS: ${{ matrix.flags }}
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 8 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBYAML_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$LIBYAML_MODULE_BRANCH: $MOD (pinned: $LIBYAML_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$LIBYAML_REGISTRY_COMMIT" ] || { echo "::error::$LIBYAML_MODULE_BRANCH is at $MOD, not the pinned $LIBYAML_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$LIBYAML_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $LIBYAML_REGISTRY_COMMIT (within 8 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$LIBYAML_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/libyaml/|\.github/workflows/libyaml-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          # The user's own registry entry at the pin must be the one this row was written from.
+          grep -F "bazel_dep(name = \"libyaml\", version = \"0.2.5\")" "modules/$USER_MODULE/$USER_VERSION/MODULE.bazel" || { echo "::error::probe: $USER_MODULE $USER_VERSION no longer asks for libyaml 0.2.5"; exit 2; }
+          for t in $USER_TARGETS; do grep -F -- "${t#@"$USER_MODULE"}" "modules/$USER_MODULE/$USER_VERSION/presubmit.yml" > /dev/null || { echo "::error::probe: $t is not in $USER_MODULE's presubmit"; exit 2; }; done
+          W="$RUNNER_TEMP/w"
+          mkdir -p "$W"
+          cp -r probe/libyaml "$W/probe"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LIBYAML_REGISTRY_COMMIT" >> "$GITHUB_ENV"
+
+      - name: Record the toolchain and Bazel
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          uname -m; cc --version | sed -n 1p
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
+          {
+            echo "### $USER_MODULE $USER_VERSION against libyaml 0.2.7, ${{ matrix.os }}, Bazel $BL"
+            echo "- Registry commit: \`$LIBYAML_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # A root module with the user and libyaml 0.2.7: the user asks for 0.2.5, so the graph picks
+      # 0.2.7, as it will for anyone whose graph also holds a user of 0.2.7.
+      - name: Write a root module of the user and libyaml 0.2.7, check its graph
+        run: |
+          for d in draft control; do
+            mkdir -p "$W/$d"
+            {
+              echo "module(name = \"libyaml_user_$d\")"
+              echo
+              echo "bazel_dep(name = \"$USER_MODULE\", version = \"$USER_VERSION\")"
+              if [ "$d" = draft ]; then echo 'bazel_dep(name = "libyaml", version = "0.2.7")'; fi
+            } > "$W/$d/MODULE.bazel"
+            touch "$W/$d/BUILD.bazel"
+          done
+          {
+            echo "common --registry=$PIN_REGISTRY"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "build --verbose_failures"
+          } > "$W/draft/.bazelrc"
+          # The control reads the public registry alone: libyaml 0.2.5 as users have it today.
+          {
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "build --verbose_failures"
+          } > "$W/control/.bazelrc"
+          cd "$W/draft"
+          $BZL mod graph > "$W/graph.txt"
+          rc=0
+          python3 -I "$W/probe/graph_check.py" "$W/graph.txt" libyaml@0.2.7 "$USER_MODULE@$USER_VERSION" 2>&1 | tee "$W/graph-check.txt" || rc=$?
+          echo "- Graph: $(sed -n '$p' "$W/graph-check.txt")" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] || exit $rc
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock "$PIN_REGISTRY/" libyaml/0.2.7
+
+      - name: Build the user's presubmit targets against libyaml 0.2.7
+        working-directory: ${{ env.W }}/draft
+        run: |
+          read -r -a T <<< "$USER_TARGETS"
+          read -r -a F <<< "$USER_FLAGS"
+          rc=0
+          $BZL build "${F[@]}" "${T[@]}" 2>&1 | tee "$W/build.txt" || rc=$?
+          if [ "$rc" = 0 ]; then
+            # The draft's library is in what was built.
+            Q="somepath($(printf '%s + ' "${T[@]}" | sed 's/ + $//'), @libyaml//:yaml)"
+            $BZL cquery "${F[@]}" "$Q" 2>/dev/null | tee "$W/somepath.txt"
+            grep -E '^@+libyaml[~+]?//:yaml ' "$W/somepath.txt" > /dev/null || { echo "::error::$USER_TARGETS doesn't reach @libyaml//:yaml"; exit 1; }
+            echo "- build ${T[*]}: passed, and it links @libyaml//:yaml of 0.2.7" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # A failure counts against the module only if the same build passes with libyaml 0.2.5.
+          echo "::group::control: the same build with the registry's libyaml 0.2.5"
+          crc=0
+          (cd "$W/control" && $BZL mod graph > "$W/control-graph.txt" && grep -oE 'libyaml@[^ ]+' "$W/control-graph.txt" | sort -u && $BZL build "${F[@]}" "${T[@]}") > "$W/control.txt" 2>&1 || crc=$?
+          tail -30 "$W/control.txt"
+          echo "::endgroup::"
+          if [ "$crc" = 0 ]; then
+            echo "- build ${T[*]}: FAILED with 0.2.7 (exit $rc), passes with 0.2.5: a libyaml fault" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::$USER_MODULE builds with libyaml 0.2.5 and fails with 0.2.7"
+            exit 1
+          fi
+          echo "- build ${T[*]}: fails with 0.2.7 (exit $rc) and with 0.2.5 (exit $crc): the user's own fault, not libyaml's" >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::$USER_MODULE fails the same with libyaml 0.2.5 (exit $crc): not counted against the module"
+          echo "USER_OWN_FAULT=1" >> "$GITHUB_ENV"
+
+      # dtc's -O yaml is the emitter at work: a small tree must print as YAML.
+      - name: Run dtc's YAML output
+        if: matrix.user == 'dtc' && env.USER_OWN_FAULT != '1'
+        working-directory: ${{ env.W }}/draft
+        run: |
+          $BZL run @dtc//:dtc -- -I dts -O yaml "$W/probe/users.dts" > "$W/dtc-yaml.txt"
+          cat "$W/dtc-yaml.txt"
+          grep -F 'model: ["probe"]' "$W/dtc-yaml.txt" > /dev/null && grep -F '[[0x1, 0x2]]' "$W/dtc-yaml.txt" > /dev/null
+          echo "- dtc -O yaml: $(tr '\n' ' ' < "$W/dtc-yaml.txt")" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the build's output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libyaml-probe-user-${{ matrix.user }}-${{ matrix.os }}-${{ matrix.bazel }}
+          path: |
+            ${{ env.W }}/*.txt
+          if-no-files-found: warn
+          retention-days: 30
+
+  lint:
+    name: buildifier on the module's files (report only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: "9.3.3"
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 8 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBYAML_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$LIBYAML_REGISTRY_COMMIT" ] || { echo "::error::$LIBYAML_MODULE_BRANCH is at $MOD, not the pinned $LIBYAML_REGISTRY_COMMIT"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$LIBYAML_REGISTRY_COMMIT"
+          W="$RUNNER_TEMP/w"
+          mkdir -p "$W"
+          cp -r modules/libyaml/0.2.7 "$W/entry"
+          echo "W=$W" >> "$GITHUB_ENV"
+
+      # buildifier from the registry's buildifier_prebuilt module, whose release binaries are pinned
+      # by SHA-256 in that module. --mode=check and --lint=warn change nothing; the diff of a
+      # formatted copy is kept. A finding is reported, never a failure: the job fails only if
+      # buildifier itself couldn't run (an exit other than 0 or 4).
+      - name: buildifier --mode=check --lint=warn, and the diff it would make
+        run: |
+          mkdir -p "$W/lint" && cd "$W/lint"
+          printf 'module(name = "libyaml_lint")\n\nbazel_dep(name = "buildifier_prebuilt", version = "8.5.1.4")\n' > MODULE.bazel
+          touch BUILD.bazel
+          mapfile -t FILES < <(cd "$W/entry" && find . -name '*.bazel' -type f | sed 's|^\./||' | sort)
+          echo "files: ${FILES[*]}"
+          B=(bazelisk --nosystem_rc --nohome_rc run --noshow_progress @buildifier_prebuilt//:buildifier --)
+          "${B[@]}" --version > "$W/buildifier.txt" 2>&1 || { cat "$W/buildifier.txt"; echo "::error::probe: buildifier didn't run"; exit 2; }
+          rc=0
+          "${B[@]}" --mode=check --lint=warn -v "${FILES[@]/#/$W/entry/}" >> "$W/buildifier.txt" 2>&1 || rc=$?
+          cat "$W/buildifier.txt"
+          cp -r "$W/entry" "$W/fmt"
+          "${B[@]}" --mode=fix "${FILES[@]/#/$W/fmt/}" || true
+          diff -ru "$W/entry" "$W/fmt" > "$W/buildifier.diff" || true
+          cat "$W/buildifier.diff"
+          echo "### buildifier on libyaml 0.2.7's files (report only)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- --mode=check --lint=warn: exit $rc; formatting diff: $(grep -c '^[-+][^-+]' "$W/buildifier.diff" || true) changed line(s)" >> "$GITHUB_STEP_SUMMARY"
+          case "$rc" in
+            0|4) exit 0 ;;
+            *) echo "::error::probe: buildifier exited $rc"; exit 2 ;;
+          esac
+
+      - name: Keep buildifier's output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libyaml-probe-buildifier
+          path: |
+            ${{ env.W }}/buildifier.txt
+            ${{ env.W }}/buildifier.diff
+          if-no-files-found: warn
+          retention-days: 30
