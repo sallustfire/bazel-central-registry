@@ -1,4 +1,11 @@
-# Run 3: this branch, ci-probe/lz4-1.11.1-linux, runs only what no earlier run of the fork has at
+# Run 4: branch ci-probe/lz4-1.11.1-linux-mend is run 3's commit (49000866059) with librdkafka's
+# users row mended and the workflow renamed; no other row changes. In run 3 that row failed for two
+# faults of the probe, not of lz4: its expected error was lld's wording, where the runner links
+# with GNU ld, and its control kept librdkafka's own lz4 1.9.4, which passes. Now the row matches
+# either linker's wording, and its control is built with lz4 1.10.0.bcr.2, the public registry's
+# newest, and must fail with the same error (users.sh, CONTROL_DEP_VERSION).
+#
+# Run 3: branch ci-probe/lz4-1.11.1-linux runs only what no earlier run of the fork has at
 # this pin: Linux x86_64 on the floor 7.2.1, 9.3.3 and Bazel 10's candidate 10.0.0rc4, Linux Arm on
 # 9.3.3, and the "users" job, which builds the registry's lz4 users against it. Run 48944102400
 # (ci-probe/lz4-1.11.1-run2, dfa79901) passed every other row at this same pin: Windows cl.exe in
@@ -60,7 +67,7 @@
 # module file moved into the probe's folder still counts as a change to the module. It runs only on
 # a push to a branch named ci-probe/lz4-1.11.1*, uses no secret, and its token can only read. Its
 # one action from outside is GitHub's own upload-artifact, pinned by commit, in the users job.
-name: lz4 1.11.1 probe, run 3 (Linux x86_64 and Arm, users; Bazel 7.2.1, 9.3.3, 10.0.0rc4)
+name: lz4 1.11.1 probe, run 4 (run 3 with librdkafka's users row mended; Linux x86_64 and Arm, users)
 
 on:
   push:
@@ -584,8 +591,12 @@ jobs:
   #   which its graph holds and the registry has yanked (with any lz4).
   # - librdkafka 2.15.0.bcr.1 compiles its own 1.9.4 lz4frame.c, which calls XXH32 unprefixed, so it
   #   fails to link with any lz4 from 1.10.0.bcr.2 on: expected to fail here, and with the public
-  #   registry's lz4 too (EXPECT own). Its fix, 2.15.0.bcr.2, is a draft on the fork, not in the
-  #   registry, and is not built here.
+  #   registry's newest lz4, 1.10.0.bcr.2, too (EXPECT own). Left alone, its control would resolve
+  #   the 1.9.4 that librdkafka asks for, which still exports XXH32 and passes, so the control is
+  #   pinned to 1.10.0.bcr.2 (control_dep_version), and both builds must fail with a line that
+  #   expect_re matches. That pattern takes lld's "undefined symbol: XXH32" and GNU ld's and gold's
+  #   "undefined reference to 'XXH32'" (any quote marks), and no other symbol name before XXH32.
+  #   Its fix, 2.15.0.bcr.2, is a draft on the fork, not in the registry, and is not built here.
   # - Not built: postgres (no target of it reaches @lz4: its overlay only defines USE_LZ4) and
   #   clickhouse-cpp-client (yanked as a rename of clickhouse-cpp; Bazel resolves it nowhere).
   users:
@@ -605,7 +616,7 @@ jobs:
           - { user: libarchive, version: "3.8.1.bcr.3", bazel: "9.3.3", kind: module, module_path: ".", targets: "@libarchive//...", tests: "@libarchive//...", flags: "--config=bcr_presubmit" }
           - { user: clickhouse-cpp, version: "2.6.2", bazel: "9.3.3", kind: dep, targets: "@clickhouse-cpp//:clickhouse", flags: "--cxxopt=-std=c++17" }
           - { user: clickhouse-cpp, version: "2.6.2", bazel: "9.3.3", kind: module, module_path: ".", tests: "//ut:unit_tests", flags: "--cxxopt=-std=c++17 --test_filter=-Socketcase.connecttimeout" }
-          - { user: librdkafka, version: "2.15.0.bcr.1", bazel: "9.3.3", kind: module, module_path: "test", targets: "@librdkafka//:librdkafka @librdkafka//:librdkafka_cpp", tests: "@librdkafka//:all", flags: "--@curl//:ssl_lib=openssl", expect: own, expect_re: "undefined symbol: XXH32" }
+          - { user: librdkafka, version: "2.15.0.bcr.1", bazel: "9.3.3", kind: module, module_path: "test", targets: "@librdkafka//:librdkafka @librdkafka//:librdkafka_cpp", tests: "@librdkafka//:all", flags: "--@curl//:ssl_lib=openssl", expect: own, expect_re: "undefined (symbol|reference to)[^A-Za-z0-9_]*XXH32", control_dep_version: "1.10.0.bcr.2" }
           - { user: rocksdb, version: "11.14.0", bazel: "9.3.3", kind: dep, targets: "@rocksdb//:rocksdb", tests: "@rocksdb//:util_compression_test" }
           - { user: riegeli, version: "0.0.0-20261117-64d553d", bazel: "9.3.3", kind: dep, targets: "@riegeli//riegeli/lz4/... @riegeli//riegeli/records:all @riegeli//riegeli/chunk_encoding/...", flags: "--cxxopt=-std=c++17 --host_cxxopt=-std=c++17" }
           - { user: aos, version: "1.0.0", bazel: "9.3.3", kind: dep, root_patch: "protobuf 35.1 modules/aos/1.0.0/overlay/test/protobuf_crate_dev_dependency.patch", targets: "@aos//aos/util:mcap_logger @aos//aos/util:log_to_mcap_lib", tests: "@aos//aos/util:mcap_logger_test", flags: "--cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
@@ -633,6 +644,7 @@ jobs:
       ROOT_PATCH: ${{ matrix.root_patch }}
       EXPECT: ${{ matrix.expect || 'pass' }}
       EXPECT_RE: ${{ matrix.expect_re }}
+      CONTROL_DEP_VERSION: ${{ matrix.control_dep_version }}
     steps:
       - name: Fetch this branch and the module branch by name (plain git, no token)
         run: |
