@@ -1,15 +1,24 @@
-# A CI probe, not a module draft. It builds and tests bcftools 1.25 on htslib 1.25 as the fork's
-# htslib-1.25 branch has it (commit 560ae137: htscodecs bundled, Bazel 8.0.0 or newer), laid in on
-# the registry's main at ece87fc8 as if its pull request had merged (commit d13deffa), on GitHub's
-# Arm Linux runners (ubuntu-24.04-arm): GCC and GNU binutils for aarch64 and glibc on Arm. Its
-# bcftools carries the fix for the DEBUG define of apple_support's macOS toolchain (-UDEBUG in the
-# targets that compile a source naming DEBUG), which applies on every platform; this branch runs
-# that commit on Arm Linux, where nothing defines DEBUG, on the floor, 9.3.3 and 10.0.0rc4.
+# A CI probe, not a module draft. It builds and tests bcftools 1.25 with its plugins switched off
+# (--@bcftools//:bcftools-plugins=false), on htslib 1.25 as the fork's htslib-1.25 branch has it
+# (commit 560ae137: htscodecs bundled, Bazel 8.0.0 or newer), laid in on the registry's main at
+# ece87fc8 as if its pull request had merged (commit d13deffa), on GitHub's x86 Linux runners
+# (ubuntu-24.04, the presubmit's ubuntu2404) and Arm Linux runners (ubuntu-24.04-arm): GCC, GNU
+# binutils and glibc on each. Its bcftools is a405d9da, the head the bcftools draft opens from,
+# with the fix for the DEBUG define of apple_support's macOS toolchain.
 #
-# Its parent branch, ci-probe/linux-arm-1.25-on-main-ece87fc8-bazel10, runs htslib, samtools and
-# bcftools at the same pins on Bazel 10.0.0rc4 but for bcftools, which it pins one commit earlier,
-# and ci-probe/linux-arm-1.25-on-main-ece87fc8 the same on 9.3.3 and 8.0.0. htslib and samtools
-# are unchanged here, so this branch runs bcftools' rows alone.
+# bcftools' presubmit runs plugins off only on ubuntu2404, on 9.x (plugins_off) and on rolling
+# (plugins_off_rolling); the second is there because from Bazel 10 a command-line value of the
+# flag, which keeps bazel_skylib's default scope, no longer reaches the bcftools that the tests'
+# genrules build for the exec configuration, and test:flag_wiring_exec checks that the program
+# built there matches the arm its own configuration selects. No fork run has built plugins off at
+# a405d9da: its parent branch, ci-probe/linux-arm-1.25-on-main-ece87fc8-bazel10-apple-debug, ran
+# bcftools' Arm rows at the same pins with defaults only (run 48929411296). This branch runs plugins
+# off on x86 and Arm Linux, on the floor, 9.3.3 and 10.0.0rc4, the Bazel versions its parent pins;
+# 10.0.0rc4 has Bazel 10's exec-configuration behaviour that the rolling task is for. Rolling
+# itself isn't pinned here: each row checks that it runs the exact release it names.
+#
+# The steps are the parent's. On x86 the runner check asks for x86_64, and the step that reads the
+# Arm vector code is left out; every other step runs on both.
 #
 # What follows describes all three modules; only bcftools' rows run here. The modules' presubmits
 # list ubuntu2404_arm64, and htslib carries Arm code that no other platform of its compiles this
@@ -20,9 +29,9 @@
 # at the tools' heads before that rebase, and ci-probe/linux-arm-1.25 the earlier drafts, with
 # htscodecs as a module.
 #
-# Each job is one row of a module's own presubmit.yml on ubuntu2404_arm64: its run_tests task, with
-# that task's flags and targets, then its bcr_test_module task. One extra row builds htslib with
-# every flag false, an arm its presubmit runs only on x86 Linux, as the macOS probe does. The
+# Each job is one row of a module's own presubmit.yml on ubuntu2404 or ubuntu2404_arm64: its
+# run_tests task, with that task's flags and targets, then its bcr_test_module task. A flags-off
+# row is its plugins_off task, with the same flag given to the test module too. The
 # registry is the module branch's commit, pinned below, read over HTTPS ahead of the public
 # registry, as the registry's own presubmit and any consumer would read it. No htscodecs registry
 # is read: this htslib needs none, and each row checks that no htscodecs module is in its graph.
@@ -30,34 +39,34 @@
 # both probes test the same bcftools.
 #
 # Bazel is pinned to 8.0.0, bcftools' declared floor, 9.3.3, the newest release on the 9.x track,
-# and 10.0.0rc4, the newest release candidate of Bazel 10, as the two parent branches pin them; the
-# parents' results stay where they are. Test timeouts are the modules' own, as the registry runs
+# and 10.0.0rc4, the newest release candidate of Bazel 10, as the parent branch pins them; the
+# parent's results stay where they are. Test timeouts are the modules' own, as the registry runs
 # them; the Test step lists each test's time so the margin to its limit shows. The job limit, 180
 # minutes, leaves room for the slowest row (bcftools: BoringSSL, curl and its test script).
 #
-# It sits on a branch of its own, made from the fork's main with this one file added, so it shares
-# no file or branch with the other probes. Its concurrency group is its own, never that of the
-# other Arm probes' runs, and keeps a run that is going: a newer run on this branch waits for
+# It sits on a branch of its own, its parent's with this one file changed, so it shares no file or
+# branch with the other probes. Its concurrency group is its own, never that of the
+# other Linux probes' runs, and keeps a run that is going: a newer run on this branch waits for
 # it, and a re-run of an older one waits too rather than cancelling the newer. No workflow from main
 # runs on such a push. It uses no secret, and its token can only read (the last job also reads this
 # run's list of jobs).
-name: Linux Arm probe on Bazel 8.0.0, 9.3.3 and 10.0.0rc4, registry main ece87fc8 (bcftools 1.25 with the DEBUG fix)
+name: Linux x86 and Arm probe, plugins off, on Bazel 8.0.0, 9.3.3 and 10.0.0rc4, registry main ece87fc8 (bcftools 1.25 a405d9da)
 
 on:
   push:
     branches:
-      - ci-probe/linux-arm-1.25-on-main-ece87fc8-bazel10-apple-debug
+      - ci-probe/linux-1.25-on-main-ece87fc8-apple-debug-plugins-off
 
 permissions:
   contents: read
 
 concurrency:
-  group: linux-arm-probe-on-main-ece87fc8-bazel10-apple-debug-${{ github.ref }}
+  group: linux-probe-on-main-ece87fc8-apple-debug-plugins-off-${{ github.ref }}
   cancel-in-progress: false
 
 env:
-  # The registry commits under test, pinned, the same three that the macOS probe pins, and the same
-  # as the parent branch's but for bcftools.
+  # The registry commits under test, pinned, the same three that the macOS and MinGW probes pin, and
+  # the same as the parent branch's.
   # All three sit on the registry's main (bazelbuild/bazel-central-registry) at ece87fc8.
   # d13deffa is a CI base for this fork, not for the registry: main at ece87fc8 with the htslib 1.25
   # entry of this fork's htslib-1.25 branch at 560ae137, the head of its registry pull request,
@@ -85,8 +94,7 @@ env:
   # bcftools-1.25-on-main-ece87fc8-apple-debug, over 128281c4, the parent's pin): -UDEBUG in the
   # copts of the targets that compile a source naming DEBUG, against apple_support's -DDEBUG.
   BCFTOOLS_REGISTRY_COMMIT: a405d9da79a23834a24f0c4c568ce34993464428
-  # Bazelisk, always this release, checked against these SHA-256 sums (amd64 only for a run of the
-  # step scripts off a runner).
+  # Bazelisk, always this release, checked against these SHA-256 sums.
   BAZELISK_VERSION: v1.28.1
   BAZELISK_SHA256_LINUX_ARM64: 8ded44b58a0d9425a4178af26cf17693feac3b87bdcfef0a2a0898fcd1afc9f2
   BAZELISK_SHA256_LINUX_AMD64: 22e7d3a188699982f661cf4687137ee52d1f24fec1ec893d91a6c4d791a75de8
@@ -99,29 +107,38 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # htslib's and samtools' rows passed at the same pins on the parent branches.
+        # bcftools alone: the flag is its own. Its Arm defaults rows passed at the same pins on the
+        # parent branch.
         module: [bcftools]
-        runner: [ubuntu-24.04-arm]
+        # x86 Linux, the presubmit's ubuntu2404, and Arm Linux, its ubuntu2404_arm64.
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
         # bcftools' declared floor, the newest 9.x release, and Bazel 10's newest release candidate
         # when this was written (releases.bazel.build lists rc1 to rc4 under 10.0.0, and no final
-        # release).
+        # release; 9.3.3 is the newest 9.x release there).
         bazel: ["8.0.0", "9.3.3", "10.0.0rc4"]
-        flags: [defaults]
+        # The presubmit's plugins_off task: --@bcftools//:bcftools-plugins=false. Six rows.
+        flags: [flags-off]
     defaults:
       run:
         shell: bash
     env:
       MODULE: ${{ matrix.module }}
+      RUNS_ON: ${{ matrix.runner }}
       FLAG_SET: ${{ matrix.flags }}
       USE_BAZEL_VERSION: ${{ matrix.bazel }}
     steps:
-      # A runner label that ever gave an x86 machine would pass every other step and test nothing
-      # of Arm.
-      - name: Check the runner is Arm Linux
+      # A runner label that ever gave the other machine would pass every other step and test
+      # nothing of the one the row names.
+      - name: Check the runner is Linux on the row's machine
         run: |
-          echo "uname: $(uname -s) $(uname -m)"
-          if [ "$(uname -s)" != Linux ] || [ "$(uname -m)" != aarch64 ]; then
-            echo "::error::expected Linux on aarch64, got $(uname -s) $(uname -m)"; exit 1
+          case "$RUNS_ON" in
+            ubuntu-24.04-arm) WANT=aarch64 ;;
+            ubuntu-24.04) WANT=x86_64 ;;
+            *) echo "::error::unknown runner $RUNS_ON"; exit 1 ;;
+          esac
+          echo "uname: $(uname -s) $(uname -m); expected Linux on $WANT"
+          if [ "$(uname -s)" != Linux ] || [ "$(uname -m)" != "$WANT" ]; then
+            echo "::error::expected Linux on $WANT, got $(uname -s) $(uname -m)"; exit 1
           fi
 
       - name: Choose the presubmit row (registries, flags, targets)
@@ -129,6 +146,8 @@ jobs:
           # No C++17 flags: on Bazel 8.0.0 and later every C++ compile in these graphs (BoringSSL's,
           # through htslib's libcurl arm) already gets -std=c++17, and no presubmit passes them.
           # OFF_SKIPPED: how many of the module's tests are incompatible with every flag false.
+          # bcftools' six plugin smoke tests (fill-tags, fixploidy, missing2ref, plugin_list, setGT
+          # and split-vep) are incompatible with plugins off; the other eight run.
           OFF_SKIPPED=0
           case "$MODULE" in
             htslib)
@@ -142,7 +161,7 @@ jobs:
             bcftools)
               VERSION=1.25; PINS="$BCFTOOLS_REGISTRY_COMMIT"; TESTS=14
               FLAGS=""; TM_FLAGS=""
-              OFF="--@bcftools//:bcftools-plugins=false" ;;
+              OFF="--@bcftools//:bcftools-plugins=false"; OFF_SKIPPED=6 ;;
             *) echo "::error::unknown module $MODULE"; exit 1 ;;
           esac
           # The flags_off tasks set only the module's own flags; here the test module runs them too.
@@ -261,7 +280,7 @@ jobs:
       # for the code itself and for the run-time checks that select it. Every row builds htslib, and
       # the codecs with it, under htscodecs/htscodecs in htslib's own tree.
       - name: Check the Arm SIMD code is built and selectable
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.runner == 'ubuntu-24.04-arm' }}
         working-directory: ${{ env.W }}/consumer
         run: |
           # shellcheck disable=SC2086 # the startup options and flags are word lists.
@@ -355,7 +374,7 @@ jobs:
           # a test that became incompatible on Arm would otherwise drop out with the job green.
           # htslib's 22 are the module's own; samtools' 24 its 17, upstream's test.pl and six
           # regression runs; bcftools' 14 its 13 and upstream's test.pl. With every flag false,
-          # htslib runs all 22 too.
+          # htslib runs all 22 too, and bcftools 8, its six plugin smoke tests skipped.
           RUN=$((TESTS - SKIPPED))
           if [ "$SKIPPED" = 0 ]; then WANT="Executed $TESTS out of $TESTS tests: $TESTS tests pass."
           else WANT="Executed $RUN out of $TESTS tests: $RUN tests pass and $SKIPPED were skipped."; fi
