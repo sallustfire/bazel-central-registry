@@ -1,0 +1,20 @@
+# Added by the lz4 MinGW probe, not part of the module: the hermetic toolchain of the htslib and xz
+# MinGW probes (probe/xz/llvm_mingw_toolchain.bazel on ci-probe/xz-5.8.5-bazel10).
+bazel_dep(name = "llvm", version = "0.8.27")
+
+toolchain = use_extension("@llvm//extensions:toolchain.bzl", "toolchain")
+toolchain.exec(
+    arch = "x86_64",
+    os = "windows",
+)
+toolchain.exec(
+    arch = "x86_64",
+    os = "linux",
+)
+toolchain.target(
+    arch = "x86_64",
+    os = "windows",
+)
+use_repo(toolchain, "llvm_toolchains")
+
+register_toolchains("@llvm_toolchains//:all")

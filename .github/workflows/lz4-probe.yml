@@ -1,0 +1,722 @@
+# Run 3: this branch, ci-probe/lz4-1.11.1-linux, runs only what no earlier run of the fork has at
+# this pin: Linux x86_64 on the floor 7.2.1, 9.3.3 and Bazel 10's candidate 10.0.0rc4, Linux Arm on
+# 9.3.3, and the "users" job, which builds the registry's lz4 users against it. Run 48944102400
+# (ci-probe/lz4-1.11.1-run2, dfa79901) passed every other row at this same pin: Windows cl.exe in
+# both modes, MinGW, macOS arm64 and Intel, Linux Arm on 7.2.1, 8.x and 10.0.0rc4. So the "mingw"
+# job is switched off here (if: false) and the probe matrix holds the four new rows alone. Unlike
+# the branches of runs 1 and 2, which sat on registry main ece87fc8, this one sits on the pinned
+# commit itself, and every job checks that it changes nothing there but the probe's own files.
+#
+# A CI probe, not a module draft. It checks lz4 1.11.1 as the fork's lz4-1.11.1 branch has it (the
+# commit pinned below) where this fork's other checks can't reach:
+# - under Microsoft's own compiler, cl.exe, which is Bazel's default Windows toolchain and the
+#   registry's "windows" platform (windows-latest), in fastbuild and in -c opt: upstream's own CI
+#   builds lz4 with Visual Studio 2022 in Debug only ("vs2022 optimizations seem to introduce a bug
+#   since July 2024", build-systems.yml), so the optimised rows are the ones that could find it;
+# - as MinGW-w64 on the same Windows machines, with a hermetic LLVM toolchain that Bazel fetches
+#   (the registry's llvm module), wired as the htslib and xz MinGW probes wire it;
+# - on macOS: Apple Silicon (macos-latest) and Intel (macos-15-intel);
+# - on Arm Linux, GCC and glibc on aarch64 (ubuntu-24.04-arm), the presubmit's ubuntu2404_arm64;
+# - on Bazel 10's newest release candidate, 10.0.0rc4, beside 9.x, 8.x and the declared floor 7.2.1;
+# - at the module's dependency floors (bazel_skylib 1.6.0, platforms 0.0.9, rules_cc 0.0.10,
+#   rules_shell 0.1.1, package_metadata 0.0.5), the oldest versions that pass on Bazel 7.2.1. Other
+#   modules in the graph lift some of them: rules_cc stays at 0.0.10 on Bazel 7.2.1 and is lifted to
+#   0.1.1 on Bazel 8. The 7.2.1 and 8.x rows check that their graphs hold exactly those, so that
+#   both rules_cc versions run on every platform here.
+#
+# The "probe" job, one row per platform, Bazel version and compilation mode:
+# - the module entry's source.json against the release tarball and the overlay files;
+# - a fresh consumer that reads the pinned registry over HTTPS ahead of the public one: the versions
+#   its graph resolved (and, on 7.2.1 and 8.x, a check of rules_cc's), the three presubmit build tasks (threads on by default, the library switch off, the program's old switch
+#   alone), each lz4 program run once with its threads reported, and a check that lz4's registry
+#   files came from the pinned commit;
+# - the module's own tests with the module as the root (its graph checked the same way), in the release tarball with the overlay
+#   laid in, with threads on and off. On Windows the command-line tests, which are shell scripts,
+#   are left out (--test_lang_filters=-sh), as the presubmit will leave them out, and their
+#   threaded-against-unthreaded comparison runs here as two programs instead;
+# - the consumer test module, bcr_test/ (its graph checked the same way);
+# - on the cl.exe rows, how the runfiles tree holds fullbench's input file and what upstream's
+#   fullbench alone makes of it: Bazel 7 links each runfile, and run 1's fullbench failed on 7.2.1
+#   only. Report only;
+# - on one Windows row, three faults planted in the Windows settings of the overlay, one at a time,
+#   to show what each setting holds off with cl.exe. Report only: they never fail the job.
+#
+# The "mingw" job runs the same for MinGW-w64 (x86_64-w64-windows-gnu) with the llvm module's
+# clang and lld, added to the consumer and the module root as lines of their MODULE.bazel files.
+# bcr_test/ reads the module root by local_path_override, so it gets the module's toolchain lines
+# from there, and only the llvm module's bazel_dep of its own, for the platform labels: the same
+# extension tags twice would declare each toolchain twice. The job also checks that the hermetic
+# clang ran every compile, and plants -pthread for Windows threads. The llvm module is in the graph
+# there, so its versions are recorded, not checked.
+#
+# The "users" job builds each registry user of lz4 against 1.11.1, beside a control with today's
+# lz4 from the public registry (users.sh); the job's own comment says which and why.
+#
+# The pinned commit must be on the fork before this branch goes up: the probe fetches the module
+# entry and the registry files from it. Every job fetches both branches from the fork by name: this
+# one (its head must be this run's commit) and lz4-1.11.1, whose head must be the pinned commit. This
+# branch must sit on the pinned commit and change nothing since it but the probe's own files
+# (probe/lz4/ and this workflow); the diff lists a rename as both of its paths (--no-renames), so a
+# module file moved into the probe's folder still counts as a change to the module. It runs only on
+# a push to a branch named ci-probe/lz4-1.11.1*, uses no secret, and its token can only read. Its
+# one action from outside is GitHub's own upload-artifact, pinned by commit, in the users job.
+name: lz4 1.11.1 probe, run 3 (Linux x86_64 and Arm, users; Bazel 7.2.1, 9.3.3, 10.0.0rc4)
+
+on:
+  push:
+    branches:
+      - "ci-probe/lz4-1.11.1*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lz4-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The registry tree under test: the fork's lz4-1.11.1 branch head, pinned. It is the registry's
+  # main at ece87fc8 with lz4 1.11.1 added in ten commits: library, program, tests, the
+  # amalgamation's file written without a shell, the consumer test module, the tag that lets the
+  # libraries be linked into more than one shared library, the dependency floors lowered to the
+  # measured minimum, the presubmit's test tasks, fullbench run on a copy of its input, and a long
+  # timeout for the threaded-against-unthreaded frame test.
+  LZ4_MODULE_BRANCH: lz4-1.11.1
+  LZ4_REGISTRY_COMMIT: 2d175de8172d0af0eb42cbf274698871b8766216
+  LZ4_TARBALL_URL: https://github.com/lz4/lz4/releases/download/v1.11.1/lz4-1.11.1.tar.gz
+  # The SHA-256 that source.json's integrity names; upstream publishes the same digest.
+  LZ4_TARBALL_SHA256: 683fed08a844ad012196381e40badf80c0bbe4962959761416d41c9e67d77ec7
+  # The presubmit's verify_targets.
+  LZ4_TARGETS: "@lz4//:lz4 @lz4//:lz4_file @lz4//:lz4_frame @lz4//:lz4_hc @lz4//programs:lz4 @lz4//tests:checkFrame @lz4//tests:datagen"
+  # The module's own tests: all of them, and those left when the shell tests are left out. The
+  # consumer test module's.
+  LZ4_TESTS_ALL: "28"
+  LZ4_TESTS_NO_SH: "8"
+  LZ4_BCR_TESTS: "5"
+  # The MinGW toolchain module and its version, as llvm_mingw_toolchain.bazel asks for it.
+  LLVM_MODULE: llvm@0.8.27
+  # Bazelisk for the Linux runners (the Arm image has none): this release, checked against its
+  # SHA-256 (the Arm htslib probe's pin; amd64's as the libyaml and snappy probes pin it). The
+  # Windows and macOS images' own Bazelisk is used there.
+  BAZELISK_VERSION: v1.28.1
+  BAZELISK_SHA256_LINUX_ARM64: 8ded44b58a0d9425a4178af26cf17693feac3b87bdcfef0a2a0898fcd1afc9f2
+  BAZELISK_SHA256_LINUX_AMD64: 22e7d3a188699982f661cf4687137ee52d1f24fec1ec893d91a6c4d791a75de8
+  # Git Bash must pass Bazel labels such as //... through unchanged.
+  MSYS_NO_PATHCONV: "1"
+  MSYS2_ARG_CONV_EXCL: "*"
+
+jobs:
+  probe:
+    name: ${{ matrix.os }}, Bazel ${{ matrix.bazel }}, ${{ matrix.mode }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Bazel 10's newest release candidate when this was written (releases.bazel.build serves
+          # 10.0.0 rc1 to rc4; rc5, rc6 and a final release answer 404). rules_cc: the version the
+          # row's graphs must hold (the floor on 7.2.1; Bazel 8's own lift on 8.x); left out, the
+          # row records its versions only.
+          # Run 3: Linux x86_64 on the three Bazels and Linux Arm on 9.3.3, the rows the fork's CI
+          # lacks; 9.3.3 by name, where run 2's 9.x rows resolved to it. The rows of run 48944102400
+          # (Windows cl.exe, macOS arm64 and Intel, Linux Arm on 7.2.1, 8.x and 10.0.0rc4) are left
+          # out: they passed at this pin.
+          - { os: linux_x86_64, runner: ubuntu-24.04, arch: x86_64, bazel: "7.2.1", mode: fastbuild, rules_cc: "0.0.10" }
+          - { os: linux_x86_64, runner: ubuntu-24.04, arch: x86_64, bazel: "9.3.3", mode: fastbuild }
+          - { os: linux_x86_64, runner: ubuntu-24.04, arch: x86_64, bazel: "10.0.0rc4", mode: fastbuild }
+          - { os: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "9.3.3", mode: fastbuild }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      MODE: ${{ matrix.mode }}
+      WANT_RULES_CC: ${{ matrix.rules_cc }}
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 4 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LZ4_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$LZ4_MODULE_BRANCH: $MOD (pinned: $LZ4_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$LZ4_REGISTRY_COMMIT" ] || { echo "::error::$LZ4_MODULE_BRANCH is at $MOD, not the pinned $LZ4_REGISTRY_COMMIT"; exit 1; }
+          # The probe's commit sits on the pin and changes nothing but the probe's own files, so the
+          # module under test is the pinned one.
+          git merge-base --is-ancestor "$LZ4_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $LZ4_REGISTRY_COMMIT (within 4 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$LZ4_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/lz4/|\.github/workflows/lz4-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          W="$RUNNER_TEMP/w"
+          [ "$RUNNER_OS" = Windows ] && W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/lz4 "$W/probe"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "Probe commit: $GITHUB_SHA"
+          echo "Registry commit under test: $LZ4_REGISTRY_COMMIT"
+          echo "lz4-1.11.1 now (information only):"
+          git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/lz4-1.11.1 || true
+
+      - name: Fetch the module entry at the pinned commit (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$W/registry"
+          cd "$W/registry"
+          git -c core.autocrlf=false fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$LZ4_REGISTRY_COMMIT"
+          git -c core.autocrlf=false checkout -q FETCH_HEAD -- modules/lz4
+          ls -a modules/lz4/1.11.1/overlay
+
+      - name: Record the toolchain
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          if [ "$RUNNER_OS" = Windows ]; then
+            VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+            VS="$("$VSWHERE" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | tr -d '\r')"
+            test -n "$VS" || { echo "::error::No Visual Studio with the C++ x64 tools found"; exit 1; }
+            echo "BAZEL_VC=$VS\\VC" >> "$GITHUB_ENV"
+            if [ -x /c/msys64/usr/bin/bash.exe ]; then SH='C:\msys64\usr\bin\bash.exe'; else SH='C:\Program Files\Git\usr\bin\bash.exe'; fi
+            echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+            echo "Visual Studio: $VS"
+            BAZELISK="$(command -v bazelisk || true)"
+            test -n "$BAZELISK" || { echo "::error::bazelisk is not on this image"; exit 1; }
+            # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+            # The shell tests need a POSIX shell, which the presubmit's Windows workers don't give
+            # them: left out there by CI settings, so here too.
+            echo "SH_FILTER=--test_lang_filters=-sh" >> "$GITHUB_ENV"
+            echo "N_TESTS=$LZ4_TESTS_NO_SH" >> "$GITHUB_ENV"
+          elif [ "$RUNNER_OS" = macOS ]; then
+            sw_vers; uname -m; xcode-select -p; cc --version | sed -n 1p
+            BAZELISK="$(command -v bazelisk || true)"
+            test -n "$BAZELISK" || { echo "::error::bazelisk is not on this image"; exit 1; }
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
+            echo "SH_FILTER=" >> "$GITHUB_ENV"
+            echo "N_TESTS=$LZ4_TESTS_ALL" >> "$GITHUB_ENV"
+            # A label that ever gave the other kind of Mac would pass every other step.
+            want=arm64; [ "${{ matrix.os }}" = macos ] && want=x86_64
+            [ "$(uname -m)" = "$want" ] || { echo "::error::expected a $want Mac, got $(uname -m)"; exit 1; }
+          else
+            # A runner label that ever gave another machine would pass every other step and test
+            # nothing of the one the row names.
+            echo "uname: $(uname -s) $(uname -m)"
+            if [ "$(uname -s)" != Linux ] || [ "$(uname -m)" != "${{ matrix.arch }}" ]; then
+              echo "::error::expected Linux on ${{ matrix.arch }}, got $(uname -s) $(uname -m)"; exit 1
+            fi
+            case "$(uname -m)" in
+              aarch64) A=linux-arm64; WANT="$BAZELISK_SHA256_LINUX_ARM64" ;;
+              x86_64) A=linux-amd64; WANT="$BAZELISK_SHA256_LINUX_AMD64" ;;
+              *) echo "::error::unknown machine $(uname -m)"; exit 1 ;;
+            esac
+            sed -n 's/^PRETTY_NAME=//p' /etc/os-release | tr -d '"'
+            gcc --version | sed -n 1p; ld --version | sed -n 1p; ldd --version 2>&1 | sed -n 1p
+            # Not the image's own Bazelisk, where it has one: this release, checked.
+            mkdir -p "$RUNNER_TEMP/bin"
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/bin/bazelisk" \
+              "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-$A"
+            GOT="$(sha256sum "$RUNNER_TEMP/bin/bazelisk" | cut -d' ' -f1)"
+            [ "$GOT" = "$WANT" ] || { echo "::error::bazelisk-$A has SHA-256 $GOT, expected $WANT"; exit 1; }
+            chmod +x "$RUNNER_TEMP/bin/bazelisk"
+            BAZELISK="$RUNNER_TEMP/bin/bazelisk"
+            echo "BZL=$BAZELISK --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
+            echo "SH_FILTER=" >> "$GITHUB_ENV"
+            echo "N_TESTS=$LZ4_TESTS_ALL" >> "$GITHUB_ENV"
+          fi
+          "$BAZELISK" version 2>/dev/null | grep -E "Bazelisk version|Build label" || true
+          BL="$("$BAZELISK" version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          test -n "$BL" || { echo "::error::Bazel printed no build label"; exit 1; }
+          # A row that names a release runs that release and no other; a track (9.x) runs its newest.
+          case "$USE_BAZEL_VERSION" in
+            *.x) [ "${BL%%.*}" = "${USE_BAZEL_VERSION%%.*}" ] || { echo "::error::Bazel $BL is not on the $USE_BAZEL_VERSION track"; exit 1; } ;;
+            *) [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel $BL, expected $USE_BAZEL_VERSION"; exit 1; } ;;
+          esac
+          {
+            echo "### lz4 1.11.1, ${{ matrix.os }}, Bazel $BL, $MODE"
+            echo "- Registry commit: \`$LZ4_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fetch the release tarball, check source.json, and lay the overlay in (the presubmit's module root)
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o lz4-1.11.1.tar.gz "$LZ4_TARBALL_URL"
+          # Git Bash on the Windows runner has coreutils' sha256sum, macOS has shasum. Compare the
+          # digest itself, so that neither a missing tool nor an odd output can pass.
+          if command -v sha256sum >/dev/null 2>&1; then SUM="sha256sum"
+          elif command -v shasum >/dev/null 2>&1; then SUM="shasum -a 256"
+          else echo "::error::Neither sha256sum nor shasum is on PATH"; exit 1; fi
+          GOT="$($SUM lz4-1.11.1.tar.gz | cut -d' ' -f1 | tr -d '\r')"
+          GOT="${GOT#\\}"
+          echo "sha256 by $SUM: $GOT"
+          [[ "$GOT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::$SUM gave no sha256 digest"; exit 1; }
+          [ "$GOT" = "$LZ4_TARBALL_SHA256" ] || { echo "::error::lz4-1.11.1.tar.gz has sha256 $GOT, not $LZ4_TARBALL_SHA256"; exit 1; }
+          python3 -I probe/source_check.py registry/modules/lz4/1.11.1 lz4-1.11.1.tar.gz
+          tar -xzf lz4-1.11.1.tar.gz
+          cp -r registry/modules/lz4/1.11.1/overlay/. lz4-1.11.1/
+          cmp registry/modules/lz4/1.11.1/MODULE.bazel lz4-1.11.1/MODULE.bazel
+
+      - name: Write a fresh consumer of the module
+        run: |
+          mkdir -p "$W/consumer"
+          cd "$W/consumer"
+          printf 'module(name = "lz4_probe_consumer")\n\nbazel_dep(name = "lz4", version = "1.11.1")\n' > MODULE.bazel
+          : > BUILD.bazel
+          {
+            echo "common --registry=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LZ4_REGISTRY_COMMIT"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "build --verbose_failures"
+            echo "build --compilation_mode=$MODE"
+          } > .bazelrc
+          bash "$W/probe/graph_versions.sh" consumer "$WANT_RULES_CC"
+
+      - name: Presubmit verify_targets, in its three settings
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL build $LZ4_TARGETS
+          $BZL build --@lz4//:multithreading=false $LZ4_TARGETS
+          $BZL build --@lz4//:multithreading=false --@lz4//programs:multithreading=true @lz4//:lz4_frame @lz4//programs:lz4
+
+      - name: Check lz4's registry files came from the pinned commit
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LZ4_REGISTRY_COMMIT/" lz4/1.11.1
+
+      # The program's welcome line names its threads ("multithread" or "single-thread"): it asks the
+      # library how many workers it may start. Each setting's program compresses 9 MB with four
+      # workers, as a frame and in the legacy format, and must give the input back.
+      - name: The program in each setting, built and run once
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          set -o pipefail
+          $BZL build @lz4//tests:datagen
+          G="$($BZL cquery --output=files @lz4//tests:datagen 2>/dev/null | tr -d '\r')"
+          "$G" -g9MB > "$W/in.bin"
+          rc=0
+          for s in "default|multithread|" \
+                   "off|single-thread|--@lz4//:multithreading=false" \
+                   "old switch|multithread|--@lz4//:multithreading=false --@lz4//programs:multithreading=true"; do
+            name="${s%%|*}"; rest="${s#*|}"; want="${rest%%|*}"; flags="${rest#*|}"
+            $BZL build $flags @lz4//programs:lz4
+            P="$($BZL cquery $flags --output=files @lz4//programs:lz4 2>/dev/null | tr -d '\r')"
+            V="$("$P" -V 2>&1 | tr -d '\r')"
+            echo "$name: $V"
+            [[ "$V" == *" $want, "* ]] || { echo "::error::$name: lz4 -V says '$V', expected $want"; rc=1; }
+            "$P" -q -f -T4 "$W/in.bin" "$W/in.lz4" && "$P" -q -d -f "$W/in.lz4" "$W/out.bin" && cmp "$W/in.bin" "$W/out.bin" \
+              || { echo "::error::$name: frame round trip failed"; rc=1; }
+            "$P" -q -f -l -T4 "$W/in.bin" "$W/in.l.lz4" && "$P" -q -d -f "$W/in.l.lz4" "$W/out.l.bin" && cmp "$W/in.bin" "$W/out.l.bin" \
+              || { echo "::error::$name: legacy round trip failed"; rc=1; }
+            echo "- lz4 program, $name: $(echo "$V" | grep -oE '(multithread|single-thread)')" >> "$GITHUB_STEP_SUMMARY"
+          done
+          exit $rc
+
+      - name: The module root's and bcr_test's dependency graphs
+        working-directory: ${{ env.W }}/lz4-1.11.1
+        run: |
+          bash "$W/probe/graph_versions.sh" module-root "$WANT_RULES_CC"
+          cd bcr_test
+          bash "$W/probe/graph_versions.sh" bcr_test "$WANT_RULES_CC"
+
+      - name: Presubmit bcr_test_module (the module's tests, the module as the root), threads on and off
+        working-directory: ${{ env.W }}/lz4-1.11.1
+        run: |
+          rc=0
+          for s in "on|" "off|--@lz4//:multithreading=false"; do
+            name="${s%%|*}"; flags="${s#*|}"
+            r=0
+            $BZL test -c "$MODE" --enable_runfiles --test_output=errors $SH_FILTER --build_tests_only $flags //... 2>&1 | tee "$W/tests-$name.txt" || r=$?
+            n=$(tr -d '\r' < "$W/tests-$name.txt" | grep -cE '^//[^ ]+ +(\(cached\) )?PASSED' || true)
+            echo "threads $name: exit $r, $n of $N_TESTS tests passed"
+            echo "- module tests, threads $name: exit $r; $n of $N_TESTS passed" >> "$GITHUB_STEP_SUMMARY"
+            { [ "$r" = 0 ] && [ "$n" = "$N_TESTS" ]; } || rc=1
+          done
+          exit $rc
+
+      - name: Consumer test module (bcr_test/)
+        working-directory: ${{ env.W }}/lz4-1.11.1/bcr_test
+        run: |
+          rc=0
+          $BZL test -c "$MODE" --enable_runfiles --test_output=errors //... 2>&1 | tee "$W/bcr_test.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/bcr_test.txt" | grep -cE '^//[^ ]+ +(\(cached\) )?PASSED' || true)
+          echo "- bcr_test: exit $rc; $n of $LZ4_BCR_TESTS passed" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] && [ "$n" = "$LZ4_BCR_TESTS" ]
+
+      # Run 1: fullbench found its input empty on Bazel 7.2.1 alone. Report only, also after a failure.
+      - name: fullbench's input in the runfiles tree (Windows, report only)
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        working-directory: ${{ env.W }}/lz4-1.11.1
+        run: bash "$W/probe/fullbench_input.sh"
+
+      # test-frameMT-quick, whose shell test the Windows rows leave out: the same frames compressed
+      # with and without threads in the frame code must give the same digest.
+      - name: Threaded against unthreaded frames (Windows)
+        if: runner.os == 'Windows'
+        working-directory: ${{ env.W }}/lz4-1.11.1
+        run: bash "$W/probe/frame_mt_compare.sh"
+
+      - name: Faults planted in the Windows settings, one at a time (report only)
+        if: matrix.plants
+        working-directory: ${{ env.W }}
+        run: bash "$W/probe/plants.sh" "$W/lz4-1.11.1" msvc
+
+  mingw:
+    name: windows MinGW-w64 (hermetic LLVM), Bazel ${{ matrix.bazel }}
+    # Run 3: off. It passed at this pin in run 48944102400.
+    if: false
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # The llvm module asks for Bazel 7.7.0 or later, so the floor 7.2.1 can't run here.
+        bazel: ["8.x", "9.x", "10.0.0rc4"]
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      MODE: fastbuild
+      SH_FILTER: --test_lang_filters=-sh
+    steps:
+      - name: Fetch this branch's probe files (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git -c core.autocrlf=false checkout -q FETCH_HEAD
+          W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/lz4 "$W/probe"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "Probe commit: $GITHUB_SHA"
+          echo "Registry commit under test: $LZ4_REGISTRY_COMMIT"
+          echo "lz4-1.11.1 now (information only):"
+          git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/lz4-1.11.1 || true
+
+      - name: Fetch the module entry at the pinned commit (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$W/registry"
+          cd "$W/registry"
+          git -c core.autocrlf=false fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$LZ4_REGISTRY_COMMIT"
+          git -c core.autocrlf=false checkout -q FETCH_HEAD -- modules/lz4
+          ls -a modules/lz4/1.11.1/overlay
+
+      # Bazel's shell actions need bash on Windows; the registry's Windows workers use MSYS2's. It is
+      # a shell only: no compiler is taken from MSYS2, Visual Studio or PATH.
+      - name: Record the runner, bash and Bazel
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          if [ -x /c/msys64/usr/bin/bash.exe ]; then SH='C:\msys64\usr\bin\bash.exe'; else SH='C:\Program Files\Git\usr\bin\bash.exe'; fi
+          echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+          echo "BAZEL_SH: $SH"
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          bazelisk version 2>/dev/null | grep -E "Bazelisk version|Build label" || true
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          test -n "$BL" || { echo "::error::Bazel printed no build label"; exit 1; }
+          case "$USE_BAZEL_VERSION" in
+            *.x) [ "${BL%%.*}" = "${USE_BAZEL_VERSION%%.*}" ] || { echo "::error::Bazel $BL is not on the $USE_BAZEL_VERSION track"; exit 1; } ;;
+            *) [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel $BL, expected $USE_BAZEL_VERSION"; exit 1; } ;;
+          esac
+          # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+          echo "N_TESTS=$LZ4_TESTS_NO_SH" >> "$GITHUB_ENV"
+          {
+            echo "### lz4 1.11.1, MinGW-w64 with $LLVM_MODULE, Bazel $BL"
+            echo "- Registry commit: \`$LZ4_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fetch the release tarball, check source.json, and lay the overlay in (the presubmit's module root)
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o lz4-1.11.1.tar.gz "$LZ4_TARBALL_URL"
+          GOT="$(sha256sum lz4-1.11.1.tar.gz | cut -d' ' -f1 | tr -d '\r')"
+          GOT="${GOT#\\}"
+          echo "sha256: $GOT"
+          [[ "$GOT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::sha256sum gave no sha256 digest"; exit 1; }
+          [ "$GOT" = "$LZ4_TARBALL_SHA256" ] || { echo "::error::lz4-1.11.1.tar.gz has sha256 $GOT, not $LZ4_TARBALL_SHA256"; exit 1; }
+          python3 -I probe/source_check.py registry/modules/lz4/1.11.1 lz4-1.11.1.tar.gz
+          tar -xzf lz4-1.11.1.tar.gz
+          cp -r registry/modules/lz4/1.11.1/overlay/. lz4-1.11.1/
+          cmp registry/modules/lz4/1.11.1/MODULE.bazel lz4-1.11.1/MODULE.bazel
+
+      # The platform is the llvm module's x86_64 Windows platform, whose ABI is GNU (MinGW-w64). With
+      # Bazel's host C++ toolchain detection off, no compiler of the runner's can stand in for the
+      # hermetic one: a configuration it does not cover fails at analysis. The runner runs what it
+      # builds, so the same platform is an execution platform too. The consumer and the module root
+      # get the toolchain lines, after the check above that the overlay's MODULE.bazel is the
+      # registry's. bcr_test/ gets the llvm module's bazel_dep alone (see the header).
+      - name: Write a fresh consumer, and the toolchain for the module root and test module
+        run: |
+          mkdir -p "$W/consumer"
+          cd "$W/consumer"
+          {
+            echo 'module(name = "lz4_mingw_probe_consumer")'
+            echo
+            echo 'bazel_dep(name = "lz4", version = "1.11.1")'
+            echo
+            cat "$W/probe/llvm_mingw_toolchain.bazel"
+          } > MODULE.bazel
+          : > BUILD.bazel
+          {
+            echo "common --registry=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LZ4_REGISTRY_COMMIT"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1"
+            echo "common --platforms=@llvm//platforms:windows_x86_64"
+            echo "common --extra_execution_platforms=@llvm//platforms:windows_x86_64"
+            echo "build --verbose_failures"
+          } > .bazelrc
+          cat MODULE.bazel .bazelrc
+          { echo; cat "$W/probe/llvm_mingw_toolchain.bazel"; } >> "$W/lz4-1.11.1/MODULE.bazel"
+          { echo; echo "bazel_dep(name = \"llvm\", version = \"${LLVM_MODULE#llvm@}\")"; } >> "$W/lz4-1.11.1/bcr_test/MODULE.bazel"
+          cp .bazelrc "$W/lz4-1.11.1/.bazelrc"
+          cp .bazelrc "$W/lz4-1.11.1/bcr_test/.bazelrc"
+          cat "$W/lz4-1.11.1/bcr_test/MODULE.bazel"
+          bash "$W/probe/graph_versions.sh" consumer
+          grep -qxF "$LLVM_MODULE" "$W/versions-consumer.txt" || { echo "::error::$LLVM_MODULE is not in the graph"; exit 1; }
+          (cd "$W/lz4-1.11.1" && bash "$W/probe/graph_versions.sh" module-root)
+          (cd "$W/lz4-1.11.1/bcr_test" && bash "$W/probe/graph_versions.sh" bcr_test)
+
+      - name: Presubmit verify_targets, in its three settings
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL build $LZ4_TARGETS
+          $BZL build --@lz4//:multithreading=false $LZ4_TARGETS
+          $BZL build --@lz4//:multithreading=false --@lz4//programs:multithreading=true @lz4//:lz4_frame @lz4//programs:lz4
+
+      - name: Check lz4's registry files came from the pinned commit
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LZ4_REGISTRY_COMMIT/" lz4/1.11.1
+
+      # Every C compile of the library, the program and the test tools, in the target and the exec
+      # configuration, which on a Windows runner is Windows too.
+      - name: Check the hermetic clang ran every compile, for x86_64-w64-windows-gnu
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          set -o pipefail
+          $BZL aquery --include_param_files --output=jsonproto \
+            "mnemonic('CppCompile', deps(${LZ4_TARGETS// / + }))" > "$W/aquery.json"
+          python3 -I "$W/probe/compiles.py" "$W/aquery.json" --require lz4 | tr -d '\r' | tee "$W/compiles.txt"
+          echo "- Compiles: $(tail -1 "$W/compiles.txt")" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The program in each setting, built and run once
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          set -o pipefail
+          $BZL build @lz4//tests:datagen
+          G="$($BZL cquery --output=files @lz4//tests:datagen 2>/dev/null | tr -d '\r')"
+          "$G" -g9MB > "$W/in.bin"
+          rc=0
+          for s in "default|multithread|" \
+                   "off|single-thread|--@lz4//:multithreading=false" \
+                   "old switch|multithread|--@lz4//:multithreading=false --@lz4//programs:multithreading=true"; do
+            name="${s%%|*}"; rest="${s#*|}"; want="${rest%%|*}"; flags="${rest#*|}"
+            $BZL build $flags @lz4//programs:lz4
+            P="$($BZL cquery $flags --output=files @lz4//programs:lz4 2>/dev/null | tr -d '\r')"
+            V="$("$P" -V 2>&1 | tr -d '\r')"
+            echo "$name: $V"
+            [[ "$V" == *" $want, "* ]] || { echo "::error::$name: lz4 -V says '$V', expected $want"; rc=1; }
+            "$P" -q -f -T4 "$W/in.bin" "$W/in.lz4" && "$P" -q -d -f "$W/in.lz4" "$W/out.bin" && cmp "$W/in.bin" "$W/out.bin" \
+              || { echo "::error::$name: frame round trip failed"; rc=1; }
+            "$P" -q -f -l -T4 "$W/in.bin" "$W/in.l.lz4" && "$P" -q -d -f "$W/in.l.lz4" "$W/out.l.bin" && cmp "$W/in.bin" "$W/out.l.bin" \
+              || { echo "::error::$name: legacy round trip failed"; rc=1; }
+            echo "- lz4 program, $name: $(echo "$V" | grep -oE '(multithread|single-thread)')" >> "$GITHUB_STEP_SUMMARY"
+          done
+          exit $rc
+
+      - name: Presubmit bcr_test_module (the module's tests, the module as the root), threads on and off
+        working-directory: ${{ env.W }}/lz4-1.11.1
+        run: |
+          rc=0
+          for s in "on|" "off|--@lz4//:multithreading=false"; do
+            name="${s%%|*}"; flags="${s#*|}"
+            r=0
+            $BZL test --enable_runfiles --test_output=errors $SH_FILTER --build_tests_only $flags //... 2>&1 | tee "$W/tests-$name.txt" || r=$?
+            n=$(tr -d '\r' < "$W/tests-$name.txt" | grep -cE '^//[^ ]+ +(\(cached\) )?PASSED' || true)
+            echo "threads $name: exit $r, $n of $N_TESTS tests passed"
+            echo "- module tests, threads $name: exit $r; $n of $N_TESTS passed" >> "$GITHUB_STEP_SUMMARY"
+            { [ "$r" = 0 ] && [ "$n" = "$N_TESTS" ]; } || rc=1
+          done
+          exit $rc
+
+      - name: Consumer test module (bcr_test/)
+        working-directory: ${{ env.W }}/lz4-1.11.1/bcr_test
+        run: |
+          rc=0
+          $BZL test --enable_runfiles --test_output=errors //... 2>&1 | tee "$W/bcr_test.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/bcr_test.txt" | grep -cE '^//[^ ]+ +(\(cached\) )?PASSED' || true)
+          echo "- bcr_test: exit $rc; $n of $LZ4_BCR_TESTS passed" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] && [ "$n" = "$LZ4_BCR_TESTS" ]
+
+      - name: Threaded against unthreaded frames
+        working-directory: ${{ env.W }}/lz4-1.11.1
+        run: bash "$W/probe/frame_mt_compare.sh"
+
+      - name: Faults planted in the Windows settings, one at a time (report only)
+        if: matrix.bazel == '10.0.0rc4'
+        working-directory: ${{ env.W }}
+        run: bash "$W/probe/plants.sh" "$W/lz4-1.11.1" mingw
+
+  # The registry's lz4 users, each at its newest version in the pinned registry, built against lz4
+  # 1.11.1 with the targets and flags of its own presubmit, on a Linux x86_64 Bazel its presubmit
+  # runs, as users.sh says (a "dep" row adds bazel_dep(lz4 1.11.1) beside the user; a "module" row
+  # runs the user's bcr_test_module in its own source with lz4 set to 1.11.1). Each asks for 1.9.4
+  # to 1.10.0.bcr.2. They are the rows that built and passed with the draft on this machine's Linux
+  # on 11 and 12 December (lz4/dependents), now at the head and from the fork's registry:
+  # - 9.3.3 for all but two: c-blosc2 fails on 9.3.3 with any lz4 (its zlib-ng uses a native
+  #   cc_library that Bazel 9 removed), so 8.9.0; seastar's presubmit runs 8.x, and on 9.3.3 it
+  #   fails on yaml-cpp's native rules with any lz4, so 8.9.0 too.
+  # - Targets that reach lz4 where the presubmit's don't: aos's presubmit targets reach none, so its
+  #   MCAP logger, the one aos code that uses lz4; rules_ros2's //ros2:all reaches none, so the MCAP
+  #   library and rosbag2's MCAP storage plugin, which compile its own mcap archive against @lz4.
+  #   folly and rocksdb get their compression code alone (folly/compression, rocksdb's library and
+  #   util_compression_test), not all of folly/... and rocksdb's 215 tests, which ran on this
+  #   machine and add hours here.
+  # - aos needs the root_patch its own registry test module applies (protobuf 35.1's crate
+  #   extension has no lock file, which rules_rust refuses outside the root module); seastar needs
+  #   the system packages its presubmit installs, and --allow_yanked_versions for c-ares 1.34.6,
+  #   which its graph holds and the registry has yanked (with any lz4).
+  # - librdkafka 2.15.0.bcr.1 compiles its own 1.9.4 lz4frame.c, which calls XXH32 unprefixed, so it
+  #   fails to link with any lz4 from 1.10.0.bcr.2 on: expected to fail here, and with the public
+  #   registry's lz4 too (EXPECT own). Its fix, 2.15.0.bcr.2, is a draft on the fork, not in the
+  #   registry, and is not built here.
+  # - Not built: postgres (no target of it reaches @lz4: its overlay only defines USE_LZ4) and
+  #   clickhouse-cpp-client (yanked as a rename of clickhouse-cpp; Bazel resolves it nowhere).
+  users:
+    name: user ${{ matrix.user }} ${{ matrix.version }} (${{ matrix.kind }}${{ matrix.module_path && format(' {0}', matrix.module_path) || '' }}), Bazel ${{ matrix.bazel }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { user: rsync, version: "3.5.1", bazel: "9.3.3", kind: dep, targets: "@rsync" }
+          - { user: openvpn, version: "2.7.7", bazel: "9.3.3", kind: dep, targets: "@openvpn//:openvpn @openvpn//:openvpn-plugin-auth-pam.so @openvpn//:openvpn-plugin-down-root.so" }
+          - { user: mcap, version: "2.2.0", bazel: "9.3.3", kind: dep, targets: "@mcap", flags: "--process_headers_in_dependencies" }
+          - { user: flann, version: "1.9.2", bazel: "9.3.3", kind: dep, targets: "@flann//...", flags: "--process_headers_in_dependencies" }
+          - { user: squashfs-tools, version: "4.7.5", bazel: "9.3.3", kind: dep, targets: "@squashfs-tools//:mksquashfs @squashfs-tools//:unsquashfs", tests: "@squashfs-tools//..." }
+          - { user: c-blosc2, version: "2.22.0", bazel: "8.9.0", kind: dep, targets: "@c-blosc2//:c-blosc2", tests: "@c-blosc2//..." }
+          - { user: libarchive, version: "3.8.1.bcr.3", bazel: "9.3.3", kind: module, module_path: ".", targets: "@libarchive//...", tests: "@libarchive//...", flags: "--config=bcr_presubmit" }
+          - { user: clickhouse-cpp, version: "2.6.2", bazel: "9.3.3", kind: dep, targets: "@clickhouse-cpp//:clickhouse", flags: "--cxxopt=-std=c++17" }
+          - { user: clickhouse-cpp, version: "2.6.2", bazel: "9.3.3", kind: module, module_path: ".", tests: "//ut:unit_tests", flags: "--cxxopt=-std=c++17 --test_filter=-Socketcase.connecttimeout" }
+          - { user: librdkafka, version: "2.15.0.bcr.1", bazel: "9.3.3", kind: module, module_path: "test", targets: "@librdkafka//:librdkafka @librdkafka//:librdkafka_cpp", tests: "@librdkafka//:all", flags: "--@curl//:ssl_lib=openssl", expect: own, expect_re: "undefined symbol: XXH32" }
+          - { user: rocksdb, version: "11.14.0", bazel: "9.3.3", kind: dep, targets: "@rocksdb//:rocksdb", tests: "@rocksdb//:util_compression_test" }
+          - { user: riegeli, version: "0.0.0-20261117-64d553d", bazel: "9.3.3", kind: dep, targets: "@riegeli//riegeli/lz4/... @riegeli//riegeli/records:all @riegeli//riegeli/chunk_encoding/...", flags: "--cxxopt=-std=c++17 --host_cxxopt=-std=c++17" }
+          - { user: aos, version: "1.0.0", bazel: "9.3.3", kind: dep, root_patch: "protobuf 35.1 modules/aos/1.0.0/overlay/test/protobuf_crate_dev_dependency.patch", targets: "@aos//aos/util:mcap_logger @aos//aos/util:log_to_mcap_lib", tests: "@aos//aos/util:mcap_logger_test", flags: "--cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
+          - { user: com_github_mvukov_rules_ros2, version: "0.0.0-20260718-352a8e3", bazel: "9.3.3", kind: dep, targets: "@@com_github_mvukov_rules_ros2++non_module_deps+mcap//:mcap @@com_github_mvukov_rules_ros2++non_module_deps+ros2_rosbag2//:rosbag2_storage_mcap_plugin", flags: "--cxxopt=-std=c++17" }
+          - { user: folly, version: "2026.08.31.00", bazel: "9.3.3", kind: dep, targets: "@folly//folly/compression:compression", flags: "--incompatible_autoload_externally=+@rules_cc --cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
+          - { user: linux.bzl, version: "0.0.5", bazel: "9.3.3", kind: module, module_path: "examples", targets: "//:example_initramfs //:x86_64_kernel" }
+          - { user: seastar, version: "26.08.0-20260810180219-3bb2e379f54f", bazel: "8.9.0", kind: dep, targets: "@seastar//...", flags: "--cxxopt=-std=c++23 --host_cxxopt=-std=c++23 --allow_yanked_versions=c-ares@1.34.6", apt: "libhwloc-dev make xfslibs-dev valgrind libgnutls28-dev libsctp-dev" }
+          - { user: apache_arrow, version: "25.0.1", bazel: "9.3.3", kind: dep, targets: "@apache_arrow//:apache_arrow @apache_arrow//:acero @apache_arrow//:parquet @apache_arrow//:dataset" }
+          - { user: apache_arrow, version: "25.0.1", bazel: "9.3.3", kind: module, module_path: "test", tests: "//:smoke_test" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      DEP: lz4
+      DEP_VERSION: "1.11.1"
+      DEP_LABEL: "//:lz4"
+      USER_MODULE: ${{ matrix.user }}
+      USER_VERSION: ${{ matrix.version }}
+      USER_KIND: ${{ matrix.kind }}
+      MODULE_PATH: ${{ matrix.module_path }}
+      USER_TARGETS: ${{ matrix.targets }}
+      USER_TESTS: ${{ matrix.tests }}
+      USER_FLAGS: ${{ matrix.flags }}
+      ROOT_PATCH: ${{ matrix.root_patch }}
+      EXPECT: ${{ matrix.expect || 'pass' }}
+      EXPECT_RE: ${{ matrix.expect_re }}
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 4 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LZ4_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$LZ4_MODULE_BRANCH: $MOD (pinned: $LZ4_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$LZ4_REGISTRY_COMMIT" ] || { echo "::error::$LZ4_MODULE_BRANCH is at $MOD, not the pinned $LZ4_REGISTRY_COMMIT"; exit 1; }
+          # The probe's commit sits on the pin and changes nothing but the probe's own files, so the
+          # module under test is the pinned one.
+          git merge-base --is-ancestor "$LZ4_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $LZ4_REGISTRY_COMMIT (within 4 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$LZ4_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/lz4/|\.github/workflows/lz4-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          # The user's own registry entry at the pin must be the one this row was written from: it
+          # asks for an lz4 older than 1.11.1.
+          E="modules/$USER_MODULE/$USER_VERSION"
+          python3 -I -c '
+          import re, sys
+          m = re.search(r"bazel_dep\(\s*name\s*=\s*\"lz4\",\s*version\s*=\s*\"([^\"]+)\"", open(sys.argv[1]).read())
+          print("%s asks for lz4 %s" % (sys.argv[1], m and m.group(1)))
+          sys.exit(0 if m and m.group(1) in ("1.9.4", "1.9.4.bcr.2", "1.10.0.bcr.1", "1.10.0.bcr.2") else 2)
+          ' "$E/MODULE.bazel" || { echo "::error::probe: $E no longer asks for lz4 1.9.4 to 1.10.0.bcr.2"; exit 2; }
+          for t in $USER_TARGETS $USER_TESTS; do
+            # Said, not required: some rows build the targets that reach lz4 (see the job's comment).
+            p="${t#@"$USER_MODULE"}"; p="${p%%:*}"
+            if grep -F -- "$p" "$E/presubmit.yml" > /dev/null; then echo "$t: under the presubmit's targets"; else echo "$t: not in the presubmit, chosen because it reaches lz4"; fi
+          done
+          if [ -n "$MODULE_PATH" ]; then
+            grep -E "module_path: \"?${MODULE_PATH#.}\"?\$" "$E/presubmit.yml" || { echo "::error::probe: $E/presubmit.yml has no bcr_test_module at '$MODULE_PATH'"; exit 2; }
+          fi
+          W="$RUNNER_TEMP/w"
+          mkdir -p "$W"
+          cp -r probe/lz4 "$W/probe"
+          if [ -n "$ROOT_PATCH" ]; then
+            # MODULE VERSION PATH: the override the user's registry test module applies. That test
+            # module must still name the module, the version and the patch file.
+            read -r RM RV RP <<< "$ROOT_PATCH"
+            TM="$(dirname "$RP")/MODULE.bazel"
+            if [ ! -f "$RP" ] || [ ! -f "$TM" ]; then echo "::error::probe: $RP or $TM is not in the pinned registry"; exit 2; fi
+            for w in "module_name = \"$RM\"" "version = \"$RV\"" "\"//:$(basename "$RP")\"" "patch_strip = 1"; do
+              grep -F -- "$w" "$TM" > /dev/null || { echo "::error::probe: $TM no longer has $w"; exit 2; }
+            done
+            echo "$TM applies $(basename "$RP") to $RM $RV; so will this row's roots"
+            cp "$RP" "$W/probe/"
+          fi
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LZ4_REGISTRY_COMMIT" >> "$GITHUB_ENV"
+
+      - name: Record the toolchain and Bazel
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          uname -m; cc --version | sed -n 1p
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
+          {
+            echo "### lz4 1.11.1's user $USER_MODULE $USER_VERSION, Bazel $BL"
+            echo "- Registry commit: \`$LZ4_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The packages the user's own presubmit installs with its shell_commands.
+      - name: The system packages the user's presubmit installs
+        if: matrix.apt
+        run: |
+          sudo apt-get update
+          # shellcheck disable=SC2086 # a list of package names
+          sudo apt-get install -y ${{ matrix.apt }}
+
+      - name: Build the user against lz4 1.11.1 (users.sh)
+        run: bash "$W/probe/users.sh"
+
+      - name: Keep the build's output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lz4-probe-user-${{ matrix.user }}-${{ strategy.job-index }}
+          path: |
+            ${{ env.W }}/*.txt
+          if-no-files-found: warn
+          retention-days: 30
