@@ -126,17 +126,23 @@ jobs:
           cp -r "$EXT" "$W/module"
           $BZL shutdown
 
-      - name: Presubmit bcr_test_module (test //... in bcr_test)
+      # Without --@openldap//:tls: bcr_test's *_tls_no tests set tls=no through a transition, so
+      # one flag-free invocation runs both tls arms (6 tests).
+      - name: Presubmit bcr_test_module (test //... in bcr_test, no flags)
         working-directory: ${{ env.W }}/module/bcr_test
         run: |
-          cp "$W/bazelrc" .bazelrc
+          grep -v -- '--@openldap//:tls=' "$W/bazelrc" > .bazelrc
           rm -f MODULE.bazel.lock
           . "$W/diag.sh"
           rc=0
           $BZL test -- //... > "$W/testmod.txt" 2>&1 || rc=$?
           cat "$W/testmod.txt"
-          echo "- bcr_test //...: exit $rc; $(grep -E '^Executed' "$W/testmod.txt" | tail -1)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- bcr_test //... (no flags): exit $rc; $(grep -E '^Executed' "$W/testmod.txt" | tail -1)" >> "$GITHUB_STEP_SUMMARY"
           if [ "$rc" != 0 ]; then
             echo "::error title=bcr_test exit $rc::$(diag "$W/testmod.txt")"
             exit 1
           fi
+          grep -qE '^Executed 6 out of 6 tests: 6 tests pass' "$W/testmod.txt" || { echo "::error title=bcr_test::expected 6 of 6 tests to run and pass"; exit 1; }
+          for t in ber_round_trip_test ldap_api_test tls_option_test; do for s in "" _tls_no; do
+            grep -qE "^//:$t$s +PASSED" "$W/testmod.txt" || { echo "::error title=bcr_test:://:$t$s did not pass"; exit 1; }
+          done; done

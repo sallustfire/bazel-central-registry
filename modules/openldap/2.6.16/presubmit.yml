@@ -5,6 +5,7 @@ matrix:
     - macos_arm64
     - ubuntu2404
     - ubuntu2404_arm64
+    - windows
   bazel:
     - rolling
     - 9.x
@@ -21,8 +22,8 @@ tasks:
       - "@openldap//..."
     test_targets:
       - "@openldap//..."
-  # The one flag at its non-default value. Only this job and its bcr_test_module twin
-  # evaluate the tls=no arm of any select().
+  # The one flag at its non-default value. Only this job builds the module's own targets with
+  # tls=no; bcr_test's *_tls_no tests reach that arm through a transition on every bcr_test row.
   flags_non_default:
     name: "Build/test with every flag non-default"
     platform: ubuntu2404
@@ -34,20 +35,13 @@ tasks:
       - "@openldap//..."
     test_targets:
       - "@openldap//..."
-  run_tests_windows:
-    name: Run test targets with MSVC
-    platform: windows
-    bazel: ${{ bazel }}
-    build_targets:
-      - "@openldap//..."
-    test_targets:
-      - "@openldap//..."
 bcr_test_module:
   module_path: bcr_test
   matrix:
     platform:
       - macos_arm64
       - ubuntu2404
+      - windows
     bazel:
       - rolling
       - 9.x
@@ -59,18 +53,5 @@ bcr_test_module:
       name: Run test module
       platform: ${{ platform }}
       bazel: ${{ bazel }}
-      test_targets:
-        - "//..."
-    run_tests_windows:
-      name: Run test module with MSVC
-      platform: windows
-      bazel: ${{ bazel }}
-      test_targets:
-        - "//..."
-    flags_non_default:
-      name: "Run test module with every flag non-default"
-      platform: ubuntu2404
-      bazel: 9.x
-      test_flags: *flags_non_default
       test_targets:
         - "//..."

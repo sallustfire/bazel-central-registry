@@ -34,7 +34,7 @@ int main(void) {
     ldap_memfree(package);
 #else
     if (rc != LDAP_OPT_ERROR) {
-        fputs("FAIL: a TLS option was accepted with --@openldap//:tls=no\n", stderr);
+        fputs("FAIL: a TLS option was accepted with @openldap//:tls=no\n", stderr);
         return 1;
     }
     (void)got;
