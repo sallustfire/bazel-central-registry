@@ -19,6 +19,9 @@ an unlisted param file is reported, never skipped. KIND is the toolchain the row
 - mingw: the llvm module's hermetic clang for x86_64-w64-windows-gnu (the MinGW-w64 ABI). Every
   compile carries XML_STATIC and both GNU flags (the overlay keys them on the compiler, not on the
   operating system), and the library compiles lib/random_rand_s.c;
+- mingw-gcc: MSYS2's MinGW-w64 GCC through Bazel's own MinGW toolchain (compiler "mingw-gcc"), the
+  floor row's. The same settings as mingw, and every compile's program is gcc or g++ in
+  C:/msys64/mingw64/bin;
 - gnu: GCC or Clang on Linux or macOS. Every compile carries both GNU flags and no XML_STATIC, and
   lib/random_rand_s.c is not compiled.
 
@@ -28,10 +31,10 @@ compile; :libexpat and :testpat compile the same sources. The GNU flags are conf
 
 xmlwf, upstream's checker program, takes the same settings as the library, and no XML_TESTING. It
 compiles its own copy of lib/xcs.c, as xmlwf/Makefile.am does, and one file reader: on Windows
-(msvc, mingw) xmlwf/readfilemap.c, as configure picks under MinGW and CMake everywhere; elsewhere
+(msvc, mingw, mingw-gcc) xmlwf/readfilemap.c, as configure picks under MinGW and CMake everywhere; elsewhere
 xmlwf/unixfilemap.c, as configure picks where mmap works. With cl.exe (msvc) every xmlwf compile
 defines WIN32: xmlwf.c includes <unistd.h> unless WIN32 is defined, cl.exe predefines only _WIN32,
-and upstream's CMake adds /DWIN32. With mingw and gnu no compile of xmlwf is given WIN32 (MinGW's
+and upstream's CMake adds /DWIN32. With mingw, mingw-gcc and gnu no compile of xmlwf is given WIN32 (MinGW's
 compilers predefine it themselves), and for every kind no compile of the library or its tests is.
 
 Only compiles in the target configuration count; the exec configuration builds
@@ -48,6 +51,8 @@ import sys
 GNU_FLAGS = ("-fexceptions", "-fno-strict-aliasing")
 TRIPLE = "x86_64-w64-windows-gnu"
 TOOLCHAIN_REPO = "llvm_toolchain_minimal"
+# Bazel 7's mingw-gcc toolchain: <MSYS2 root from BAZEL_SH>/mingw64/bin, lower-cased.
+GCC_DIR = "c:/msys64/mingw64/bin/"
 LIB, TESTLIB, TESTS = "//:libexpat", "//:testpat", "//tests:runtests"
 XMLWF = "//xmlwf:xmlwf"
 TARGETS = (LIB, TESTLIB, TESTS, XMLWF)
@@ -85,7 +90,7 @@ def target_triple(args):
 
 
 def main(argv):
-    if len(argv) != 2 or argv[1] not in ("msvc", "mingw", "gnu"):
+    if len(argv) != 2 or argv[1] not in ("msvc", "mingw", "mingw-gcc", "gnu"):
         print(__doc__.strip().splitlines()[2].strip())
         return 2
     path, kind = argv
@@ -137,18 +142,18 @@ def main(argv):
         what = "%s %s" % (target, name)
         ds = defines(args)
         has = set(args)
-        if kind in ("msvc", "mingw") and "XML_STATIC" not in ds:
+        if kind in ("msvc", "mingw", "mingw-gcc") and "XML_STATIC" not in ds:
             bad.append("%s: no XML_STATIC" % what)
         if kind == "gnu" and "XML_STATIC" in ds:
             bad.append("%s: XML_STATIC outside Windows" % what)
         for flag in GNU_FLAGS:
             if kind == "msvc" and flag in has:
                 bad.append("%s: %s given to cl.exe" % (what, flag))
-            if kind in ("mingw", "gnu") and flag not in has:
+            if kind in ("mingw", "mingw-gcc", "gnu") and flag not in has:
                 bad.append("%s: no %s" % (what, flag))
         if target == XMLWF and kind == "msvc" and "WIN32" not in ds:
             bad.append("%s: no WIN32 (xmlwf.c then includes <unistd.h>)" % what)
-        if target == XMLWF and kind in ("mingw", "gnu") and "WIN32" in ds:
+        if target == XMLWF and kind in ("mingw", "mingw-gcc", "gnu") and "WIN32" in ds:
             bad.append("%s: WIN32 given outside Microsoft's compilers" % what)
         if target != XMLWF and "WIN32" in ds:
             bad.append("%s: WIN32 given to the library or its tests" % what)
@@ -156,6 +161,12 @@ def main(argv):
             bad.append("%s: XML_TESTING in the users' library" % what)
         if target in (TESTLIB, TESTS) and "XML_TESTING" not in ds:
             bad.append("%s: no XML_TESTING" % what)
+        if kind == "mingw-gcc":
+            prog = args[0].replace("\\", "/").lower() if args else ""
+            if prog.endswith(".exe"):
+                prog = prog[:-4]
+            if prog not in (GCC_DIR + "gcc", GCC_DIR + "g++"):
+                bad.append("%s: not MSYS2's MinGW-w64 GCC: %s" % (what, args[0] if args else "?"))
         if kind == "mingw":
             prog = args[0].replace("\\", "/") if args else ""
             base = prog.rsplit("/", 1)[-1].lower()
@@ -187,11 +198,11 @@ def main(argv):
             len(unusable), len(bad)))
         return 2
     rand_s = "lib/random_rand_s.c"
-    if kind in ("msvc", "mingw") and rand_s not in seen[LIB]:
+    if kind in ("msvc", "mingw", "mingw-gcc") and rand_s not in seen[LIB]:
         bad.append("%s: %s not compiled on Windows" % (LIB, rand_s))
     if kind == "gnu" and rand_s in seen[LIB]:
         bad.append("%s: %s compiled outside Windows" % (LIB, rand_s))
-    reader = "xmlwf/readfilemap.c" if kind in ("msvc", "mingw") else "xmlwf/unixfilemap.c"
+    reader = "xmlwf/readfilemap.c" if kind in ("msvc", "mingw", "mingw-gcc") else "xmlwf/unixfilemap.c"
     want = {"lib/xcs.c", "xmlwf/xmlwf.c", "xmlwf/xmlfile.c", "xmlwf/codepage.c", reader}
     if seen[XMLWF] != want:
         bad.append("%s compiles %s, not %s" % (
