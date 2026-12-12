@@ -1,15 +1,16 @@
 matrix:
   platform:
-    - debian12
+    - debian13
     - ubuntu2404
     - macos_arm64
     - windows
   bazel:
     - rolling
+    # Bazel 10's newest release candidate until 10.0.0 ships: 10.x takes stable releases only.
+    - 10.*
     - 9.x
     - 8.x
-    - 7.x
-    # The declared floor, which 7.x floats past.
+    # The declared floor.
     - 7.2.1
 tasks:
   verify_targets:
@@ -19,3 +20,58 @@ tasks:
     build_targets:
       - "@snappy"
       - "@snappy//:snappy-c"
+bcr_test_module:
+  module_path: "."
+  matrix:
+    platform:
+      - debian13
+      - ubuntu2404
+      - macos_arm64
+      - windows
+    unix_platform:
+      - debian13
+      - ubuntu2404
+      - macos_arm64
+    bazel:
+      - rolling
+      - 10.*
+      - 9.x
+      - 8.x
+      - 7.2.1
+  tasks:
+    run_tests:
+      name: Run test targets
+      platform: ${{ unix_platform }}
+      bazel: ${{ bazel }}
+      test_targets:
+        - "//:snappy_unittest"
+    # snappy_unittest opens testdata/ relative to its working directory, and Bazel on
+    # Windows makes no runfiles tree unless asked.
+    build_tests_windows:
+      name: Build test targets
+      platform: windows
+      bazel: ${{ bazel }}
+      build_flags:
+        # googletest 1.17 needs C++17; upstream's .bazelrc asks for it in GCC's spelling.
+        - "--cxxopt=/std:c++17"
+      build_targets:
+        - "//:snappy_unittest"
+    run_test_module:
+      name: Run test module
+      working_directory: bcr_test
+      platform: ${{ platform }}
+      bazel: ${{ bazel }}
+      test_targets:
+        - "//..."
+    # A fresh clang: a user must reach snappy's headers through the target that declares them.
+    run_test_module_layering_check:
+      name: Run test module with layering_check
+      working_directory: bcr_test
+      platform: ubuntu2404
+      bazel: ${{ bazel }}
+      environment:
+        CC: clang
+      test_flags:
+        - "--features=layering_check"
+      test_targets:
+        - "//..."

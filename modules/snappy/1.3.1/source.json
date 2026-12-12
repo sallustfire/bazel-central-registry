@@ -9,6 +9,14 @@
         "config_prefetch_spelling.patch": "sha256-VrKiy2zysZjDhHX4gPYM2K0EUtm6PS09lkm4zt0pIBU=",
         "config_literal_values.patch": "sha256-S3pJihXsyTW3uMF/jnh5Ezl0Da9e7owsd2obJ5pE1YM=",
         "include_dir_header_view.patch": "sha256-Q2XCqk/D9gIDzXhb4kwOWxfNuHovYqd0wf6i5E4wRpI=",
-        "package_metadata.patch": "sha256-MJmlgJgJLChIoURfj0WlTQkXjIBFC+hPi5fT8gdpmaQ="
+        "package_metadata.patch": "sha256-MJmlgJgJLChIoURfj0WlTQkXjIBFC+hPi5fT8gdpmaQ=",
+        "dependency_floors.patch": "sha256-1u4dD7dxl8kDyaVy3k3zcU1XnuOAqX61qSvCFYIbtD8="
+    },
+    "overlay": {
+        ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
+        "bcr_test/BUILD.bazel": "sha256-PLtAGuX0U/XdXo1mY3J38KCrnyH0JLXe5pKre4xun5c=",
+        "bcr_test/MODULE.bazel": "sha256-buACY3nJMzFVlXT2qJ4a79vtc7okAWJ93YW4DBEt9PQ=",
+        "bcr_test/snappy_c_test.c": "sha256-yKyVNRdWAZzRMwOwl9H9/BbWnEJ0uS63nGjFS/0jnyc=",
+        "bcr_test/snappy_test.cc": "sha256-X/x6TmJjtnbMVIgLisaldit5ZoBCtrlsrER3bJDusIo="
     }
 }
