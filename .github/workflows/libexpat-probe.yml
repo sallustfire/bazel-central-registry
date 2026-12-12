@@ -1,41 +1,54 @@
 # A CI probe, not a module draft. It checks libexpat 2.11.0 as the fork's libexpat-2.11.0 branch has
-# it (the commit pinned below) where this fork's other checks can't reach:
+# it (the commit pinned below, with the floors lowered to rules_cc_autoconf 0.26.0, rules_cc 0.0.10
+# and platforms 0.0.9, and the bcr_test test module) where this fork's other checks can't reach:
 # - under Microsoft's own compiler, cl.exe, which is Bazel's default Windows toolchain and the
 #   registry's "windows" platform (windows-latest), in fastbuild and in -c opt: upstream's own CI
 #   runs its MSVC builds in Debug only, so the optimised rows are new ground;
 # - as MinGW-w64 on the same Windows machines, with a hermetic LLVM toolchain that Bazel fetches
 #   (the registry's llvm module), wired as the htslib, xz and lz4 MinGW probes wire it;
 # - on macOS: Apple Silicon (macos-latest) and Intel (macos-15-intel);
+# - on Linux Arm (ubuntu-24.04-arm), with Bazelisk fetched at a pinned release and checked;
 # - on Bazel 10's newest release candidate, 10.0.0rc4, beside 9.3.3 and the declared floor 7.4.0.
 #
 # The "probe" job, one row per platform, Bazel version and compilation mode:
 # - the presubmit's task, from a fresh consumer that reads the pinned registry over HTTPS ahead of
 #   the public one: build @libexpat, then test @libexpat//..., which runs upstream's own suite; its
 #   log must say "100%: Checks: 5556, Failed: 0", the count it gives on Linux and under Wine;
+# - what the module graph resolved (graph_check.py): the consumer asks for nothing above libexpat's
+#   floors (rules_cc 0.0.10, libexpat's own) and nothing forces a version, so rules_cc_autoconf must
+#   resolve to its floor 0.26.0, and rules_cc, platforms and package_metadata to what the rest of
+#   the graph lifts them to on this Bazel, as measured on Linux for the pinned commit;
 # - a check that libexpat's registry files came from the pinned commit;
 # - the consumer's own C and C++ tests through @libexpat (on macOS with layering_check too);
+# - the module's own test module, as presubmit's bcr_test_module runs it: test //... in bcr_test/
+#   of the module's source as `bazel vendor` fetched it from the pinned registry, in this row's
+#   compilation mode, its graph checked as the consumer's; then, as presubmit's second test-module
+#   task, with layering_check: Apple's clang on macOS, clang on Linux, none on Windows;
 # - flags.py on the same build's compiles: the settings the overlay gives this toolchain (on
 #   Windows XML_STATIC everywhere, no GNU flag given to cl.exe, the rand_s entropy source; on macOS
-#   the GNU flags, no XML_STATIC; the test hooks in the tests' copy of the library only);
+#   and Linux the GNU flags, no XML_STATIC; the test hooks in the tests' copy of the library only);
 # - the rendered expat_config.h: on Windows against the one upstream's CMake generates on the same
 #   runner for MSVC, both read by cl.exe's own preprocessor (cmake_diff.py), then faults planted in
-#   it one at a time to show the check catches each (cmake_diff_plants.py); on macOS against a stock
-#   ./configure of the release on the same runner, macro by macro (config_diff.py);
+#   it one at a time to show the check catches each (cmake_diff_plants.py); on macOS and Linux
+#   against a stock ./configure of the release on the same runner, macro by macro (config_diff.py);
 # - on one Windows row, faults planted in the overlay's Windows settings, one at a time (plants.sh).
 #
 # The "mingw" job runs the same for MinGW-w64 (x86_64-w64-windows-gnu) with the llvm module's
 # clang and lld, added to the consumer as lines of its MODULE.bazel. Its header is compared with
 # the one the same toolchain renders from Linux (expat_config.h.mingw-llvm), which was itself
 # checked against a stock ./configure --host=x86_64-w64-mingw32 and against CMake's MinGW header.
+# Its bcr_test gets the same toolchain lines, which the registry's own runs don't need.
 #
 # Both branches are fetched from the fork by name: this one (its head must be this run's commit),
 # and libexpat-2.11.0, whose head must be the pinned commit. This branch must sit on the pinned
 # commit and change nothing since it but the probe's own files (probe/libexpat/ and this workflow).
-# So libexpat-2.11.0 must be on the fork, at the pinned commit, before this branch goes up.
+# So libexpat-2.11.0 must be on the fork, at the pinned commit, before this branch goes up. That
+# diff lists a rename as both of its paths (--no-renames), so a module file moved into the probe's
+# folder still counts as a change to the module.
 # The branch runs only on a push to a branch named ci-probe/libexpat-2.11.0*, uses no secret, and
 # its token can only read. Its one action from outside is GitHub's own upload-artifact, pinned by
 # commit, which keeps each row's action listing and the checks' output as a run artifact.
-name: libexpat 2.11.0 probe (MSVC, MinGW LLVM, macOS; Bazel 7.4.0, 9.3.3, 10.0.0rc4)
+name: libexpat 2.11.0 probe at the floors (MSVC, MinGW LLVM, macOS, Linux Arm; Bazel 7.4.0, 9.3.3, 10.0.0rc4)
 
 on:
   push:
@@ -51,10 +64,11 @@ concurrency:
 
 env:
   # The registry tree under test: the fork's libexpat-2.11.0 branch head, pinned. It is the
-  # registry's main at 9cb16956 with libexpat 2.11.0 added in three commits: the library and its
-  # rendered header, buildifier's reformatting of it, and upstream's test suite.
+  # registry's main at 9cb16956 with libexpat 2.11.0 added in four commits: the library and its
+  # rendered header, buildifier's reformatting of it, upstream's test suite, and the floors lowered
+  # to the measured minimum with the bcr_test test module.
   LIBEXPAT_MODULE_BRANCH: libexpat-2.11.0
-  LIBEXPAT_REGISTRY_COMMIT: 2b181c9ea8b15853e2bff4bb86dbc44e32cfcc81
+  LIBEXPAT_REGISTRY_COMMIT: 672c639257c68e867fbe1cd0d3c0b45f6a8a3417
   LIBEXPAT_TARBALL_URL: https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.gz
   # The SHA-256 that source.json's integrity names.
   LIBEXPAT_TARBALL_SHA256: b3e3fcbb629e4d357a9cc0af5b146b85959bcf1cefe87e529d2c0a9234be737f
@@ -62,6 +76,11 @@ env:
   LIBEXPAT_CHECKS: "100%: Checks: 5556, Failed: 0"
   # The MinGW toolchain module and its version, as llvm_mingw_toolchain.bazel asks for it.
   LLVM_MODULE: llvm@0.8.27
+  # Bazelisk for the Linux Arm rows, whose image brings none: always this release, checked by
+  # SHA-256 (the amd64 sum is for a run of the steps off a runner).
+  BAZELISK_VERSION: v1.28.1
+  BAZELISK_SHA256_LINUX_ARM64: 8ded44b58a0d9425a4178af26cf17693feac3b87bdcfef0a2a0898fcd1afc9f2
+  BAZELISK_SHA256_LINUX_AMD64: 22e7d3a188699982f661cf4687137ee52d1f24fec1ec893d91a6c4d791a75de8
   # Git Bash must pass Bazel labels such as //... through unchanged.
   MSYS_NO_PATHCONV: "1"
   MSYS2_ARG_CONV_EXCL: "*"
@@ -77,16 +96,19 @@ jobs:
         include:
           # Bazel 10's newest release candidate when this was written (releases.bazel.build serves
           # 10.0.0 rc1 to rc4; rc5, rc6 and a final release answer 404).
-          - { os: windows, runner: windows-latest, bazel: "7.4.0", mode: fastbuild }
-          - { os: windows, runner: windows-latest, bazel: "7.4.0", mode: opt }
-          - { os: windows, runner: windows-latest, bazel: "9.3.3", mode: fastbuild }
-          - { os: windows, runner: windows-latest, bazel: "9.3.3", mode: opt }
-          - { os: windows, runner: windows-latest, bazel: "10.0.0rc4", mode: fastbuild, plants: true }
-          - { os: windows, runner: windows-latest, bazel: "10.0.0rc4", mode: opt }
-          - { os: macos_arm64, runner: macos-latest, bazel: "7.4.0", mode: fastbuild }
-          - { os: macos_arm64, runner: macos-latest, bazel: "9.3.3", mode: fastbuild }
-          - { os: macos_arm64, runner: macos-latest, bazel: "10.0.0rc4", mode: fastbuild }
-          - { os: macos, runner: macos-15-intel, bazel: "9.3.3", mode: fastbuild }
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "7.4.0", mode: fastbuild }
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "7.4.0", mode: opt }
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "9.3.3", mode: fastbuild }
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "9.3.3", mode: opt }
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "10.0.0rc4", mode: fastbuild, plants: true }
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "10.0.0rc4", mode: opt }
+          - { os: macos_arm64, runner: macos-latest, arch: arm64, bazel: "7.4.0", mode: fastbuild }
+          - { os: macos_arm64, runner: macos-latest, arch: arm64, bazel: "9.3.3", mode: fastbuild }
+          - { os: macos_arm64, runner: macos-latest, arch: arm64, bazel: "10.0.0rc4", mode: fastbuild }
+          - { os: macos, runner: macos-15-intel, arch: x86_64, bazel: "9.3.3", mode: fastbuild }
+          # Linux Arm: the floor and Bazel 10's candidate.
+          - { os: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "7.4.0", mode: fastbuild }
+          - { os: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "10.0.0rc4", mode: fastbuild }
     defaults:
       run:
         shell: bash
@@ -108,7 +130,7 @@ jobs:
           # The probe's commits sit on the pin and change nothing but the probe's own files, so the
           # module under test is the pinned one.
           git merge-base --is-ancestor "$LIBEXPAT_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $LIBEXPAT_REGISTRY_COMMIT (within 8 commits)"; exit 1; }
-          MORE="$(git diff --name-only "$LIBEXPAT_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/libexpat/|\.github/workflows/libexpat-probe\.yml$)' || true)"
+          MORE="$(git diff --no-renames --name-only "$LIBEXPAT_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/libexpat/|\.github/workflows/libexpat-probe\.yml$)' || true)"
           [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
           echo "probe commits on the pin: $(git rev-list --count "$LIBEXPAT_REGISTRY_COMMIT..$THIS")"
           git -c core.autocrlf=false checkout -q "$THIS"
@@ -134,18 +156,46 @@ jobs:
             # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
             echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
             echo "KIND=msvc" >> "$GITHUB_ENV"
-          else
+          elif [ "$RUNNER_OS" = macOS ]; then
             sw_vers; uname -m; xcode-select -p; cc --version | sed -n 1p
             echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
             echo "KIND=gnu" >> "$GITHUB_ENV"
-            # A label that ever gave the other kind of Mac would pass every other step.
-            want=arm64; [ "${{ matrix.os }}" = macos ] && want=x86_64
-            [ "$(uname -m)" = "$want" ] || { echo "::error::expected a $want Mac, got $(uname -m)"; exit 1; }
+          else
+            sed -n 's/^PRETTY_NAME=//p' /etc/os-release; uname -m; cc --version | sed -n 1p; ldd --version 2>&1 | sed -n 1p
+            # The Arm image brings no Bazelisk: this release, checked, ahead of any on PATH.
+            case "$(uname -m)" in
+              aarch64) A=linux-arm64; SUM="$BAZELISK_SHA256_LINUX_ARM64" ;;
+              x86_64) A=linux-amd64; SUM="$BAZELISK_SHA256_LINUX_AMD64" ;;
+              *) echo "::error::unknown machine $(uname -m)"; exit 1 ;;
+            esac
+            mkdir -p "$W/bin"
+            curl -fsSL --retry 3 -o "$W/bin/bazelisk" \
+              "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-$A"
+            GOT="$(sha256sum "$W/bin/bazelisk" | cut -d' ' -f1)"
+            [ "$GOT" = "$SUM" ] || { echo "::error::bazelisk-$A has SHA-256 $GOT, expected $SUM"; exit 1; }
+            chmod +x "$W/bin/bazelisk"
+            export PATH="$W/bin:$PATH"
+            echo "$W/bin" >> "$GITHUB_PATH"
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
+            echo "KIND=gnu" >> "$GITHUB_ENV"
           fi
+          # A label that ever gave another kind of machine would pass every other step.
+          [ "$(uname -m)" = "${{ matrix.arch }}" ] || { echo "::error::expected a ${{ matrix.arch }} machine, got $(uname -m)"; exit 1; }
           command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
           bazelisk version 2>/dev/null | grep -E "Bazelisk version|Build label" || true
           BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
           [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          # What the graph must resolve, measured on Linux for the pinned commit with only
+          # bazel_dep(libexpat) in the root: rules_cc_autoconf at its floor, and rules_cc, platforms
+          # and package_metadata where rules_cc_autoconf 0.26.0 (7.4.0) or Bazel's own bazel_tools
+          # (9.3.3, 10.0.0rc4) lift them. libexpat's own floors for those (0.0.10, 0.0.9) are moot.
+          case "$BL" in
+            7.4.0) RCC=0.2.4 ;;
+            9.3.3) RCC=0.2.17 ;;
+            10.0.0rc4) RCC=0.2.25 ;;
+            *) echo "::error::no expected graph for Bazel $BL"; exit 1 ;;
+          esac
+          echo "GRAPH_WANT=rules_cc_autoconf@0.26.0 rules_cc@$RCC platforms@1.0.0 package_metadata@0.0.5" >> "$GITHUB_ENV"
           {
             echo "### libexpat 2.11.0, ${{ matrix.os }}, Bazel $BL, $MODE"
             echo "- Registry commit: \`$LIBEXPAT_REGISTRY_COMMIT\`"
@@ -176,7 +226,7 @@ jobs:
             echo 'module(name = "libexpat_probe_consumer")'
             echo
             echo 'bazel_dep(name = "libexpat", version = "2.11.0")'
-            echo 'bazel_dep(name = "rules_cc", version = "0.1.1")'
+            echo 'bazel_dep(name = "rules_cc", version = "0.0.10")'
           } > MODULE.bazel
           cp "$W/probe/consumer/BUILD.bazel" "$W/probe/consumer/smoke.c" "$W/probe/consumer/smoke_cc.cc" .
           {
@@ -188,7 +238,11 @@ jobs:
           } > .bazelrc
           $BZL mod graph > "$W/graph.txt"
           grep -oE '(libexpat|rules_cc|rules_cc_autoconf|platforms|bazel_skylib|package_metadata)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
-          grep -E 'libexpat@2\.11\.0' "$W/graph.txt" > /dev/null || { echo "::error::libexpat@2.11.0 is not in the graph"; exit 1; }
+          rc=0
+          # shellcheck disable=SC2086 # GRAPH_WANT is a list of name@version words.
+          python3 -I "$W/probe/graph_check.py" "$W/graph.txt" libexpat@2.11.0 $GRAPH_WANT 2>&1 | tr -d '\r' | tee "$W/graph-check.txt" || rc=$?
+          echo "- Graph ($GRAPH_WANT): $(sed -n '$p' "$W/graph-check.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
 
       - name: Presubmit verify_targets (build @libexpat, test @libexpat//...)
         working-directory: ${{ env.W }}/consumer
@@ -235,6 +289,53 @@ jobs:
           echo "layering_check: $L"
           echo "- consumer with layering_check: passed ($L)" >> "$GITHUB_STEP_SUMMARY"
 
+      # The module's own test module, as presubmit's bcr_test_module runs it: bcr_test/ is in the
+      # module's source (from the overlay) and reads libexpat by local_path_override of "..". The
+      # source is what `bazel vendor` fetched for the consumer from the pinned registry, copied out
+      # so that the vendor folder stays as Bazel left it. Its .bazelrc names the same registries.
+      - name: The module's test module, bcr_test (test //... in the vendored module)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL vendor --vendor_dir="$W/vendor" --repo=@libexpat
+          SRC=("$W"/vendor/libexpat[~+])
+          [ -d "${SRC[0]}" ] || { echo "::error::no libexpat repository under $W/vendor"; ls -a "$W/vendor"; exit 1; }
+          echo "vendored: ${SRC[0]}"
+          cp -r "${SRC[0]}" "$W/libexpat_src"
+          T="$W/libexpat_src/bcr_test"
+          test -f "$T/MODULE.bazel" || { echo "::error::the vendored module has no bcr_test/MODULE.bazel"; exit 1; }
+          cat "$T/MODULE.bazel"
+          {
+            echo "common --registry=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LIBEXPAT_REGISTRY_COMMIT"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "build --verbose_failures"
+            echo "build --compilation_mode=$MODE"
+          } > "$T/.bazelrc"
+          cd "$T"
+          $BZL mod graph > "$W/bcr_test-graph.txt"
+          rc=0
+          # shellcheck disable=SC2086 # GRAPH_WANT is a list of name@version words.
+          python3 -I "$W/probe/graph_check.py" "$W/bcr_test-graph.txt" $GRAPH_WANT 2>&1 | tr -d '\r' | tee "$W/bcr_test-graph-check.txt" || rc=$?
+          [ "$rc" = 0 ] || exit 1
+          $BZL test --test_output=all //... 2>&1 | tee "$W/bcr_test.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/bcr_test.txt" | grep -cE '^//:smoke(_cc)?_test +(\(cached\) )?PASSED' || true)
+          echo "- bcr_test: exit $rc; $n of 2 passed" >> "$GITHUB_STEP_SUMMARY"
+          { [ "$rc" = 0 ] && [ "$n" = 2 ]; } || exit 1
+          # Presubmit's second task, run_test_module_layering_check: clang with layering_check on
+          # ubuntu2404 there. Here Apple's clang on macOS, clang on Linux; cl.exe has no such check.
+          [ "$RUNNER_OS" = Windows ] && exit 0
+          if [ "$RUNNER_OS" = Linux ]; then
+            command -v clang > /dev/null || { echo "::error::no clang on this image for the layering_check task"; exit 1; }
+            export CC=clang
+          fi
+          lrc=0
+          $BZL test --features=layering_check --test_output=errors //... 2>&1 | tee "$W/bcr_test-layering.txt" || lrc=$?
+          $BZL aquery --features=layering_check --output=text "mnemonic('CppCompile', //...)" > "$W/bcr_test-layering-aquery.txt"
+          m=$(grep -c 'fmodules-strict-decluse' "$W/bcr_test-layering-aquery.txt" || true)
+          echo "- bcr_test with layering_check${CC:+ (CC=$CC)}: exit $lrc; the flag in $m compile(s)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$lrc" = 0 ] || exit 1
+          [ "$m" -gt 0 ] || { echo "::error::layering_check was not applied to any compile of bcr_test"; exit 1; }
+
       # compiler_param_file off: Bazel's cl.exe toolchain passes each compile's arguments in a param
       # file, and Bazel 7.4.0 and 9.3.3 don't list it, even with --include_param_files (run 1 of this
       # probe: "no compile" on those four rows). Off, the same arguments are listed inline.
@@ -256,8 +357,8 @@ jobs:
           tr -d '\r' < "$H" > "$W/expat_config.h.rendered"
           cat "$W/expat_config.h.rendered"
 
-      - name: Header against a stock ./configure (macOS)
-        if: runner.os == 'macOS'
+      - name: Header against a stock ./configure (macOS, Linux)
+        if: runner.os != 'Windows'
         run: |
           cd "$W/stock"
           ./configure > ../configure.txt 2>&1 || { tail -40 ../configure.txt; exit 1; }
@@ -320,6 +421,8 @@ jobs:
           path: |
             ${{ env.W }}/aquery.json
             ${{ env.W }}/flags.txt
+            ${{ env.W }}/graph*.txt
+            ${{ env.W }}/bcr_test*.txt
             ${{ env.W }}/plants-*
           if-no-files-found: warn
           retention-days: 30
@@ -331,7 +434,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The llvm module asks for Bazel 7.7.0 or later, so the floor 7.4.0 can't run here.
+        # No Bazel 7 runs here: the llvm module asks for 7.7.0 or later, and on 7.7.3 it still
+        # fails to load ("'repository_ctx' value has no field or method 'repo_metadata'", tried on
+        # Linux), so the floor 7.4.0 has run MinGW only with GCC under Wine, off GitHub.
         bazel: ["9.3.3", "10.0.0rc4"]
     defaults:
       run:
@@ -339,6 +444,7 @@ jobs:
     env:
       USE_BAZEL_VERSION: ${{ matrix.bazel }}
       KIND: mingw
+      GRAPH_WANT: rules_cc_autoconf@0.26.0 rules_cc@ platforms@ package_metadata@
     steps:
       - name: Fetch this branch and the module branch by name (plain git, no token)
         run: |
@@ -354,7 +460,7 @@ jobs:
           # The probe's commits sit on the pin and change nothing but the probe's own files, so the
           # module under test is the pinned one.
           git merge-base --is-ancestor "$LIBEXPAT_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $LIBEXPAT_REGISTRY_COMMIT (within 8 commits)"; exit 1; }
-          MORE="$(git diff --name-only "$LIBEXPAT_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/libexpat/|\.github/workflows/libexpat-probe\.yml$)' || true)"
+          MORE="$(git diff --no-renames --name-only "$LIBEXPAT_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/libexpat/|\.github/workflows/libexpat-probe\.yml$)' || true)"
           [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
           echo "probe commits on the pin: $(git rev-list --count "$LIBEXPAT_REGISTRY_COMMIT..$THIS")"
           git -c core.autocrlf=false checkout -q "$THIS"
@@ -407,7 +513,7 @@ jobs:
             echo 'module(name = "libexpat_mingw_probe_consumer")'
             echo
             echo 'bazel_dep(name = "libexpat", version = "2.11.0")'
-            echo 'bazel_dep(name = "rules_cc", version = "0.1.1")'
+            echo 'bazel_dep(name = "rules_cc", version = "0.0.10")'
             echo
             cat "$W/probe/llvm_mingw_toolchain.bazel"
           } > MODULE.bazel
@@ -424,8 +530,12 @@ jobs:
           cat MODULE.bazel .bazelrc
           $BZL mod graph > "$W/graph.txt"
           grep -oE '(libexpat|llvm|rules_cc|rules_cc_autoconf|platforms|bazel_skylib|package_metadata)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
-          grep -E 'libexpat@2\.11\.0' "$W/graph.txt" > /dev/null || { echo "::error::libexpat@2.11.0 is not in the graph"; exit 1; }
-          grep -F "$LLVM_MODULE" "$W/graph.txt" > /dev/null || { echo "::error::$LLVM_MODULE is not in the graph"; exit 1; }
+          # rules_cc_autoconf at its floor; the llvm module lifts the others, so they are only shown.
+          rc=0
+          # shellcheck disable=SC2086 # GRAPH_WANT is a list of name@version words.
+          python3 -I "$W/probe/graph_check.py" "$W/graph.txt" libexpat@2.11.0 "$LLVM_MODULE" $GRAPH_WANT 2>&1 | tr -d '\r' | tee "$W/graph-check.txt" || rc=$?
+          echo "- Graph: $(sed -n '$p' "$W/graph-check.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
 
       - name: Presubmit verify_targets (build @libexpat, test @libexpat//...)
         working-directory: ${{ env.W }}/consumer
@@ -458,6 +568,32 @@ jobs:
           $BZL test --test_output=all //... 2>&1 | tee "$W/consumer.txt" || rc=$?
           n=$(tr -d '\r' < "$W/consumer.txt" | grep -cE '^//:smoke(_cc)? +(\(cached\) )?PASSED' || true)
           echo "- consumer: exit $rc; $n of 2 passed" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] && [ "$n" = 2 ]
+
+      # The module's test module, as in the probe job, with the consumer's toolchain lines added to
+      # its MODULE.bazel and the same platform in its .bazelrc (the registry's runs need neither).
+      - name: The module's test module, bcr_test (test //... in the vendored module)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL vendor --vendor_dir="$W/vendor" --repo=@libexpat
+          SRC=("$W"/vendor/libexpat[~+])
+          [ -d "${SRC[0]}" ] || { echo "::error::no libexpat repository under $W/vendor"; ls -a "$W/vendor"; exit 1; }
+          echo "vendored: ${SRC[0]}"
+          cp -r "${SRC[0]}" "$W/libexpat_src"
+          T="$W/libexpat_src/bcr_test"
+          test -f "$T/MODULE.bazel" || { echo "::error::the vendored module has no bcr_test/MODULE.bazel"; exit 1; }
+          { echo; cat "$W/probe/llvm_mingw_toolchain.bazel"; } >> "$T/MODULE.bazel"
+          cat "$T/MODULE.bazel"
+          grep -vE '^build --compilation_mode' .bazelrc > "$T/.bazelrc"
+          cd "$T"
+          $BZL mod graph > "$W/bcr_test-graph.txt"
+          rc=0
+          # shellcheck disable=SC2086 # GRAPH_WANT is a list of name@version words.
+          python3 -I "$W/probe/graph_check.py" "$W/bcr_test-graph.txt" "$LLVM_MODULE" $GRAPH_WANT 2>&1 | tr -d '\r' | tee "$W/bcr_test-graph-check.txt" || rc=$?
+          [ "$rc" = 0 ] || exit 1
+          $BZL test --test_output=all //... 2>&1 | tee "$W/bcr_test.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/bcr_test.txt" | grep -cE '^//:smoke(_cc)?_test +(\(cached\) )?PASSED' || true)
+          echo "- bcr_test: exit $rc; $n of 2 passed" >> "$GITHUB_STEP_SUMMARY"
           [ "$rc" = 0 ] && [ "$n" = 2 ]
 
       # compiler_param_file off, as in the probe job, so every Bazel lists the arguments inline.
@@ -509,6 +645,8 @@ jobs:
           path: |
             ${{ env.W }}/aquery.json
             ${{ env.W }}/flags.txt
+            ${{ env.W }}/graph*.txt
+            ${{ env.W }}/bcr_test*.txt
             ${{ env.W }}/plants-*
           if-no-files-found: warn
           retention-days: 30

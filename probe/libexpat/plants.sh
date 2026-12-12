@@ -49,18 +49,21 @@ PY
 # check NAME: build, then flags.py on the build's compiles. Sets BRC, FRC and SAID. flags.py's
 # own output goes to a file of its own; any exit but 0 or 1 prints it whole.
 check() {
-  local log="$W/plants-$1.txt" flog="$W/plants-$1.flags.txt"
+  local log="$W/plants-$1.txt" flog="$W/plants-$1.flags.txt" arc=0
   BRC=0; FRC=0
   : > "$flog"
   (cd "$P" && $BZL build "${C[@]}" --keep_going "${TARGETS[@]}") > "$log" 2>&1 || BRC=$?
-  (cd "$P" && $BZL aquery "${C[@]}" "${AQF[@]}" "$AQ") > "$W/plants-$1.json" 2>> "$log" || FRC=$?
-  if [ "$FRC" = 0 ]; then
+  (cd "$P" && $BZL aquery "${C[@]}" "${AQF[@]}" "$AQ") > "$W/plants-$1.json" 2>> "$log" || arc=$?
+  if [ "$arc" = 0 ]; then
     python3 -I "$PROBE/flags.py" "$W/plants-$1.json" "$KIND" > "$flog" 2>&1 || FRC=$?
   else
-    echo "aquery exit $FRC" > "$flog"
+    # flags.py never ran: 3, never 1, so a failed listing can't count as a fault it caught (Bazel
+    # exits 1 on an analysis error).
+    echo "flags.py not run: aquery exit $arc" > "$flog"
+    FRC=3
   fi
   SAID="$(tr -d '\r' < "$log" | grep -oE "(D9002 ?: ignoring unknown option '[^']*'|LNK(2019|2001|4217|4286)[^,]*symbol [^ ]+|C4273[^']*'[^']*'|unresolved external symbol [A-Za-z0-9_]+|undefined symbol: [A-Za-z0-9_]+)" | sort -u | sed -n 1,3p | tr '\n' ';' || true)"
-  SAID="$SAID$(tr -d '\r' < "$flog" | grep -oE "(flags: FAIL, [^,|]*|flags: CAN'T READ.*|can't open file.*)" | sort -u | sed -n 1,3p | cut -c1-200 | tr '\n' ';' || true)"
+  SAID="$SAID$(tr -d '\r' < "$flog" | grep -oE "(flags: FAIL, [^,|]*|flags: CAN'T READ.*|can't open file.*|flags.py not run: .*)" | sort -u | sed -n 1,3p | cut -c1-200 | tr '\n' ';' || true)"
   echo "--- $1: build exit $BRC, flags exit $FRC"
   tr -d '\r' < "$log" | grep -iE "error|LNK[0-9]|D9002" | grep -vE '^\[[0-9,]+ /' | sed -n 1,20p || true
   if [ "$FRC" = 0 ] || [ "$FRC" = 1 ]; then
