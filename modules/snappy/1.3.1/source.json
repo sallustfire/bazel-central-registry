@@ -4,6 +4,10 @@
     "url": "https://github.com/google/snappy/archive/refs/tags/1.3.1.tar.gz",
     "patch_strip": 1,
     "patches": {
-        "module_dot_bazel.patch": "sha256-EEPxD6INHRmqr0c2QNOY2UJhwc5pa5gYdW13fYvTBJE="
+        "module_dot_bazel.patch": "sha256-EEPxD6INHRmqr0c2QNOY2UJhwc5pa5gYdW13fYvTBJE=",
+        "test_library_config.patch": "sha256-cYzHzt4OFapvVfNfHZ9uJmjUe+OzQ/h+yOjGLSVyrNg=",
+        "config_prefetch_spelling.patch": "sha256-VrKiy2zysZjDhHX4gPYM2K0EUtm6PS09lkm4zt0pIBU=",
+        "config_literal_values.patch": "sha256-S3pJihXsyTW3uMF/jnh5Ezl0Da9e7owsd2obJ5pE1YM=",
+        "include_dir_header_view.patch": "sha256-Q2XCqk/D9gIDzXhb4kwOWxfNuHovYqd0wf6i5E4wRpI="
     }
 }

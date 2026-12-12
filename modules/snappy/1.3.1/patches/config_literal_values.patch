@@ -1,0 +1,24 @@
+diff --git a/BUILD.bazel b/BUILD.bazel
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -210,7 +210,19 @@
+ #    define SNAPPY_IS_BIG_ENDIAN 1
+ #  endif
+ #endif
+-""".splitlines(),
++""".splitlines() + select({
++        "@rules_cc//cc/compiler:msvc-cl": [],
++        "//conditions:default": ["#define HAVE_ATTRIBUTE_ALWAYS_INLINE 1"],
++    }) + select({
++        ":windows": [],
++        "//conditions:default": [
++            "#define HAVE_FUNC_MMAP 1",
++            "#define HAVE_FUNC_SYSCONF 1",
++        ],
++    }) + select({
++        "@platforms//cpu:aarch64": ["#define SNAPPY_HAVE_NEON 1"],
++        "//conditions:default": [],
++    }),
+ )
+ 
+ expand_template(
