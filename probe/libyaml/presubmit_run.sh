@@ -17,13 +17,26 @@
 # run (an unreadable presubmit, a missing module_path).
 set -uo pipefail
 
+# Bash 3.2 too: macOS's /bin/bash, the shell of the Mac rows' steps, is 3.2. It has no mapfile, and
+# under set -u it calls an empty array's "${A[@]}" unbound; ${A[@]+"${A[@]}"} gives nothing there.
+
+# lines NAME FILE: the array NAME gets FILE's lines with CRs dropped, empty ones and an unended last
+# one kept, as mapfile -t gives them. NAME is one of this script's own array names.
+lines() {
+  eval "$1=()"
+  local l
+  while IFS= read -r l || [ -n "$l" ]; do
+    eval "$1+=(\"\$l\")"
+  done < <(tr -d '\r' < "$2")
+}
+
 ROW="$1"
 PS="$W/entry/presubmit.yml"
 READ=(python3 -I "$W/probe/presubmit.py" "$PS")
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 
 "${READ[@]}" tasks "$ROW" > "$W/presubmit-tasks.txt" || { echo "::error::probe: the presubmit could not be read"; exit 2; }
-mapfile -t TASKS < <(tr -d '\r' < "$W/presubmit-tasks.txt")
+lines TASKS "$W/presubmit-tasks.txt"
 [ "${#TASKS[@]}" -gt 0 ] || { echo "::error::probe: no presubmit task applies to $ROW"; exit 2; }
 echo "presubmit tasks for $ROW: ${TASKS[*]}"
 
@@ -84,22 +97,22 @@ for t in "${TASKS[@]}"; do
     "${READ[@]}" get "$t" "$k" > "$W/presubmit-$k.txt" || { echo "::error::probe: $t $k could not be read"; exit 2; }
   done
   "${READ[@]}" env "$t" > "$W/presubmit-env.txt" || { echo "::error::probe: $t environment could not be read"; exit 2; }
-  mapfile -t BT < <(tr -d '\r' < "$W/presubmit-build_targets.txt")
-  mapfile -t TT < <(tr -d '\r' < "$W/presubmit-test_targets.txt")
-  mapfile -t BF < <(tr -d '\r' < "$W/presubmit-build_flags.txt")
-  mapfile -t TF < <(tr -d '\r' < "$W/presubmit-test_flags.txt")
-  mapfile -t EV < <(tr -d '\r' < "$W/presubmit-env.txt")
+  lines BT "$W/presubmit-build_targets.txt"
+  lines TT "$W/presubmit-test_targets.txt"
+  lines BF "$W/presubmit-build_flags.txt"
+  lines TF "$W/presubmit-test_flags.txt"
+  lines EV "$W/presubmit-env.txt"
   [ "${#BT[@]}" -gt 0 ] || [ "${#TT[@]}" -gt 0 ] || { echo "::error::probe: $t has no targets"; exit 2; }
   LOG="$W/presubmit-${t//\//-}.txt"
   echo "== $t in $DIR: build ${BT[*]:-nothing} (${BF[*]:-no flags}); test ${TT[*]:-nothing} (${TF[*]:-no flags}); env ${EV[*]:-none}" | tee "$LOG"
   brc=0; trc=0
   # shellcheck disable=SC2086 # BZL is bazelisk with its startup options, split on purpose.
   if [ "${#BT[@]}" -gt 0 ]; then
-    (cd "$DIR" && env "${EV[@]}" $BZL build "${BF[@]}" -- "${BT[@]}") 2>&1 | tee -a "$LOG" || brc=$?
+    (cd "$DIR" && env ${EV[@]+"${EV[@]}"} $BZL build ${BF[@]+"${BF[@]}"} -- "${BT[@]}") 2>&1 | tee -a "$LOG" || brc=$?
   fi
   # shellcheck disable=SC2086 # as above
   if [ "${#TT[@]}" -gt 0 ]; then
-    (cd "$DIR" && env "${EV[@]}" $BZL test --test_output=errors "${TF[@]}" -- "${TT[@]}") 2>&1 | tee -a "$LOG" || trc=$?
+    (cd "$DIR" && env ${EV[@]+"${EV[@]}"} $BZL test --test_output=errors ${TF[@]+"${TF[@]}"} -- "${TT[@]}") 2>&1 | tee -a "$LOG" || trc=$?
   fi
   [[ "$t" == bcr_test_module/* ]] || cat "$LOG" >> "$W/presubmit-consumer-tests.txt"
   echo "- presubmit $t: build ${BT[*]:-nothing}: exit $brc; test ${TT[*]:-nothing}: exit $trc" >> "$SUMMARY"
