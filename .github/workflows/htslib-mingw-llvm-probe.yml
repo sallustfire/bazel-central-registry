@@ -6,21 +6,27 @@
 # image's MinGW GCC: each consumer turns off Bazel's detection of a host C++ toolchain, and a step
 # checks Bazel's own action listing.
 #
-# bcftools alone, with the DEBUG fix. This branch's bcftools is a405d9da, which adds -UDEBUG to the
-# targets that compile a source naming DEBUG, against the DEBUG define of apple_support's macOS
-# toolchain; the copts are not keyed on the platform, so every MinGW compile of those targets gets
-# them too. Its parent branch, ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8-bazel10, runs htslib,
-# samtools and bcftools at the same pins on 10.0.0rc4 but for bcftools, which it pins one commit
-# earlier (128281c4), and ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8 the same on Bazel 9.x,
-# 8.x and rolling. htslib and samtools are unchanged here, so the htslib job is turned off and the
-# tools job runs bcftools' rows alone: every row the two parents ran for bcftools, on 8.x, 9.x,
-# rolling and 10.0.0rc4 (pinned exactly; each job checks the build label), in one run. The parents'
-# results stay where they are. Rolling is not Bazel 10: it is Bazel's next major line (11.0.0
-# pre-releases), and a rolling row only reports. A row on 8.x, 9.x or 10.0.0rc4 counts: a failure
-# fails the job, and so does a failed script test. bcftools' floor, 8.0.0, is not here: llvm
-# 0.8.27's graph resolves only from Bazel 8.5.0 (see probe/README.md).
+# bcftools alone, with its plugins switched off (--@bcftools//:bcftools-plugins=false), at a405d9da,
+# the head the bcftools draft opens from (-UDEBUG in the targets that compile a source naming DEBUG,
+# against the DEBUG define of apple_support's macOS toolchain). Its parent branch,
+# ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8-bazel10-apple-debug, ran nine bcftools rows at the
+# same pins with plugins on (run 48929418278); no fork run has built plugins off at a405d9da on any
+# machine. bcftools' presubmit runs plugins off on ubuntu2404 alone, on 9.x and rolling; on MinGW
+# the plugins are DLLs linked against an archive of the program, so off is a different build there.
+# The rows, five, each with plugins off:
+# - 9.x and 8.x: "draft". bcftools' floor, 8.0.0, is not here: llvm 0.8.27's graph resolves only from
+#   Bazel 8.5.0 (see probe/README.md).
+# - 10.0.0rc4: "curl-wincrypt" and "exec-setting", the two wirings that passed in full there with
+#   plugins on. "draft" and "curl" failed to build there on curl and on htslib's hfile_s3.c, which
+#   the plugins flag doesn't reach, so they are left out.
+# - rolling: "curl-wincrypt", report only, in the place of the presubmit's plugins_off_rolling
+#   task. Rolling is not Bazel 10: it is Bazel's next major line (11.0.0 pre-releases).
+# A row on 8.x, 9.x or 10.0.0rc4 counts: a failure fails the job, and so does a failed script test.
+# The 10.0.0rc4 job checks the build label. htslib's job stays off. The parent's results stay where
+# they are.
 #
-# The rest of this header describes the parents' jobs, of which this branch runs bcftools' rows.
+# The rest of this header describes the parents' jobs, of which this branch runs bcftools' rows with
+# plugins off.
 #
 # htslib comes from the commit named below: d13deffa, the registry's main at ece87fc8 with the
 # htslib 1.25 entry of the fork's htslib-1.25 branch at 560ae137 laid in, as if the registry pull
@@ -74,12 +80,12 @@
 # It runs only when its own branch is updated, and uses no secret. Its one token is GitHub's default
 # token, which can only read, and no step passes it on. Its one action, used only when a step
 # fails, is GitHub's own upload-artifact, pinned by commit, which saves the test logs.
-name: MinGW probe on Bazel 8.x, 9.x, rolling and 10.0.0rc4 (bcftools 1.25 with the DEBUG fix, hermetic LLVM)
+name: MinGW probe, plugins off, on Bazel 8.x, 9.x, rolling and 10.0.0rc4 (bcftools 1.25 a405d9da, hermetic LLVM)
 
 on:
   push:
     branches:
-      - ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8-bazel10-apple-debug
+      - ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8-apple-debug-plugins-off
 
 permissions:
   contents: read
@@ -87,10 +93,11 @@ permissions:
 # A group of its own: a run here never cancels or queues behind the MSVC, macOS or Arm probes, the
 # htslib-only MinGW probes, ci-probe/mingw-llvm-1.25-tools, which keeps these rows at the tools'
 # heads before their rebase onto main ece87fc8, ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8,
-# which runs them on Bazel 9.x, 8.x and rolling, or ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8-
-# bazel10, which runs them on 10.0.0rc4 with bcftools one commit earlier.
+# which runs them on Bazel 9.x, 8.x and rolling, ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8-
+# bazel10, which runs them on 10.0.0rc4 with bcftools one commit earlier, or this branch's parent,
+# which runs bcftools' rows with plugins on.
 concurrency:
-  group: mingw-llvm-probe-tools-on-main-ece87fc8-bazel10-apple-debug-${{ github.ref }}
+  group: mingw-llvm-probe-tools-on-main-ece87fc8-apple-debug-plugins-off-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -415,7 +422,8 @@ jobs:
       ${{ matrix.module }} MinGW (hermetic LLVM), Bazel ${{ matrix.bazel }}${{
       matrix.wiring == 'curl' && ', curl 8.23.0.bcr.1, htslib d13deffa' ||
       matrix.wiring == 'curl-wincrypt' && ', curl 8.23.0.bcr.1, htslib 28380dfb (NOCRYPT)' ||
-      matrix.wiring == 'exec-setting' && ', run setting --noincompatible_exclude_starlark_flags_from_exec_config' || '' }}
+      matrix.wiring == 'exec-setting' && ', run setting --noincompatible_exclude_starlark_flags_from_exec_config' || '' }}${{
+      matrix.plugins == 'off' && ', plugins off' || '' }}
     runs-on: windows-latest
     # The script-test step may take an hour alone: bcftools' test.pl needs up to 900
     # seconds on slow Linux and macOS machines, and Windows starts processes several times slower.
@@ -434,9 +442,11 @@ jobs:
         # Which htslib and curl the row builds on (see the header): the tool's commit alone, or
         # with curl 8.23.0.bcr.1 and htslib d13deffa, or with that curl and htslib's NOCRYPT
         # commit, or the tool's commit alone with one run setting that lets the command line's
-        # flag values reach exec builds. As on the parents: 9.x and 8.x run "draft" alone, rolling
-        # every wiring but "exec-setting", and 10.0.0rc4 all four. Nine rows.
+        # flag values reach exec builds. 9.x and 8.x run "draft" alone, rolling "curl-wincrypt",
+        # and 10.0.0rc4 "curl-wincrypt" and "exec-setting". Five rows.
         wiring: [draft, curl, curl-wincrypt, exec-setting]
+        # bcftools' plugins flag: off on every row here (the parent's rows had it on).
+        plugins: ["off"]
         exclude:
           - { bazel: "9.x", wiring: curl }
           - { bazel: "9.x", wiring: curl-wincrypt }
@@ -444,7 +454,11 @@ jobs:
           - { bazel: "8.x", wiring: curl }
           - { bazel: "8.x", wiring: curl-wincrypt }
           - { bazel: "8.x", wiring: exec-setting }
+          - { bazel: rolling, wiring: draft }
+          - { bazel: rolling, wiring: curl }
           - { bazel: rolling, wiring: exec-setting }
+          - { bazel: "10.0.0rc4", wiring: draft }
+          - { bazel: "10.0.0rc4", wiring: curl }
     defaults:
       run:
         shell: bash
@@ -452,6 +466,7 @@ jobs:
       MODULE: ${{ matrix.module }}
       USE_BAZEL_VERSION: ${{ matrix.bazel }}
       WIRING: ${{ matrix.wiring }}
+      PLUGINS: ${{ matrix.plugins }}
     steps:
       - name: Fetch this branch's checks (plain git, no token)
         run: |
@@ -519,8 +534,26 @@ jobs:
               SCRIPT_TESTS=test_pl; MARKED=0
               SUMMARY="Executed 12 out of 13 tests: 12 tests pass and 1 was skipped."
               TM_FLAGS="--@@htslib+//:libcurl=false"
-              TM_SUMMARY="Executed 4 out of 4 tests: 4 tests pass." ;;
+              TM_SUMMARY="Executed 4 out of 4 tests: 4 tests pass."
+              # Plugins off, as the presubmit's plugins_off task: the six plugin smoke tests
+              # (missing2ref, fill-tags, split-vep, setGT, fixploidy, plugin_list) are incompatible,
+              # and so are the test module's three plugin tests; config.h has no
+              # ENABLE_BCF_PLUGINS or PLUGIN_EXT, which config_diff.py's plugins-off arm allows for
+              # against configure's plugins-on header; test.pl runs without --plugins.
+              if [ "$PLUGINS" = off ]; then
+                FLAGS="$FLAGS --@bcftools//:bcftools-plugins=false"
+                ARMS="--arm plugins-off"
+                PASS="test-rbuf test-regidx view norm query flag_wiring_exec"
+                SKIP="flag_wiring missing2ref fill-tags split-vep setGT fixploidy plugin_list"
+                SUMMARY="Executed 6 out of 13 tests: 6 tests pass and 7 were skipped."
+                TM_FLAGS="$TM_FLAGS --@bcftools//:bcftools-plugins=false"
+                TM_SUMMARY="Executed 1 out of 4 tests: 1 test passes and 3 were skipped."
+              fi ;;
             *) echo "::error::unknown module $MODULE"; exit 1 ;;
+          esac
+          case "$PLUGINS" in
+            on|off) ;;
+            *) echo "::error::unknown plugins arm '$PLUGINS'"; exit 1 ;;
           esac
           # The row's htslib and curl, as the header says. Lines for the consumer's MODULE.bazel and
           # the test module's: each override reads that one module from the named commit alone.
@@ -547,7 +580,7 @@ jobs:
             fi
           } > "$W/wiring.bazel"
           cat "$W/wiring.bazel"
-          bash "$W/tools/notice.sh" "Row" "$MODULE $PIN, htslib $HTSLIB_PIN, curl $CURL_VERSION${CURL_PIN:+ from $CURL_PIN}, Bazel $USE_BAZEL_VERSION ($WIRING)${RUN_SETTING:+, run setting $RUN_SETTING}"
+          bash "$W/tools/notice.sh" "Row" "$MODULE $PIN, htslib $HTSLIB_PIN, curl $CURL_VERSION${CURL_PIN:+ from $CURL_PIN}, Bazel $USE_BAZEL_VERSION ($WIRING), plugins $PLUGINS, flags $FLAGS${RUN_SETTING:+, run setting $RUN_SETTING}"
           {
             for t in $PASS; do echo "test:$t PASSED"; done
             for t in $SKIP; do echo "test:$t SKIPPED"; done
@@ -910,7 +943,7 @@ jobs:
         if: ${{ failure() || steps.script_tests.outcome == 'failure' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: testlogs-${{ matrix.module }}-bazel-${{ matrix.bazel }}-${{ matrix.wiring }}
+          name: testlogs-${{ matrix.module }}-bazel-${{ matrix.bazel }}-${{ matrix.wiring }}-plugins-${{ matrix.plugins }}
           path: ${{ env.W }}/testlogs
           if-no-files-found: warn
           retention-days: 14
