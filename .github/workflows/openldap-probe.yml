@@ -101,21 +101,21 @@ jobs:
           echo "- @openldap//...: exit $rc; $(grep -E '^Executed' "$W/root.txt" | tail -1)" >> "$GITHUB_STEP_SUMMARY"
           BIN="$($BZL info bazel-bin | tr -d '\r')"
           [ "$RUNNER_OS" = Windows ] && BIN="$(cygpath -m "$BIN")"
-          P="$(ls "$BIN"/external/openldap[~+]/include/portable.h 2>/dev/null | head -1)"
+          P="$(ls "$BIN"/external/openldap[~+]/include/portable.h 2>/dev/null | head -1 || true)"
           if [ -n "$P" ]; then
-            grep -E 'snprintf|vprintf|strn?casecmp|RETSIGTYPE' "$P" | grep -v '^ \*' > "$W/printf.txt"
+            grep -iE 'snprintf|vprintf|strn?casecmp|RETSIGTYPE' "$P" | grep -v '^ \*' > "$W/printf.txt" || true
             echo "::notice title=portable.h printf and strcasecmp lines::$(enc < "$W/printf.txt")"
           fi
           if [ "$RUNNER_OS" = Windows ]; then
-            UCRT="$(ls -d "/c/Program Files (x86)/Windows Kits/10/Include/"*/ucrt | tail -1)"
-            echo "::notice title=UCRT string.h case-insensitive compares ($UCRT)::$(grep -nE '\b(_?str(n)?i?casecmp|_stri?cmp|_strnicmp)\b *\(' "$UCRT/string.h" | enc)"
+            UCRT="$(ls -d "/c/Program Files (x86)/Windows Kits/10/Include/"*/ucrt | tail -1 || true)"
+            echo "::notice title=UCRT string.h case-insensitive compares ($UCRT)::$({ grep -nE '\b(_?str(n)?i?casecmp|_stri?cmp|_strnicmp)\b *\(' "$UCRT/string.h" || true; } | enc)"
           fi
           if [ "$rc" != 0 ]; then
             echo "::error title=@openldap//... exit $rc::$(diag "$W/root.txt")"
             if grep -q 'tls_checks - ac_cv_lib_ssl_SSL_CTX_set_ciphersuites failed' "$W/root.txt"; then
-              $BZL build --action_env=RULES_CC_AUTOCONF_DEBUG=debug -- @openldap//:tls_checks > "$W/tlsdebug.txt" 2>&1
+              $BZL build --action_env=RULES_CC_AUTOCONF_DEBUG=debug -- @openldap//:tls_checks > "$W/tlsdebug.txt" 2>&1 || true
               cat "$W/tlsdebug.txt"
-              echo "::error title=tls_checks with RULES_CC_AUTOCONF_DEBUG=debug::$(grep -E -A 150 '^ERROR.*ac_cv_lib_ssl_SSL_CTX_set_ciphersuites' "$W/tlsdebug.txt" | head -n 150 | cut -c1-400 | enc)"
+              echo "::error title=tls_checks with RULES_CC_AUTOCONF_DEBUG=debug::$({ grep -E -A 150 '^ERROR.*ac_cv_lib_ssl_SSL_CTX_set_ciphersuites' "$W/tlsdebug.txt" || tail -n 60 "$W/tlsdebug.txt"; } | head -n 150 | cut -c1-400 | enc)"
             fi
             exit 1
           fi
