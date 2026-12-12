@@ -1,16 +1,26 @@
-# A CI probe, not a module draft. Its Windows jobs build and test htslib, samtools and bcftools 1.25
-# as MinGW-w64 (x86_64-w64-windows-gnu) on GitHub Windows runners, on Bazel 10.0.0rc4, the newest
-# release candidate of Bazel 10, one job per module (and per wiring, below), with a hermetic LLVM
+# A CI probe, not a module draft. Its Windows jobs build and test bcftools 1.25 (htslib and samtools
+# on its parent branches) as MinGW-w64 (x86_64-w64-windows-gnu) on GitHub Windows runners, one job
+# per Bazel release or track and per wiring (below), with a hermetic LLVM
 # toolchain that Bazel fetches: the registry's llvm module, 0.8.27 (clang and lld, with the
 # MinGW-w64 runtime on UCRT, compiler-rt, libunwind and libc++ built from source in the build). No compiler of the runner's is used, neither Microsoft's nor MSYS2's nor the
 # image's MinGW GCC: each consumer turns off Bazel's detection of a host C++ toolchain, and a step
 # checks Bazel's own action listing.
 #
-# Bazel 10 alone. Its parent branch, ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8, runs the same
-# jobs at the same pins on Bazel 9.x, 8.x and rolling; this branch runs them on 10.0.0rc4, pinned
-# exactly (each job checks the build label), and the parent's results stay where they are. Rolling
-# is not Bazel 10: it is Bazel's next major line (11.0.0 pre-releases). Unlike rolling, a
-# 10.0.0rc4 row counts: a failure fails the job, and so does a failed script test.
+# bcftools alone, with the DEBUG fix. This branch's bcftools is a405d9da, which adds -UDEBUG to the
+# targets that compile a source naming DEBUG, against the DEBUG define of apple_support's macOS
+# toolchain; the copts are not keyed on the platform, so every MinGW compile of those targets gets
+# them too. Its parent branch, ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8-bazel10, runs htslib,
+# samtools and bcftools at the same pins on 10.0.0rc4 but for bcftools, which it pins one commit
+# earlier (128281c4), and ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8 the same on Bazel 9.x,
+# 8.x and rolling. htslib and samtools are unchanged here, so the htslib job is turned off and the
+# tools job runs bcftools' rows alone: every row the two parents ran for bcftools, on 8.x, 9.x,
+# rolling and 10.0.0rc4 (pinned exactly; each job checks the build label), in one run. The parents'
+# results stay where they are. Rolling is not Bazel 10: it is Bazel's next major line (11.0.0
+# pre-releases), and a rolling row only reports. A row on 8.x, 9.x or 10.0.0rc4 counts: a failure
+# fails the job, and so does a failed script test. bcftools' floor, 8.0.0, is not here: llvm
+# 0.8.27's graph resolves only from Bazel 8.5.0 (see probe/README.md).
+#
+# The rest of this header describes the parents' jobs, of which this branch runs bcftools' rows.
 #
 # htslib comes from the commit named below: d13deffa, the registry's main at ece87fc8 with the
 # htslib 1.25 entry of the fork's htslib-1.25 branch at 560ae137 laid in, as if the registry pull
@@ -64,22 +74,23 @@
 # It runs only when its own branch is updated, and uses no secret. Its one token is GitHub's default
 # token, which can only read, and no step passes it on. Its one action, used only when a step
 # fails, is GitHub's own upload-artifact, pinned by commit, which saves the test logs.
-name: MinGW probe on Bazel 10.0.0rc4 (htslib, samtools, bcftools 1.25, hermetic LLVM)
+name: MinGW probe on Bazel 8.x, 9.x, rolling and 10.0.0rc4 (bcftools 1.25 with the DEBUG fix, hermetic LLVM)
 
 on:
   push:
     branches:
-      - ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8-bazel10
+      - ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8-bazel10-apple-debug
 
 permissions:
   contents: read
 
 # A group of its own: a run here never cancels or queues behind the MSVC, macOS or Arm probes, the
 # htslib-only MinGW probes, ci-probe/mingw-llvm-1.25-tools, which keeps these rows at the tools'
-# heads before their rebase onto main ece87fc8, or ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8,
-# which runs them on Bazel 9.x, 8.x and rolling.
+# heads before their rebase onto main ece87fc8, ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8,
+# which runs them on Bazel 9.x, 8.x and rolling, or ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8-
+# bazel10, which runs them on 10.0.0rc4 with bcftools one commit earlier.
 concurrency:
-  group: mingw-llvm-probe-tools-on-main-ece87fc8-bazel10-${{ github.ref }}
+  group: mingw-llvm-probe-tools-on-main-ece87fc8-bazel10-apple-debug-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -103,8 +114,10 @@ env:
   # its plugins flag at the default scope, its smoke tests as launcher cc_tests naming each plugin
   # by the exec platform's file name, and test.pl's copied tree without its own files:
   # bcftools-1.25-on-d0e43f9e-windows-script-tests' 14 commits (to 589e75e2) replayed, then one
-  # that changes only a comment.
-  BCFTOOLS_REGISTRY_COMMIT: 128281c4e303d13d0cbb62aa3cc701e7c58cdc0e
+  # that changes only a comment. Then one commit (on the new branch
+  # bcftools-1.25-on-main-ece87fc8-apple-debug, over 128281c4, the parents' pin): -UDEBUG in the
+  # copts of the targets that compile a source naming DEBUG, against apple_support's -DDEBUG.
+  BCFTOOLS_REGISTRY_COMMIT: a405d9da79a23834a24f0c4c568ce34993464428
   # The tools job's "curl" and "curl-wincrypt" rows only (see the header). htslib-1.25-wincrypt: 560ae137, then htslib
   # compiled with NOCRYPT on Windows; its htslib entry is d13deffa's but for that one change.
   # curl-8.23.0.bcr.1-mingw: the public registry's 563e930e with curl 8.23.0.bcr.1, whose
@@ -122,6 +135,9 @@ env:
 jobs:
   mingw:
     name: htslib MinGW (hermetic LLVM), Bazel ${{ matrix.bazel }}
+    # Off on this branch: htslib's row passed at the same pin on the parent branches, and nothing
+    # it reads changes here.
+    if: ${{ false }}
     runs-on: windows-latest
     timeout-minutes: 90
     # Rolling is Bazel's pre-release line: a failure there is reported, not counted.
@@ -409,14 +425,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [samtools, bcftools]
-        # As the htslib job: Bazel 10's newest release candidate.
-        bazel: ["10.0.0rc4"]
+        # samtools' rows passed at the same pins on the parent branches.
+        module: [bcftools]
+        # The parents' tracks: 9.x and 8.x (the floor, 8.0.0, does not resolve llvm 0.8.27's graph;
+        # see probe/README.md), rolling, and Bazel 10's newest release candidate when this was
+        # written (releases.bazel.build lists rc1 to rc4 under 10.0.0, and no final release).
+        bazel: ["9.x", "8.x", "rolling", "10.0.0rc4"]
         # Which htslib and curl the row builds on (see the header): the tool's commit alone, or
         # with curl 8.23.0.bcr.1 and htslib d13deffa, or with that curl and htslib's NOCRYPT
         # commit, or the tool's commit alone with one run setting that lets the command line's
-        # flag values reach exec builds.
+        # flag values reach exec builds. As on the parents: 9.x and 8.x run "draft" alone, rolling
+        # every wiring but "exec-setting", and 10.0.0rc4 all four. Nine rows.
         wiring: [draft, curl, curl-wincrypt, exec-setting]
+        exclude:
+          - { bazel: "9.x", wiring: curl }
+          - { bazel: "9.x", wiring: curl-wincrypt }
+          - { bazel: "9.x", wiring: exec-setting }
+          - { bazel: "8.x", wiring: curl }
+          - { bazel: "8.x", wiring: curl-wincrypt }
+          - { bazel: "8.x", wiring: exec-setting }
+          - { bazel: rolling, wiring: exec-setting }
     defaults:
       run:
         shell: bash

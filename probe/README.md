@@ -1,16 +1,22 @@
-# MinGW probe on Bazel 10.0.0rc4: htslib, samtools and bcftools 1.25 on Windows runners with a hermetic LLVM toolchain
+# MinGW probe of bcftools 1.25 with the DEBUG fix on Bazel 8.x, 9.x, rolling and 10.0.0rc4, on Windows runners with a hermetic LLVM toolchain
 
 A CI probe, not a module draft. This branch holds only a GitHub Actions workflow, a small consumer
 and the checks it runs. When this branch is updated on the fork, the workflow builds and tests
-htslib, samtools and bcftools 1.25 as MinGW-w64 (`x86_64-w64-windows-gnu`) on `windows-latest`
-runners, on Bazel 10.0.0rc4, the newest release candidate of Bazel 10: one job for htslib, and for
-each tool four, one per wiring (see below), nine in all.
+bcftools 1.25 as MinGW-w64 (`x86_64-w64-windows-gnu`) on `windows-latest` runners, at the fork's
+commit a405d9da: bcftools with `-UDEBUG` in the targets that compile a source naming DEBUG, against
+the DEBUG define of apple_support's macOS toolchain. Those copts are not keyed on the platform, so
+MinGW compiles get them too. The rows are every bcftools row of the two parent branches, nine in
+all: `draft` on 8.x and 9.x; `draft`, `curl` and `curl-wincrypt` on rolling; and all four wirings
+(see below) on 10.0.0rc4, the newest release candidate of Bazel 10.
 
-Its parent branch, `ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8`, runs the same jobs at the
-same pins on Bazel 9.x, 8.x and rolling. Rolling is not Bazel 10: it is Bazel's next major line
-(11.0.0 pre-releases). Each job here checks that Bazel's build label is exactly 10.0.0rc4, and,
-unlike a rolling row, a 10.0.0rc4 row counts: a failed build, test, test module or script test
-fails the job.
+Its parent branch, `ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8-bazel10`, runs htslib,
+samtools and bcftools at the same pins on 10.0.0rc4 but for bcftools, which it pins one commit
+earlier (128281c4); `ci-probe/mingw-llvm-1.25-tools-on-main-ece87fc8` runs them on Bazel 9.x, 8.x
+and rolling. htslib and samtools are unchanged here, so the htslib job is turned off and samtools
+has no rows; what this README says of them describes the parents. Rolling is not Bazel 10: it is
+Bazel's next major line (11.0.0 pre-releases). Each 10.0.0rc4 job checks that Bazel's build label
+is exactly 10.0.0rc4, and, unlike a rolling row, a row on 8.x, 9.x or 10.0.0rc4 counts: a failed
+build, test, test module or script test fails the job.
 
 ## Why
 
