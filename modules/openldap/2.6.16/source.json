@@ -5,9 +5,9 @@
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
         "BUILD.bazel": "sha256-0MArqETH8yrkYGAkBxQWHjhPytmk4IdmkcEdW/ZVUd0=",
-        "MODULE.bazel": "sha256-YLkQbXM5/IY0DjDxZLkfSkBsHl0mcq+NerfUg6yeLAY=",
+        "MODULE.bazel": "sha256-guN46o5XGo+IHnD/4zcuxjHhMrxKZbBoRuv/R6+22QE=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
-        "bcr_test/BUILD.bazel": "sha256-lnFmJKmNpryYSJLlEsldBwfyyob7JfxgDXyPAM35ef8=",
+        "bcr_test/BUILD.bazel": "sha256-1LAZFpHqTrdw6CloigjdnJZbsurYDNkWuAshVzOYLV0=",
         "bcr_test/MODULE.bazel": "sha256-x7RUJnM6axm0Sd6McTqxDz1TvsRImCpuxipmqekZjqU=",
         "bcr_test/ber_round_trip_test.c": "sha256-o2Hgi36IgEVoOEh5b+5q6s2JeuHK0AnvgPwc50KlpgA=",
         "bcr_test/ldap_api_test.c": "sha256-30FvZpmK+4mmV6im+oK2ZT4LopIeLK6icb8WPQiMssY=",

@@ -45,16 +45,12 @@ cc_test(
     deps = ["@openldap//:ldap"],
 )
 
-# The select below resolves in the transitioned configuration, so it takes the default arm.
 cc_test_tls_no(
     name = "tls_option_test_tls_no",
     size = "small",
     srcs = ["tls_option_test.c"],
     env = {"LDAPNOINIT": "1"},
-    local_defines = select({
-        ":tls_openssl": ["EXPECT_OPENSSL=1"],
-        "//conditions:default": ["EXPECT_OPENSSL=0"],
-    }),
+    local_defines = ["EXPECT_OPENSSL=0"],
     deps = ["@openldap//:ldap"],
 )
 
