@@ -3,9 +3,10 @@
 # this revision reached: "macos_arm64", Apple Silicon (macos-latest), and "macos", Intel
 # (macos-15-intel), with Apple clang, Apple's linker and Darwin's C library.
 #
-# The revision is the fork's librdkafka-2.15.0.bcr.2 branch, commit ea766729, pinned below; this
-# probe is one commit on top of it that adds only this file. The first step checks that, so the
-# module entry it reads from this branch is the pinned one, byte for byte.
+# The revision is the fork's librdkafka-2.15.0.bcr.2 branch at commit 53be0f08, pinned below: the
+# timer-test fix on top of ea766729, which the first run of this probe (2fcc5fd0) tested. This probe
+# commit sits on 2fcc5fd0 and changes only this file and the module entry; the first step checks
+# that the entry's tree is the pinned commit's, so the entry it reads is the fix's, byte for byte.
 #
 # The presubmit has no top-level task, only bcr_test_module (module_path "test"). So each job does
 # what the registry's presubmit does for that: it lays out the source tree from the entry's
@@ -18,6 +19,11 @@
 # Each job is one platform on one Bazel: 7.2.1, the module's floor (bazel_compatibility >=7.2.1),
 # and 9.3.3, the newest 9.x release when this was written. The presubmit itself names 7.x, 8.x and
 # rolling; those are not rows here.
+#
+# Each job also reads the timer test's own log in both tasks: the test must see that it runs on CI
+# (the fix), and the summary records whether every statistics interval landed in its window or how
+# many fell outside it, which on CI is a warning. Then it runs the timer test ten more times, as many
+# at once as the runner has cores, to load the machine, and records the same for each run.
 #
 # The last job, on Linux, lists every row's result, naming any row that never got a runner (GitHub
 # drops a macOS job that waits too long for one), so that such a row reads as unrun, not as failed.
@@ -41,12 +47,18 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The registry commit under test: the head of this fork's librdkafka-2.15.0.bcr.2 branch,
-  # librdkafka@2.15.0.bcr.2 on the registry's main at 50bdde90.
-  LIBRDKAFKA_COMMIT: ea7667298cf3dfe85b83ee5e67c6c678444252f7
+  # The registry commit under test: the head of the librdkafka-2.15.0.bcr.2 draft, its timer-test
+  # fix on top of ea766729 (librdkafka@2.15.0.bcr.2 on the registry's main at 50bdde90).
+  LIBRDKAFKA_COMMIT: 53be0f088425116d5fc4cf1f42337cc18ed39aac
+  # That commit's tree of modules/librdkafka/2.15.0.bcr.2, which this commit's must equal.
+  ENTRY_TREE: bcf5cd7df95cdc49ffa2800808d89e9cb311c60c
+  # The probe's first run, ea766729 plus this file; this probe commit's parent.
+  PROBE_PARENT: 2fcc5fd0af6f93e36ce673f2e12d19c56499ead4
   VERSION: 2.15.0.bcr.2
-  # This file, the one path the probe commit may change on top of LIBRDKAFKA_COMMIT.
+  # This file, the one path outside the module entry that the probe commit may change.
   PROBE_FILE: .github/workflows/librdkafka-probe.yml
+  # How many more runs of the timer test the last step makes, side by side.
+  TIMER_RUNS: "10"
   # Tests in the presubmit's test targets: librdkafka's own five that run without a Kafka cluster,
   # and the test module's lz4_round_trip_test. Every one must run and pass in each task.
   EXPECT_TESTS: "6"
@@ -90,11 +102,18 @@ jobs:
           git -c core.autocrlf=false fetch -q --filter=blob:none --depth 2 origin "$GITHUB_SHA"
           [ "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" ] || { echo "::error::fetched $(git rev-parse FETCH_HEAD), not $GITHUB_SHA"; exit 1; }
           PARENT="$(git rev-parse FETCH_HEAD^)"
-          [ "$PARENT" = "$LIBRDKAFKA_COMMIT" ] \
-            || { echo "::error::this probe commit's parent is $PARENT, not the pinned $LIBRDKAFKA_COMMIT"; exit 1; }
-          CHANGED="$(git diff --name-only FETCH_HEAD^ FETCH_HEAD)"
-          [ "$CHANGED" = "$PROBE_FILE" ] \
-            || { echo "::error::the probe commit changes more than $PROBE_FILE:"; echo "$CHANGED"; exit 1; }
+          [ "$PARENT" = "$PROBE_PARENT" ] \
+            || { echo "::error::this probe commit's parent is $PARENT, not the pinned $PROBE_PARENT"; exit 1; }
+          # The parent is ea766729 plus this file. So if this commit changes only this file and the
+          # entry, and the entry's tree is the fix's, every file the run reads is the fix commit's.
+          git diff --name-only FETCH_HEAD^ FETCH_HEAD > "$W/changed.txt"
+          cat "$W/changed.txt"
+          if grep -vxF -e "$PROBE_FILE" "$W/changed.txt" | grep -vE "^modules/librdkafka/$VERSION/"; then
+            echo "::error::the probe commit changes more than $PROBE_FILE and modules/librdkafka/$VERSION"; exit 1
+          fi
+          TREE="$(git rev-parse "FETCH_HEAD:modules/librdkafka/$VERSION")"
+          [ "$TREE" = "$ENTRY_TREE" ] \
+            || { echo "::error::modules/librdkafka/$VERSION is tree $TREE, not $LIBRDKAFKA_COMMIT's $ENTRY_TREE"; exit 1; }
           git -c core.autocrlf=false checkout -q FETCH_HEAD -- "modules/librdkafka/$VERSION"
           E="$W/registry/modules/librdkafka/$VERSION"
           ls -R "$E"
@@ -105,7 +124,7 @@ jobs:
             echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$RUNNER_TEMP/b"
           } | tee -a "$GITHUB_ENV"
           echo "$W/bin" >> "$GITHUB_PATH"
-          echo "Probe commit $GITHUB_SHA on $LIBRDKAFKA_COMMIT; it changes only $PROBE_FILE."
+          echo "Probe commit $GITHUB_SHA on $PROBE_PARENT; its entry is $LIBRDKAFKA_COMMIT's (tree $TREE)."
 
       - name: Record the toolchain (macOS, Xcode, clang, linker, Bazel)
         run: |
@@ -140,7 +159,7 @@ jobs:
           [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel is $BL, not $USE_BAZEL_VERSION"; exit 1; }
           {
             echo "### librdkafka $VERSION, $PLATFORM, Bazel $BL, $(uname -m)"
-            echo "- Registry: \`$GITHUB_SHA\` (librdkafka at \`$LIBRDKAFKA_COMMIT\`); runner image ${ImageOS:-?} ${ImageVersion:-?}"
+            echo "- Registry: \`$GITHUB_SHA\` (librdkafka entry of \`$LIBRDKAFKA_COMMIT\`); runner image ${ImageOS:-?} ${ImageVersion:-?}"
             echo "- macOS $(sw_vers -productVersion 2>/dev/null || echo '?'), $(xcodebuild -version 2>/dev/null | head -1 || echo 'Xcode ?'), SDK $(xcrun --show-sdk-version 2>/dev/null || echo '?')"
             echo "- $CLANG; linker: $LD"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -245,22 +264,25 @@ jobs:
           $BZL build $BF -- $BT 2>&1 | tee "$W/$NAME-build.txt" || rc=$?
           if [ "$rc" != 0 ]; then
             echo "- $NAME: build failed, exit $rc" >> "$GITHUB_STEP_SUMMARY"
-            { grep -E '^ERROR: |^ld: |^Undefined symbols|duplicate symbol|error: ' "$W/$NAME-build.txt" || true; } | head -40 | sed 's/^/  - /' >> "$GITHUB_STEP_SUMMARY"
+            { grep -E '^ERROR: |^ld: |^Undefined symbols|duplicate symbol|error: ' "$W/$NAME-build.txt" || true; } | sed -n '1,40s/^/  - /p' >> "$GITHUB_STEP_SUMMARY"
             exit $rc
           fi
           echo "+ bazel test $TF -- $TT"
           $BZL test --test_output=errors $TF -- $TT 2>&1 | tee "$W/$NAME-test.txt" || rc=$?
           SUMMARY="$({ grep -E '^Executed .* tests?' "$W/$NAME-test.txt" || echo 'no test summary'; } | tail -1 | tr -d '\r')"
           echo "- $NAME: build passed; tests exit $rc, $SUMMARY" >> "$GITHUB_STEP_SUMMARY"
-          { grep -E ' (FAILED|TIMEOUT|NO STATUS|SKIPPED)( |$)' "$W/$NAME-test.txt" || true; } | head -20 | sed 's/^/  - /' >> "$GITHUB_STEP_SUMMARY"
+          { grep -E ' (FAILED|TIMEOUT|NO STATUS|SKIPPED)( |$)' "$W/$NAME-test.txt" || true; } | sed -n '1,20s/^/  - /p' >> "$GITHUB_STEP_SUMMARY"
           [ "$rc" = 0 ] || exit $rc
           # Every test runs and passes: none skipped as incompatible, none taken from a cache.
           WANT="Executed $EXPECT_TESTS out of $EXPECT_TESTS tests: $EXPECT_TESTS tests pass."
           [ "$SUMMARY" = "$WANT" ] || { echo "::error::expected \"$WANT\", got \"$SUMMARY\""; exit 1; }
+          # The timer test's own log: it must have seen CI, and its verdict on the intervals goes in
+          # the summary, whether all landed in the window or some fell outside, a warning on CI.
+          timer-log "$NAME" bazel-testlogs/external/librdkafka*/0025_timers_test/test.log
           # What the lz4 test program, and each shared library of the build it loads, load at run
           # time: only the system's libraries and the build's own, none from Homebrew, so the lz4,
           # OpenSSL and zstd in it are the registry's.
-          T="$($BZL cquery $TF --output=files //:lz4_round_trip_test 2>/dev/null | head -1)"
+          T="$($BZL cquery $TF --output=files //:lz4_round_trip_test 2>/dev/null | sed -n 1p)"
           test -f "$T" || { echo "::error::no lz4_round_trip_test binary at '$T'"; exit 1; }
           if command -v otool > /dev/null; then
             # A cc_test links its deps' shared libraries, found through @rpath in its runfiles;
@@ -289,6 +311,34 @@ jobs:
           fi
           SH
           chmod +x "$W/bin/run-task"
+          cat > "$W/bin/timer-log" <<'SH'
+          #!/bin/bash
+          # timer-log LABEL LOG...: for each log of the timer test, check that it ran in CI mode and
+          # passed, and add its interval verdict and longest 100 ms poll to the summary.
+          set -eo pipefail
+          LABEL="$1"; shift
+          [ "$#" -gt 0 ] && [ -f "$1" ] || { echo "::error::$LABEL: no timer test log ($*)"; exit 1; }
+          n=0; bad=0
+          for f in "$@"; do
+            n=$((n + 1))
+            # The harness colours its output; drop the escape sequences.
+            tr -d '\033' < "$f" | sed 's/\[[0-9;]*m//g' > "$W/timer.txt"
+            MODE="$(sed -n 's/^.*Test mode *: //p' "$W/timer.txt" | sed -n 1p)"
+            VERDICT="$({ grep -E 'intervals (okay|failed)' "$W/timer.txt" || true; } | sed -n '$s/^.*\] //p')"
+            LONGEST="$(sed -n 's/^.*rd_kafka_poll(): duration \([0-9.]*\)ms.*$/\1/p' "$W/timer.txt" | sort -n | sed -n '$p')"
+            PASSED="$(grep -c 'Test 0025_timers PASSED' "$W/timer.txt" || true)"
+            echo "$LABEL, $f: mode \"$MODE\"; $VERDICT; longest poll ${LONGEST:-?} ms; passed lines: $PASSED"
+            echo "  - timer test ($LABEL): ${VERDICT:-no verdict}; longest 100 ms poll ${LONGEST:-?} ms; mode $MODE" >> "$GITHUB_STEP_SUMMARY"
+            case "$MODE" in
+              *", CI") ;;
+              *) echo "::error::$LABEL: the timer test ran in mode \"$MODE\", not on CI"; bad=1 ;;
+            esac
+            [ -n "$VERDICT" ] && [ "$PASSED" -ge 1 ] || { echo "::error::$LABEL: the timer test log has no verdict or did not pass"; bad=1; }
+          done
+          echo "$LABEL: read $n timer test log(s)"
+          exit $bad
+          SH
+          chmod +x "$W/bin/timer-log"
 
       - name: Presubmit task 1 (verify_targets_unix)
         working-directory: ${{ env.W }}/src/test
@@ -298,6 +348,27 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: ${{ env.W }}/src/test
         run: run-task 2
+
+      - name: Timer test, ten more runs side by side
+        if: ${{ !cancelled() }}
+        working-directory: ${{ env.W }}/src/test
+        run: |
+          # With task 2's flags, ten runs of the timer test, as many at once as the runner has cores,
+          # load the machine more than the presubmit does. Each must pass, in CI mode; the summary
+          # records each one's intervals.
+          TF="$(sed -n 9p "$W/tasks.txt")"
+          echo "+ bazel test $TF --runs_per_test=$TIMER_RUNS --nocache_test_results -- @librdkafka//:0025_timers_test"
+          rc=0
+          # The task's flags are words to split, as in run-task.
+          # shellcheck disable=SC2086
+          $BZL test --test_output=errors $TF --runs_per_test="$TIMER_RUNS" --nocache_test_results \
+            -- @librdkafka//:0025_timers_test 2>&1 | tee "$W/timer-runs.txt" || rc=$?
+          SUMMARY="$({ grep -E '^Executed .* tests?' "$W/timer-runs.txt" || echo 'no test summary'; } | tail -1 | tr -d '\r')"
+          echo "- timer test, $TIMER_RUNS runs side by side: exit $rc, $SUMMARY" >> "$GITHUB_STEP_SUMMARY"
+          set -- bazel-testlogs/external/librdkafka*/0025_timers_test/run_*_of_*/test.log
+          [ "$#" = "$TIMER_RUNS" ] || { echo "::error::expected $TIMER_RUNS run logs, found $# ($*)"; exit 1; }
+          timer-log "run" "$@"
+          [ "$rc" = 0 ] || exit $rc
 
   # Every row's result in one table, on Linux. A row that GitHub never gave a runner has no steps
   # and no runner; it is named as such, apart from rows that ran and failed.
