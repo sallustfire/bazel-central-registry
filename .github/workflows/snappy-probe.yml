@@ -19,29 +19,42 @@
 #   The Linux x86_64 row links the tests with GNU ld from static archives. One MSVC row plants a
 #   fault in each Windows setting, one at a time (plants.sh).
 # - "mingw": the same for MinGW-w64 with the llvm module's clang, with plants on its 10.0.0rc4 row.
+# - "mingw_gcc": the same on the floor Bazel with Bazel's own MinGW-w64 GCC toolchain (MSYS2's GCC,
+#   which mingw_gcc.sh installs and wires into each root), the floor's graph checked exactly, a check
+#   that MSYS2's GCC ran every compile (gcc_compiles.py), and no plants.
 # - "users": each direct user of snappy in the registry, at its registry version, built against
 #   snappy 1.3.1: those of its targets that reach snappy, mostly a few of its presubmit's, with its
 #   presubmit's flags (riegeli also at upstream's fix). Each first loads the targets (bazel build
 #   --nobuild), not bazel mod graph, which evaluates every module extension in the graph. A load or
 #   build that fails is done again, the same targets and tests, against the registry's own snappy.
 #
-# Run 4 runs only two probe rows, beside "source", both clang-cl with the LLVM that ships inside the
-# runner's Visual Studio: on Bazel 10.0.0rc4 as it comes (rules_cc 0.2.25), and on 9.3.3 with
-# rules_cc 0.2.18 required by the probe's own root modules. In run 3 (48985859270, from ea5b46c1) the
-# clang-cl row on 9.3.3 failed in the toolchain setup: Bazel 9.3.3's rules_cc 0.2.17 takes the last
-# word of "clang version 22.1.3 (https://github.com/llvm/llvm-project <hash>)" as the version, so
-# the toolchain names a clang include folder that doesn't exist, and Bazel rejects every compile
-# that includes from the real one. rules_cc 0.2.18 and later read the version after "clang version ".
-# Every other row, and the mingw and users jobs, gave their expected results at this same pin in run
-# 2 (48976589697, from a3e2685f) or run 3, so those jobs are off here (if: false) and the probe matrix
-# holds only the two rows; their steps are as run 3 had them.
+# Run 5, this branch, ci-probe/snappy-1.3.1-mingw-floor-r2, runs only MinGW-w64 rows no earlier run
+# of the fork has passed, beside "source":
+# - "mingw_gcc": MinGW-w64 on the floor Bazel 7.2.1, with Bazel's own MinGW-w64 GCC toolchain (MSYS2's
+#   GCC), because the hermetic toolchain can't load on any Bazel 7 (the job's comment says why);
+# - "mingw" on Bazel 8.5.0: the hermetic toolchain on the lowest Bazel where it loads, builds and
+#   passes bazel mod graph. Measured on Linux with llvm 0.8.27: 8.0.0 and 8.1.0 stop at its
+#   MODULE.bazel (repo_name = None), 8.2.1 has no repository_ctx.repo_metadata, 8.3.0 needs
+#   --experimental_cc_static_library, and 8.4.0 and 8.4.2 build but fail bazel mod graph:
+#   windows_support 0.4.1, which llvm 0.8.20 and later depend on, reads module_ctx.facts in its
+#   msvc_runtime extension, and no Bazel before 8.5.0 has module_ctx.facts. A build evaluates only
+#   the module extensions it needs; bazel mod graph evaluates every one in the graph, whatever
+#   --lockfile_mode says.
+# Run 5's first commit (fd41739b on ci-probe/snappy-1.3.1-mingw-floor, run 49013661949) passed
+# "mingw_gcc" and stopped the 8.4.0 "mingw" row at its first graph check with "'module_ctx' value
+# has no field or method 'facts'". This commit remakes it with the "mingw" row on 8.5.0 and these
+# comments to match.
+# The "mingw" job passed on 9.3.3 and 10.0.0rc4 at this pin in run 2 (48976589697, from a3e2685f),
+# and run 4 (48990195528, from f47a73f0) passed the two clang-cl rows, so "probe" is off here too
+# (if: false) and "mingw" holds the one new row; "users" stays off. To run everything again, put the
+# rows back and take the "if: false" lines out.
 #
 # Every job fetches both branches from the fork by name: this one (its head must be this run's
 # commit) and snappy-1.3.1, whose head must be the pinned commit. This branch must sit on the pinned
 # commit and change nothing since it but the probe's own files (probe/snappy/ and this workflow).
 # It runs only on a push to a branch named ci-probe/snappy-1.3.1*, uses no secret, and its token can
 # only read. Its one action from outside is GitHub's own upload-artifact, pinned by commit.
-name: snappy 1.3.1 probe, run 4 (clang-cl with Visual Studio's LLVM on 10.0.0rc4, and on 9.3.3 with rules_cc 0.2.18)
+name: snappy 1.3.1 probe, run 5 (MinGW-w64 GCC on Bazel 7.2.1, hermetic LLVM on 8.5.0)
 
 on:
   push:
@@ -132,6 +145,8 @@ jobs:
 
   probe:
     name: ${{ matrix.os }}${{ matrix.clang_cl && ' clang-cl' || '' }}, Bazel ${{ matrix.bazel }}${{ matrix.rules_cc && format(' with rules_cc {0}', matrix.rules_cc) || '' }}, ${{ matrix.mode }}${{ matrix.gnu_ld && ', GNU ld' || '' }}
+    # Run 5: off. Its two rows passed at this pin in run 48990195528 (run 4).
+    if: false
     needs: source
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
@@ -718,19 +733,19 @@ jobs:
 
   mingw:
     name: windows MinGW-w64 (hermetic LLVM), Bazel ${{ matrix.bazel }}
-    # Off in runs 3 and 4: both rows passed at this pin in run 2.
-    if: false
     needs: source
     runs-on: windows-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        # No Bazel 7 rows: the llvm module asks for 7.7.0 or later, and on 7.7.3 it still fails to
-        # load (the libexpat probe). The floor 7.2.1 has MinGW only with GCC under Wine, off GitHub.
+        # Run 5: 8.5.0 alone, the lowest Bazel on which the llvm module passes this job's graph
+        # check (above; 8.4.0 failed it in run 49013661949). 9.3.3 and
+        # 10.0.0rc4 (with the plants) passed at this pin in run 2. No Bazel 7 row: the llvm module
+        # asks for 7.7.0 or later, but no Bazel 7 has repository_ctx.repo_metadata, which every llvm
+        # version calls; the floor 7.2.1 has MinGW in the "mingw_gcc" job instead.
         include:
-          - { bazel: "9.3.3" }
-          - { bazel: "10.0.0rc4", plants: true }
+          - { bazel: "8.5.0" }
     defaults:
       run:
         shell: bash
@@ -920,9 +935,217 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  # Run 5. MinGW-w64 on the floor Bazel, with Bazel's own MinGW-w64 GCC toolchain. The hermetic
+  # toolchain of the "mingw" job can't run there: every llvm module version in the registry, 0.6.0 to
+  # 0.8.27, calls repository_ctx.repo_metadata in its toolchain extension, which no Bazel 7 release
+  # has (7.7.3: "'repository_ctx' value has no field or method 'repo_metadata'"), and 0.8.27's own
+  # MODULE.bazel stops 7.2.1 sooner ("parameter 'repo_name' got value of type 'NoneType'"). So this
+  # row takes the toolchain Bazel 7 itself defines for MinGW-w64, compiler "mingw-gcc", with MSYS2's
+  # GCC (mingw_gcc.sh). It goes through the same select() arms as the hermetic clang, which is
+  # neither msvc-cl nor clang-cl and is on @platforms//os:windows, with the floor's own graph
+  # (nothing lifts rules_cc, bazel_skylib or platforms). It is not the hermetic toolchain: GCC and GNU
+  # ld, not clang and lld, and MSYS2's mingw-w64 headers and C runtime. The consumer, the root tree
+  # and bcr_test each get the toolchain from mingw_gcc.sh; unlike the "mingw" job, this one also
+  # checks that MSYS2's GCC ran every compile (gcc_compiles.py), since Bazel's own C++ detection
+  # stays on here.
+  mingw_gcc:
+    name: windows MinGW-w64 GCC (Bazel's own toolchain), Bazel ${{ matrix.bazel }}
+    needs: source
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # The floor, and the graph Bazel resolves there for a fresh consumer ("Record the toolchain").
+        include:
+          - { bazel: "7.2.1", rules_cc: "0.0.10", bazel_skylib: "1.7.1", platforms: "0.0.10" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      KIND: mingw-gcc
+      PLATFORMS_VERSION: ${{ matrix.platforms }}
+      GRAPH_WANT: snappy@1.3.1 rules_cc@${{ matrix.rules_cc }} bazel_skylib@${{ matrix.bazel_skylib }} platforms@${{ matrix.platforms }} package_metadata@0.0.5
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 12 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$SNAPPY_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$SNAPPY_MODULE_BRANCH: $MOD (pinned: $SNAPPY_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$SNAPPY_REGISTRY_COMMIT" ] || { echo "::error::$SNAPPY_MODULE_BRANCH is at $MOD, not the pinned $SNAPPY_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$SNAPPY_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $SNAPPY_REGISTRY_COMMIT (within 12 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$SNAPPY_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/snappy/|\.github/workflows/snappy-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/snappy "$W/probe"
+          cp -r modules/snappy/1.3.1 "$W/entry"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SNAPPY_REGISTRY_COMMIT" >> "$GITHUB_ENV"
+          find "$W/entry" -type f | sort
+
+      # Bazel's MinGW toolchain finds its GCC from BAZEL_SH (<MSYS2 root>/mingw64/bin), so here MSYS2's
+      # bash is required, not only preferred.
+      - name: Record the runner, bash and Bazel; install MSYS2's MinGW-w64 GCC
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          [ -x /c/msys64/usr/bin/bash.exe ] || { echo "::error::no MSYS2 at C:\\msys64: Bazel's MinGW toolchain needs it"; exit 1; }
+          SH='C:\msys64\usr\bin\bash.exe'
+          echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+          export BAZEL_SH="$SH"
+          echo "BAZEL_SH: $SH"
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+          {
+            echo "### snappy 1.3.1, MinGW-w64 GCC (Bazel's own toolchain), Bazel $BL"
+            echo "- Registry commit: \`$SNAPPY_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          bash "$W/probe/mingw_gcc.sh" install
+
+      - name: Fetch GitHub's tag archive and check it
+        id: archive
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o snappy-1.3.1.tar.gz "$SNAPPY_ARCHIVE_URL"
+          GOT="$(sha256sum snappy-1.3.1.tar.gz | cut -d' ' -f1 | tr -d '\r')"
+          GOT="${GOT#\\}"
+          echo "sha256: $GOT"
+          [[ "$GOT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::sha256sum gave no sha256 digest"; exit 1; }
+          [ "$GOT" = "$SNAPPY_ARCHIVE_SHA256" ] || { echo "::error::snappy-1.3.1.tar.gz has sha256 $GOT, not $SNAPPY_ARCHIVE_SHA256"; exit 1; }
+
+      # The graph must be the floor's exactly: the toolchain comes from bazel_tools and lifts nothing,
+      # and the platforms bazel_dep that mingw_gcc.sh adds names the version Bazel resolves anyway.
+      - name: Write a fresh consumer with Bazel's MinGW-w64 GCC toolchain, check its graph
+        run: |
+          mkdir -p "$W/consumer"
+          cd "$W/consumer"
+          {
+            echo 'module(name = "snappy_mingw_gcc_probe_consumer")'
+            echo
+            echo 'bazel_dep(name = "snappy", version = "1.3.1")'
+            echo 'bazel_dep(name = "rules_cc", version = "0.0.10")'
+          } > MODULE.bazel
+          cp "$W"/probe/consumer/* .
+          {
+            echo "common --registry=$PIN_REGISTRY"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "build --verbose_failures"
+          } > .bazelrc
+          bash "$W/probe/mingw_gcc.sh" wire . "$PLATFORMS_VERSION"
+          cat MODULE.bazel .bazelrc probe_platform/BUILD.bazel
+          $BZL mod graph > "$W/graph.txt"
+          grep -oE '(snappy|rules_cc|platforms|bazel_skylib|package_metadata)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+          rc=0
+          # shellcheck disable=SC2086 # GRAPH_WANT is a list of name@version words.
+          python3 -I "$W/probe/graph_check.py" "$W/graph.txt" $GRAPH_WANT 2>&1 | tr -d '\r' | tee "$W/graph-check.txt" || rc=$?
+          echo "- Graph ($GRAPH_WANT): $(sed -n '$p' "$W/graph-check.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: The presubmit's build targets
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          $BZL build @snappy @snappy//:snappy-c 2>&1 | tee "$W/presubmit.txt" || rc=$?
+          echo "- presubmit build_targets (@snappy, @snappy//:snappy-c): exit $rc" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Check snappy's registry files came from the pinned commit
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock "$PIN_REGISTRY/" snappy/1.3.1
+
+      - name: The consumer's own tests (both APIs through each label, <snappy.h>, the config check)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          $BZL test --test_output=all //... 2>&1 | tee "$W/consumer.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/consumer.txt" | grep -cE '^//:(quote|quote_full_label|angle|config_check) +(\(cached\) )?PASSED' || true)
+          echo "- consumer: exit $rc; $n of 4 passed; $(tr -d '\r' < "$W/consumer.txt" | grep -oE '^config: .*' | sed -n 1p)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] && [ "$n" = 4 ]
+
+      # Every compile, snappy's and the consumer's, in the target and the exec configuration, must be
+      # MSYS2's GCC: a Bazel that quietly fell back to cl.exe, or a GCC from elsewhere, fails here.
+      - name: Check MSYS2's GCC ran every compile (gcc_compiles.py)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          set -o pipefail
+          $BZL aquery --include_param_files --output=jsonproto \
+            "mnemonic('CppCompile', deps(@snappy//:snappy) + deps(@snappy//:snappy-c) + deps(//:all))" > "$W/aquery.json"
+          python3 -I "$W/probe/gcc_compiles.py" "$W/aquery.json" --require snappy,main | tr -d '\r' | tee "$W/gcc-compiles.txt"
+          echo "- Compiler: $(tail -1 "$W/gcc-compiles.txt")" >> "$GITHUB_STEP_SUMMARY"
+
+      # As in the "mingw" job, with mingw_gcc.sh's lines in place of the hermetic toolchain's.
+      - name: Snappy as the root module, bazel test //...
+        run: |
+          cd "$W"
+          python3 -I "$W/probe/modtree.py" snappy-1.3.1.tar.gz entry root | tee "$W/modtree.txt"
+          mkdir root/probe_check
+          cp probe/probe_check/BUILD.bazel probe/consumer/config_check.cc root/probe_check/
+          cd root
+          {
+            echo
+            echo "# Added by the CI probe."
+            echo "common --registry=$PIN_REGISTRY"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=off"
+            echo "build --verbose_failures"
+          } >> .bazelrc
+          bash "$W/probe/mingw_gcc.sh" wire . "$PLATFORMS_VERSION"
+          rc=0
+          $BZL test --keep_going --enable_runfiles --test_output=errors //... 2>&1 | tee "$W/root.txt" || rc=$?
+          U="$(tr -d '\r' < "$W/root.txt" | grep -oE '^//:snappy_unittest +(\(cached\) )?[A-Z ]+' | tr -s ' ' | sed -n 1p || true)"
+          BM="$(tr -d '\r' < "$W/root.txt" | grep -oE '^//:snappy_benchmark +(\(cached\) )?[A-Z ]+' | tr -s ' ' | sed -n 1p || true)"
+          C="$(tr -d '\r' < "$W/root.txt" | grep -oE '^//probe_check:config_check +(\(cached\) )?[A-Z ]+' | tr -s ' ' | sed -n 1p || true)"
+          echo "- root, bazel test --enable_runfiles //...: exit $rc; ${U:-unit test: no status}; ${BM:-benchmark: no status}; ${C:-config check: no status}" >> "$GITHUB_STEP_SUMMARY"
+          case "$U" in *PASSED*) ;; *) echo "::error::snappy_unittest did not pass: $U"; exit 1 ;; esac
+          case "$C" in *PASSED*) ;; *) echo "::error::the root config check did not pass: $C"; exit 1 ;; esac
+          case "$BM" in *PASSED*) ;; *) echo "::warning::snappy_benchmark: ${BM:-no status} (see root.txt)" ;; esac
+
+      - name: The entry's bcr_test module, bazel test //...
+        if: ${{ !cancelled() && steps.archive.outcome == 'success' }}
+        run: |
+          cd "$W"
+          python3 -I "$W/probe/modtree.py" snappy-1.3.1.tar.gz entry bcrtree | tee "$W/bcrtree-modtree.txt" | tail -1
+          cd bcrtree/bcr_test
+          {
+            echo "common --registry=$PIN_REGISTRY"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=off"
+            echo "build --verbose_failures"
+          } > .bazelrc
+          bash "$W/probe/mingw_gcc.sh" wire . "$PLATFORMS_VERSION"
+          cat MODULE.bazel .bazelrc
+          rc=0
+          $BZL test --nocache_test_results --test_output=all //... 2>&1 | tee "$W/bcr-test.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/bcr-test.txt" | grep -cE '^//:(snappy_test|snappy_c_test) +PASSED' || true)
+          echo "- bcr_test, bazel test //...: exit $rc; $n of 2 passed" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" != 0 ] || [ "$n" != 2 ]; then echo "::error::bcr_test: exit $rc, $n of 2 passed"; exit 1; fi
+
+      - name: Keep the listings and the checks' output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: snappy-probe-mingw-gcc-${{ matrix.bazel }}
+          path: |
+            ${{ env.W }}/*.txt
+            ${{ env.W }}/aquery.json
+          if-no-files-found: warn
+          retention-days: 30
+
   users:
     name: user ${{ matrix.name }}, Bazel ${{ matrix.bazel }}
-    # Off in runs 3 and 4: all eight rows gave their expected result at this pin in run 2.
+    # Off in runs 3 to 5: all eight rows gave their expected result at this pin in run 2.
     if: false
     needs: source
     runs-on: ubuntu-24.04
