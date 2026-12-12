@@ -1,0 +1,20 @@
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# main.c through each label users write: @libyaml (dtc, gz-fuel-tools, rules_ros2),
+# @libyaml//:libyaml (rtipc) and the library's own name.
+[cc_test(
+    name = name,
+    srcs = ["main.c"],
+    deps = [dep],
+) for name, dep in [
+    ("consumer_test", "@libyaml"),
+    ("consumer_libyaml_test", "@libyaml//:libyaml"),
+    ("consumer_yaml_test", "@libyaml//:yaml"),
+]]
+
+# The loader from C++, as rtipc and gz-fuel-tools use the library.
+cc_test(
+    name = "consumer_cc_test",
+    srcs = ["main.cc"],
+    deps = ["@libyaml"],
+)

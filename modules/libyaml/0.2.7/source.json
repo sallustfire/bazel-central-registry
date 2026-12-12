@@ -3,9 +3,14 @@
     "strip_prefix": "yaml-0.2.7",
     "url": "https://github.com/yaml/libyaml/releases/download/0.2.7/yaml-0.2.7.tar.gz",
     "overlay": {
+        ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
         "BUILD.bazel": "sha256-0FPKPIk537AV1yhl1ov7QuixGxZYOLKloE11ONCrr/s=",
         "MODULE.bazel": "sha256-Misvp8ML/+TqOEWTOcKeoCWl+KigYUOUekamKMx8tWU=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
+        "bcr_test/BUILD.bazel": "sha256-k47RP1D0EqJUvqCwz0UAhIa1UQh9dPCMK8EoFmjUtOw=",
+        "bcr_test/MODULE.bazel": "sha256-ROsGCNshq1hADYt9kWiaUXm9TmPBszLFUfVptLVNp98=",
+        "bcr_test/main.c": "sha256-WtHmeQPqBcaxD/8lLigDuqbDw+YGnDm6qSlwlbluUf8=",
+        "bcr_test/main.cc": "sha256-4Gh4P+iadz4Iht2gDPNul8IMD9oMJDvkjqhTnwF4G2M=",
         "tests/BUILD.bazel": "sha256-3n7y2ueEhyasXXsBHLCJ5IceqqtnRjJGEhsOi3Ci9Sk="
     }
 }
