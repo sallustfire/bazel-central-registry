@@ -185,15 +185,16 @@ cc_test(
 
 # The benchmark, one round over a file of the tree, as "make test" runs it. Every function it
 # times is checked against the others' output.
-cc_test(
-    name = "fullbench",
+#
+# fullbench sizes its input with stat(), _stat64 under cl.exe. On Windows, Bazel 7 makes each
+# runfile a symbolic link; through it, fullbench opened its input but read its size as 0 and called
+# it empty. Why is unconfirmed: Microsoft documents a size of 0 for links only for _wstat. So the
+# test runs fullbench, its main() renamed, on a copy that fullbench_copy_input.c makes.
+cc_library(
+    name = "fullbench_lib",
+    testonly = True,
     srcs = ["bench/fullbench.c"],
-    args = [
-        "--no-prompt",
-        "-i1",
-        "$(rootpath data/COPYING)",
-    ],
-    data = ["data/COPYING"],
+    local_defines = ["main=lz4_fullbench_main"],
     deps = [
         "//:lz4",
         "//:lz4_frame",
@@ -201,6 +202,18 @@ cc_test(
         "//:lz4_xxhash_include",
         "//programs:util",
     ],
+)
+
+cc_test(
+    name = "fullbench",
+    srcs = ["fullbench_copy_input.c"],
+    args = [
+        "--no-prompt",
+        "-i1",
+        "$(rootpath data/COPYING)",
+    ],
+    data = ["data/COPYING"],
+    deps = [":fullbench_lib"],
 )
 
 # Upstream's command-line tests: its shell scripts, run with the module's lz4 (also under the
