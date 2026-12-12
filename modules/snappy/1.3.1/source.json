@@ -8,6 +8,7 @@
         "test_library_config.patch": "sha256-cYzHzt4OFapvVfNfHZ9uJmjUe+OzQ/h+yOjGLSVyrNg=",
         "config_prefetch_spelling.patch": "sha256-VrKiy2zysZjDhHX4gPYM2K0EUtm6PS09lkm4zt0pIBU=",
         "config_literal_values.patch": "sha256-S3pJihXsyTW3uMF/jnh5Ezl0Da9e7owsd2obJ5pE1YM=",
-        "include_dir_header_view.patch": "sha256-Q2XCqk/D9gIDzXhb4kwOWxfNuHovYqd0wf6i5E4wRpI="
+        "include_dir_header_view.patch": "sha256-Q2XCqk/D9gIDzXhb4kwOWxfNuHovYqd0wf6i5E4wRpI=",
+        "package_metadata.patch": "sha256-MJmlgJgJLChIoURfj0WlTQkXjIBFC+hPi5fT8gdpmaQ="
     }
 }
