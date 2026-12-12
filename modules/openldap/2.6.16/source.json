@@ -1,0 +1,34 @@
+{
+    "url": "https://www.openldap.org/software/download/OpenLDAP/openldap-release/openldap-2.6.16.tgz",
+    "integrity": "sha256-jYRSvD9Wqno5LGLdN3cz+D0TFO7WxS/kQChDmju03xg=",
+    "strip_prefix": "openldap-2.6.16",
+    "overlay": {
+        ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
+        "BUILD.bazel": "sha256-K1HYsomf6E2KGICel5Y/QgP+D7u6oWY73O9WcaEMWQI=",
+        "MODULE.bazel": "sha256-v8I2WHFI/WwE6Ho21ecg01V9jOsWQ+/WQNBgVWpcoPU=",
+        "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
+        "bcr_test/BUILD.bazel": "sha256-ZnaCmIXFxP1TUy3mj6cJ7rPsaryCtIE34/PgQU0IR88=",
+        "bcr_test/MODULE.bazel": "sha256-OUm8D7f0EN9dQW+46pFZVYXYr/uoY2YecOVXUgShamY=",
+        "bcr_test/ber_round_trip_test.c": "sha256-o2Hgi36IgEVoOEh5b+5q6s2JeuHK0AnvgPwc50KlpgA=",
+        "bcr_test/ldap_api_test.c": "sha256-30FvZpmK+4mmV6im+oK2ZT4LopIeLK6icb8WPQiMssY=",
+        "bcr_test/tls_option_test.c": "sha256-sdfrdtBdVZVTctniPL6qZ/JpL3Qribq215D/WH5uEVw=",
+        "clients/tools/BUILD.bazel": "sha256-SHFfct8Ws+7C93CIyvFW2OJl5DACk7LYqkORYmZxVEc=",
+        "include/BUILD.bazel": "sha256-z96HOEcw7PvjQIF3aGmHU4tthTwlC2QHbtls7L84z2U=",
+        "include/LICENSE.queue": "sha256-MqD5iKIpi5LRx/se46lBUQ1vcpmofAAKVQRSn4XRttA=",
+        "libraries/liblber/BUILD.bazel": "sha256-q3I+5yMyVNqRrfMpfDOnifcIPz8A6bnTx0O30g1lSio=",
+        "libraries/libldap/BUILD.bazel": "sha256-DKYVKWSTJt8TqWUOmU8rGeWVrXg4j8O6KANqmvZdss0=",
+        "libraries/libldap/LICENSE.gomez": "sha256-Ax80cCYkNNxiD0IWbCUucyOmUDTZqytm+ZTzX07yhtI=",
+        "libraries/libldap/LICENSE.padl": "sha256-yl5Mnwwoz3m79ImhWg94vD4AMbofCf91/GS907GX5dA=",
+        "libraries/liblunicode/ucdata/LICENSE.ucdata": "sha256-nGqOqp3hfQwKfi9ZyqSmgWEJcttEyHnwn00qyibfDGA=",
+        "libraries/liblutil/BUILD.bazel": "sha256-ZorPNpPyL4gtwEr4UjhAV77YRPOhl3Z0Ez8lssXb1no=",
+        "libraries/liblutil/LICENSE.base64": "sha256-prVyBfCOHd15n+e2zEmfmDmm2qHnIPoa7UREWn3Mg3o=",
+        "libraries/liblutil/LICENSE.getopt": "sha256-Me0XwWpJ/QJ5+4newapRnZSZblRPiaY164kzk5JJJw0=",
+        "libraries/liblutil/LICENSE.md5": "sha256-OuxYTuY1vGbGH2WgraG8i1cY5S7B0fUoSZTeue/USMg=",
+        "libraries/liblutil/LICENSE.sha1": "sha256-I544h5o/Sk0A7CJ+cUr+DMZJPDdF0Gwbv1UbUNl8F8Q=",
+        "libraries/liblutil/LICENSE.sha1hl": "sha256-cIccwGP6kK0PkB5yro8ziYA1CYcBvvIl0yqQRy+uQcQ="
+    },
+    "patches": {
+        "struct_timespec.patch": "sha256-0iR9iAdCLu1j1jrUm4hht/l6W/bqhe6HIU1ALVa2gmA="
+    },
+    "patch_strip": 1
+}
