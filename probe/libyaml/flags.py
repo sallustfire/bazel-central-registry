@@ -17,6 +17,9 @@ still names an unlisted param file is reported, never skipped. KIND is the toolc
   whether the overlay's select key matched this compiler;
 - mingw: the llvm module's hermetic clang for x86_64-w64-windows-gnu (the MinGW-w64 ABI). No compile
   carries _CRT_SECURE_NO_WARNINGS: the overlay keys it on Microsoft's compilers, not on Windows;
+- mingw-gcc: MSYS2's MinGW-w64 GCC through Bazel's own MinGW toolchain (compiler "mingw-gcc"), the
+  floor row's: every compile's program is gcc or g++ in C:/msys64/mingw64/bin. No compile carries
+  _CRT_SECURE_NO_WARNINGS, as under the hermetic clang;
 - gnu: GCC or clang on Linux or macOS. No compile carries _CRT_SECURE_NO_WARNINGS.
 
 For every kind: every compile, of the library, its tests and the consumer, carries
@@ -44,6 +47,8 @@ SOURCES = {"src/%s.c" % s for s in
            ("api", "dumper", "emitter", "loader", "parser", "reader", "scanner", "writer")}
 TRIPLE = "x86_64-w64-windows-gnu"
 TOOLCHAIN_REPO = "llvm_toolchain_minimal"
+# Bazel 7's mingw-gcc toolchain: <MSYS2 root from BAZEL_SH>/mingw64/bin, lower-cased.
+GCC_DIR = "c:/msys64/mingw64/bin/"
 LIB, TESTS, CONSUMER = "library", "tests", "consumer"
 
 
@@ -100,7 +105,7 @@ def target_triple(args):
 
 
 def main(argv):
-    if len(argv) != 2 or argv[1] not in ("msvc", "mingw", "gnu"):
+    if len(argv) != 2 or argv[1] not in ("msvc", "mingw", "mingw-gcc", "gnu"):
         print(__doc__.strip().splitlines()[2].strip())
         return 2
     path, kind = argv
@@ -166,12 +171,18 @@ def main(argv):
             if leaked:
                 bad.append("%s: the library's private %s" % (what, " ".join(leaked)))
         crt[group == LIB].append((define_count(args, CRT), what))
-        if kind in ("mingw", "gnu") and CRT in ds:
+        if kind in ("mingw", "mingw-gcc", "gnu") and CRT in ds:
             bad.append("%s: %s on a %s compiler" % (what, CRT, kind))
         if kind == "msvc":
             base = os.path.basename(args[0].replace("\\", "/")).lower() if args else ""
             if base != "cl.exe":
                 bad.append("%s: not cl.exe: %s" % (what, args[0] if args else "?"))
+        if kind == "mingw-gcc":
+            prog = args[0].replace("\\", "/").lower() if args else ""
+            if prog.endswith(".exe"):
+                prog = prog[:-4]
+            if prog not in (GCC_DIR + "gcc", GCC_DIR + "g++"):
+                bad.append("%s: not MSYS2's MinGW-w64 GCC: %s" % (what, args[0] if args else "?"))
         if kind == "mingw":
             prog = args[0].replace("\\", "/") if args else ""
             base = prog.rsplit("/", 1)[-1].lower()

@@ -9,10 +9,13 @@
 #   serves it: the release tarball with the entry's overlay laid in. Its own .bazelrc is kept, and
 #   the pinned registry, then the BCR, are added to it, as the registry's presubmit adds its own.
 #   On the MinGW rows its MODULE.bazel also gets the hermetic toolchain, and its .bazelrc the
-#   consumer's platform lines, so it builds for MinGW-w64 as the consumer does.
+#   consumer's platform lines, so it builds for MinGW-w64 as the consumer does. On the MinGW GCC
+#   row (KIND mingw-gcc) it gets Bazel's own MinGW toolchain instead, by mingw_gcc.sh, as the
+#   consumer did.
 # The task's own bazel is not read: each probe row runs one Bazel. The row's compilation mode is
 # added, so the opt rows run the presubmit in opt too.
-# Needs W, BZL, PIN_REGISTRY and KIND (msvc, gnu or mingw), and MODE outside the MinGW job.
+# Needs W, BZL, PIN_REGISTRY and KIND (msvc, gnu, mingw or mingw-gcc), and MODE outside the MinGW
+# jobs; PLATFORMS_VERSION too for mingw-gcc.
 # Exit 0 when every task passed, 1 for a failing build or test, 2 when the probe itself could not
 # run (an unreadable presubmit, a missing module_path).
 set -uo pipefail
@@ -80,6 +83,9 @@ PY
       [ -z "${MODE:-}" ] || echo "build --compilation_mode=$MODE"
       [ "$KIND" != mingw ] || grep -E '^common --(repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN|platforms|extra_execution_platforms)=' "$W/consumer/.bazelrc"
     } >> "$T/.bazelrc"
+    if [ "$KIND" = mingw-gcc ]; then
+      bash "$W/probe/mingw_gcc.sh" wire "$T" "$PLATFORMS_VERSION" || return 2
+    fi
     echo "bcr_test_module at $MP:"; cat "$T/MODULE.bazel" "$T/.bazelrc"
   fi
 }
