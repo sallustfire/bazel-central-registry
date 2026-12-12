@@ -1,3 +1,11 @@
+# Run 5: this branch, ci-probe/libexpat-2.11.0-linux, runs only what no earlier run of the fork has
+# at this pin: Linux x86_64 on the floor 7.4.0, 9.3.3 and Bazel 10's candidate 10.0.0rc4, Linux Arm
+# on 9.3.3, and the "users" job, which builds the registry's five libexpat users against it. Run
+# 48943471070 (ci-probe/libexpat-2.11.0-xmlwf-run2, 9a9057e5) passed every other row at this same
+# pin: Windows cl.exe, MinGW, macOS arm64 and Intel, Linux Arm on 7.4.0 and 10.0.0rc4. So the
+# "mingw" job is switched off here (if: false) and the probe matrix holds the four new rows alone.
+# To run everything again, put the rows back and take the "if: false" line out.
+#
 # A CI probe, not a module draft. It checks libexpat 2.11.0 as the fork's libexpat-2.11.0 branch has
 # it (the commit pinned below, with the floors lowered to rules_cc_autoconf 0.26.0, rules_cc 0.0.10
 # and platforms 0.0.9, and the bcr_test test module) where this fork's other checks can't reach:
@@ -54,7 +62,7 @@
 # The branch runs only on a push to a branch named ci-probe/libexpat-2.11.0*, uses no secret, and
 # its token can only read. Its one action from outside is GitHub's own upload-artifact, pinned by
 # commit, which keeps each row's action listing and the checks' output as a run artifact.
-name: libexpat 2.11.0 probe with xmlwf at the floors (MSVC, MinGW LLVM, macOS, Linux Arm; Bazel 7.4.0, 9.3.3, 10.0.0rc4)
+name: libexpat 2.11.0 probe, run 5 (Linux x86_64 and Arm, users; Bazel 7.4.0, 9.3.3, 10.0.0rc4)
 
 on:
   push:
@@ -101,20 +109,14 @@ jobs:
       matrix:
         include:
           # Bazel 10's newest release candidate when this was written (releases.bazel.build serves
-          # 10.0.0 rc1 to rc4; rc5, rc6 and a final release answer 404).
-          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "7.4.0", mode: fastbuild }
-          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "7.4.0", mode: opt }
-          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "9.3.3", mode: fastbuild }
-          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "9.3.3", mode: opt }
-          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "10.0.0rc4", mode: fastbuild, plants: true }
-          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "10.0.0rc4", mode: opt }
-          - { os: macos_arm64, runner: macos-latest, arch: arm64, bazel: "7.4.0", mode: fastbuild }
-          - { os: macos_arm64, runner: macos-latest, arch: arm64, bazel: "9.3.3", mode: fastbuild }
-          - { os: macos_arm64, runner: macos-latest, arch: arm64, bazel: "10.0.0rc4", mode: fastbuild }
-          - { os: macos, runner: macos-15-intel, arch: x86_64, bazel: "9.3.3", mode: fastbuild }
-          # Linux Arm: the floor and Bazel 10's candidate.
-          - { os: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "7.4.0", mode: fastbuild }
-          - { os: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "10.0.0rc4", mode: fastbuild }
+          # 10.0.0 rc1 to rc4; rc5, rc6 and a final release answer 404). Run 5: Linux x86_64 on the
+          # three Bazels and Linux Arm on 9.3.3, the rows the fork's CI lacks. The rows of run
+          # 48943471070 (Windows cl.exe, macOS arm64 and Intel, Linux Arm on 7.4.0 and 10.0.0rc4)
+          # are left out: they passed at this pin.
+          - { os: linux_x86_64, runner: ubuntu-24.04, arch: x86_64, bazel: "7.4.0", mode: fastbuild }
+          - { os: linux_x86_64, runner: ubuntu-24.04, arch: x86_64, bazel: "9.3.3", mode: fastbuild }
+          - { os: linux_x86_64, runner: ubuntu-24.04, arch: x86_64, bazel: "10.0.0rc4", mode: fastbuild }
+          - { os: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "9.3.3", mode: fastbuild }
     defaults:
       run:
         shell: bash
@@ -442,6 +444,8 @@ jobs:
 
   mingw:
     name: windows MinGW-w64 (hermetic LLVM), Bazel ${{ matrix.bazel }}
+    # Run 5: off. It passed at this pin in run 48943471070.
+    if: false
     runs-on: windows-latest
     timeout-minutes: 120
     strategy:
@@ -668,5 +672,106 @@ jobs:
             ${{ env.W }}/graph*.txt
             ${{ env.W }}/bcr_test*.txt
             ${{ env.W }}/plants-*
+          if-no-files-found: warn
+          retention-days: 30
+
+  # The registry's five libexpat users, each at its newest version in the pinned registry, built
+  # against libexpat 2.11.0 with the targets, test module and flags of its own presubmit, on Bazel
+  # 9.3.3, which every one of their presubmits runs. Each asks for 2.7.1 or 2.7.1.bcr.1. A "dep" row
+  # builds the presubmit's build targets from a root module that adds bazel_dep(libexpat 2.11.0); a
+  # "module" row runs the presubmit's bcr_test_module in the user's own source with libexpat set to
+  # 2.11.0 (users.sh says how). exempi and git have only a test module. git's flags are its
+  # presubmit's test_flags: without --@curl//:ssl_lib=openssl, git-http-push, git's one user of
+  # libexpat, fails to link on OpenSSL and BoringSSL both, with any libexpat. A row that fails runs
+  # again against the public registry alone, and stays red either way (users.sh).
+  users:
+    name: user ${{ matrix.user }} ${{ matrix.version }} (${{ matrix.kind }}${{ matrix.module_path && format(' {0}', matrix.module_path) || '' }}), Bazel ${{ matrix.bazel }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { user: exempi, version: "2.6.6", bazel: "9.3.3", kind: module, module_path: ".", targets: "//...", tests: "//...", flags: "", shell: "" }
+          - { user: fontconfig, version: "2.16.0", bazel: "9.3.3", kind: dep, module_path: "", targets: "@fontconfig//:fontconfig", tests: "", flags: "", shell: "" }
+          - { user: fontconfig, version: "2.16.0", bazel: "9.3.3", kind: module, module_path: "tests", targets: "", tests: "//:smoke", flags: "", shell: "" }
+          - { user: teckit, version: "2.5.12.bcr.1", bazel: "9.3.3", kind: dep, module_path: "", targets: "@teckit//...", tests: "", flags: "", shell: "" }
+          - { user: wayland, version: "1.24.0.bcr.1", bazel: "9.3.3", kind: dep, module_path: "", targets: "@wayland//:wayland_client @wayland//:wayland_cursor @wayland//:wayland_egl @wayland//:wayland_server", tests: "", flags: "", shell: "" }
+          - { user: wayland, version: "1.24.0.bcr.1", bazel: "9.3.3", kind: module, module_path: "tests", targets: "//...", tests: "//...", flags: "", shell: "" }
+          - { user: git, version: "2.55.0.bcr.1", bazel: "9.3.3", kind: module, module_path: ".", targets: "", tests: "//...", flags: "--incompatible_strict_action_env --@curl//:ssl_lib=openssl", shell: "chmod +x t/bazel-test-wrapper.sh" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      DEP: libexpat
+      DEP_VERSION: "2.11.0"
+      DEP_LABEL: "//:libexpat"
+      USER_MODULE: ${{ matrix.user }}
+      USER_VERSION: ${{ matrix.version }}
+      USER_KIND: ${{ matrix.kind }}
+      MODULE_PATH: ${{ matrix.module_path }}
+      USER_TARGETS: ${{ matrix.targets }}
+      USER_TESTS: ${{ matrix.tests }}
+      USER_FLAGS: ${{ matrix.flags }}
+      USER_SHELL: ${{ matrix.shell }}
+      EXPECT: pass
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 8 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBEXPAT_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$LIBEXPAT_MODULE_BRANCH: $MOD (pinned: $LIBEXPAT_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$LIBEXPAT_REGISTRY_COMMIT" ] || { echo "::error::$LIBEXPAT_MODULE_BRANCH is at $MOD, not the pinned $LIBEXPAT_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$LIBEXPAT_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $LIBEXPAT_REGISTRY_COMMIT (within 8 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$LIBEXPAT_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/libexpat/|\.github/workflows/libexpat-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          # The user's own registry entry at the pin must be the one this row was written from: it
+          # asks for an older libexpat, and its presubmit names the row's targets and test module.
+          E="modules/$USER_MODULE/$USER_VERSION"
+          grep -E 'bazel_dep\(name = "libexpat", version = "2\.7\.1(\.bcr\.1)?"\)' "$E/MODULE.bazel" \
+            || { echo "::error::probe: $E no longer asks for libexpat 2.7.1 or 2.7.1.bcr.1"; exit 2; }
+          for t in $USER_TARGETS $USER_TESTS; do
+            grep -F -- "${t#@"$USER_MODULE"}" "$E/presubmit.yml" > /dev/null || { echo "::error::probe: $t is not in $E/presubmit.yml"; exit 2; }
+          done
+          if [ -n "$MODULE_PATH" ]; then
+            grep -E "module_path: \"?$MODULE_PATH\"?\$" "$E/presubmit.yml" || { echo "::error::probe: $E/presubmit.yml has no bcr_test_module at $MODULE_PATH"; exit 2; }
+          fi
+          W="$RUNNER_TEMP/w"
+          mkdir -p "$W"
+          cp -r probe/libexpat "$W/probe"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LIBEXPAT_REGISTRY_COMMIT" >> "$GITHUB_ENV"
+
+      - name: Record the toolchain and Bazel
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          uname -m; cc --version | sed -n 1p
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
+          {
+            echo "### libexpat 2.11.0's user $USER_MODULE $USER_VERSION, Bazel $BL"
+            echo "- Registry commit: \`$LIBEXPAT_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the user against libexpat 2.11.0 (users.sh)
+        run: bash "$W/probe/users.sh"
+
+      - name: Keep the build's output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libexpat-probe-user-${{ matrix.user }}-${{ strategy.job-index }}
+          path: |
+            ${{ env.W }}/*.txt
           if-no-files-found: warn
           retention-days: 30
