@@ -4,7 +4,7 @@
     "strip_prefix": "openldap-2.6.16",
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
-        "BUILD.bazel": "sha256-ExoBaTfoI2vksfT9zjMEqZcYIuR6+SiIfEsJZXhaDqs=",
+        "BUILD.bazel": "sha256-Tu8ypeFLYaj5k5ZG7AtodZxOYE5kHKFV+zz9gq+YjkM=",
         "MODULE.bazel": "sha256-YLkQbXM5/IY0DjDxZLkfSkBsHl0mcq+NerfUg6yeLAY=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
         "bcr_test/BUILD.bazel": "sha256-ZnaCmIXFxP1TUy3mj6cJ7rPsaryCtIE34/PgQU0IR88=",
