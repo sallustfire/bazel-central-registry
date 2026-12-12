@@ -149,3 +149,25 @@ jobs:
           for t in ber_round_trip_test ldap_api_test tls_option_test; do for s in "" _tls_no; do
             grep -qE "^//:$t$s +PASSED" "$W/testmod.txt" || { echo "::error title=bcr_test:://:$t$s did not pass"; exit 1; }
           done; done
+
+      # Clang's layering check on the Unix code paths (POSIX threads, Unix sockets, detach.c), which
+      # the MinGW run does not compile. The aquery guard fails the step if the toolchain ignores
+      # the feature, so a pass means the module maps were enforced.
+      - name: layering_check (macOS clang)
+        if: runner.os == 'macOS'
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          . "$W/diag.sh"
+          $BZL aquery --features=layering_check 'mnemonic("CppCompile", @openldap//libraries/libldap:ldap)' > "$W/lc-aq.txt" 2>&1 || true
+          n=$(grep -c -- '-fmodules-strict-decluse' "$W/lc-aq.txt" || true)
+          echo "- layering_check: strict decluse on $n libldap compiles" >> "$GITHUB_STEP_SUMMARY"
+          [ "$n" -gt 0 ] || { echo "::error title=layering_check not enforced::$(tail -n 40 "$W/lc-aq.txt" | enc)"; exit 1; }
+          rc=0
+          $BZL build --features=layering_check -- @openldap//... > "$W/lc.txt" 2>&1 || rc=$?
+          (cd "$W/module/bcr_test" && $BZL build --features=layering_check -- //...) >> "$W/lc.txt" 2>&1 || rc=$?
+          cat "$W/lc.txt"
+          echo "- layering_check build (@openldap//... and bcr_test //...): exit $rc" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" != 0 ]; then
+            echo "::error title=layering_check exit $rc::$(diag "$W/lc.txt")"
+            exit 1
+          fi
