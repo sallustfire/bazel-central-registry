@@ -4,7 +4,8 @@
     python3 -I flags.py AQUERY_JSON KIND
 
 AQUERY_JSON is `bazel aquery --features=-compiler_param_file --include_param_files
---output=jsonproto` of the C compiles under @libexpat//:libexpat and @libexpat//tests:runtests.
+--output=jsonproto` of the C compiles under @libexpat//:libexpat, @libexpat//tests:runtests and
+@libexpat//xmlwf:xmlwf.
 Bazel's cl.exe toolchain (rules_cc's msvc_x64) enables compiler_param_file, so a compile passes
 cl.exe only "@<object>.params"; Bazel 7.4.0 and 9.3.3 list no param file for a C++ compile, even
 with --include_param_files, so the listing shows neither source nor settings (Bazel 10.0.0rc4
@@ -25,9 +26,17 @@ For every kind: :libexpat carries no XML_TESTING, while :testpat and the tests c
 compile; :libexpat and :testpat compile the same sources. The GNU flags are configure's AM_CFLAGS
 -fexceptions and -fno-strict-aliasing.
 
+xmlwf, upstream's checker program, takes the same settings as the library, and no XML_TESTING. It
+compiles its own copy of lib/xcs.c, as xmlwf/Makefile.am does, and one file reader: on Windows
+(msvc, mingw) xmlwf/readfilemap.c, as configure picks under MinGW and CMake everywhere; elsewhere
+xmlwf/unixfilemap.c, as configure picks where mmap works. With cl.exe (msvc) every xmlwf compile
+defines WIN32: xmlwf.c includes <unistd.h> unless WIN32 is defined, cl.exe predefines only _WIN32,
+and upstream's CMake adds /DWIN32. With mingw and gnu no compile of xmlwf is given WIN32 (MinGW's
+compilers predefine it themselves), and for every kind no compile of the library or its tests is.
+
 Only compiles in the target configuration count; the exec configuration builds
 rules_cc_autoconf's own tools. Exit 0 when all hold, 1 when one doesn't, 2 on a usage error or a
-listing it can't read: no compile of one of the three targets, or a compile whose arguments are in
+listing it can't read: no compile of one of the four targets, or a compile whose arguments are in
 a param file the listing doesn't expand. Every problem found prints before any exit.
 """
 import collections
@@ -40,6 +49,8 @@ GNU_FLAGS = ("-fexceptions", "-fno-strict-aliasing")
 TRIPLE = "x86_64-w64-windows-gnu"
 TOOLCHAIN_REPO = "llvm_toolchain_minimal"
 LIB, TESTLIB, TESTS = "//:libexpat", "//:testpat", "//tests:runtests"
+XMLWF = "//xmlwf:xmlwf"
+TARGETS = (LIB, TESTLIB, TESTS, XMLWF)
 
 
 def repo_and_target(label):
@@ -100,7 +111,7 @@ def main(argv):
         if c.get("isTool") or "-exec" in c.get("mnemonic", ""):
             continue
         repo, target = repo_and_target(tgt[a["targetId"]])
-        if repo != "libexpat" or target not in (LIB, TESTLIB, TESTS):
+        if repo != "libexpat" or target not in TARGETS:
             continue
         args = list(a.get("arguments") or [])
         listed = set()
@@ -135,7 +146,13 @@ def main(argv):
                 bad.append("%s: %s given to cl.exe" % (what, flag))
             if kind in ("mingw", "gnu") and flag not in has:
                 bad.append("%s: no %s" % (what, flag))
-        if target == LIB and "XML_TESTING" in ds:
+        if target == XMLWF and kind == "msvc" and "WIN32" not in ds:
+            bad.append("%s: no WIN32 (xmlwf.c then includes <unistd.h>)" % what)
+        if target == XMLWF and kind in ("mingw", "gnu") and "WIN32" in ds:
+            bad.append("%s: WIN32 given outside Microsoft's compilers" % what)
+        if target != XMLWF and "WIN32" in ds:
+            bad.append("%s: WIN32 given to the library or its tests" % what)
+        if target in (LIB, XMLWF) and "XML_TESTING" in ds:
             bad.append("%s: XML_TESTING in the users' library" % what)
         if target in (TESTLIB, TESTS) and "XML_TESTING" not in ds:
             bad.append("%s: no XML_TESTING" % what)
@@ -149,7 +166,7 @@ def main(argv):
             if target_triple(args) != TRIPLE:
                 bad.append("%s: not for %s: %s" % (what, TRIPLE, target_triple(args)))
     unusable = []
-    for t in (LIB, TESTLIB, TESTS):
+    for t in TARGETS:
         if unread[t]:
             unusable.append("%d compile(s) of @libexpat%s pass their arguments in a param file the "
                             "listing doesn't expand (aquery needs --features=-compiler_param_file), "
@@ -158,7 +175,7 @@ def main(argv):
             unusable.append("no compile of @libexpat%s in the listing" % t)
     if unusable:
         print("flags: %s; compiles read: %s; by %s" % (
-            kind, ", ".join("@libexpat%s %d" % (t, count[t]) for t in (LIB, TESTLIB, TESTS)),
+            kind, ", ".join("@libexpat%s %d" % (t, count[t]) for t in TARGETS),
             ", ".join("%s %d" % kv for kv in sorted(tools.items())) or "none"))
         print("flags: the listing holds %d action(s)%s" % (
             sum(listing.values()), "".join("\nflags:   %s: %d" % kv for kv in sorted(listing.items()))))
@@ -174,11 +191,16 @@ def main(argv):
         bad.append("%s: %s not compiled on Windows" % (LIB, rand_s))
     if kind == "gnu" and rand_s in seen[LIB]:
         bad.append("%s: %s compiled outside Windows" % (LIB, rand_s))
+    reader = "xmlwf/readfilemap.c" if kind in ("msvc", "mingw") else "xmlwf/unixfilemap.c"
+    want = {"lib/xcs.c", "xmlwf/xmlwf.c", "xmlwf/xmlfile.c", "xmlwf/codepage.c", reader}
+    if seen[XMLWF] != want:
+        bad.append("%s compiles %s, not %s" % (
+            XMLWF, " ".join(sorted(seen[XMLWF])), " ".join(sorted(want))))
     if seen[LIB] != seen[TESTLIB]:
         bad.append("%s and %s compile different sources: %s" % (
             LIB, TESTLIB, " ".join(sorted(seen[LIB] ^ seen[TESTLIB]))))
     print("flags: %s; compiles: %s; by %s" % (
-        kind, ", ".join("@libexpat%s %d" % (t, count[t]) for t in (LIB, TESTLIB, TESTS)),
+        kind, ", ".join("@libexpat%s %d" % (t, count[t]) for t in TARGETS),
         ", ".join("%s %d" % kv for kv in sorted(tools.items()))))
     print("flags: the library's sources: %s" % " ".join(sorted(seen[LIB])))
     for b in bad:

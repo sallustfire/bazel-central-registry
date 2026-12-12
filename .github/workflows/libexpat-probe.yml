@@ -14,6 +14,9 @@
 # - the presubmit's task, from a fresh consumer that reads the pinned registry over HTTPS ahead of
 #   the public one: build @libexpat, then test @libexpat//..., which runs upstream's own suite; its
 #   log must say "100%: Checks: 5556, Failed: 0", the count it gives on Linux and under Wine;
+#   with them, upstream's xmlwf program builds and its smoke test, @libexpat//xmlwf:xmlwf_test,
+#   passes (it runs xmlwf on a well-formed and a malformed document, and on POSIX checks that -d
+#   won't write through a symbolic link, CVE-2026-128241);
 # - what the module graph resolved (graph_check.py): the consumer asks for nothing above libexpat's
 #   floors (rules_cc 0.0.10, libexpat's own) and nothing forces a version, so rules_cc_autoconf must
 #   resolve to its floor 0.26.0, and rules_cc, platforms and package_metadata to what the rest of
@@ -25,13 +28,16 @@
 #   compilation mode, its graph checked as the consumer's; then, as presubmit's second test-module
 #   task, with layering_check: Apple's clang on macOS, clang on Linux, none on Windows;
 # - flags.py on the same build's compiles: the settings the overlay gives this toolchain (on
-#   Windows XML_STATIC everywhere, no GNU flag given to cl.exe, the rand_s entropy source; on macOS
-#   and Linux the GNU flags, no XML_STATIC; the test hooks in the tests' copy of the library only);
+#   Windows XML_STATIC everywhere, no GNU flag given to cl.exe, the rand_s entropy source, and for
+#   xmlwf readfilemap.c as its file reader and WIN32 defined, which cl.exe doesn't predefine; on
+#   macOS and Linux the GNU flags, no XML_STATIC, unixfilemap.c, no WIN32; the test hooks in the
+#   tests' copy of the library only);
 # - the rendered expat_config.h: on Windows against the one upstream's CMake generates on the same
 #   runner for MSVC, both read by cl.exe's own preprocessor (cmake_diff.py), then faults planted in
 #   it one at a time to show the check catches each (cmake_diff_plants.py); on macOS and Linux
 #   against a stock ./configure of the release on the same runner, macro by macro (config_diff.py);
-# - on one Windows row, faults planted in the overlay's Windows settings, one at a time (plants.sh).
+# - on one Windows row, faults planted in the overlay's Windows settings, one at a time (plants.sh),
+#   xmlwf's included.
 #
 # The "mingw" job runs the same for MinGW-w64 (x86_64-w64-windows-gnu) with the llvm module's
 # clang and lld, added to the consumer as lines of its MODULE.bazel. Its header is compared with
@@ -48,7 +54,7 @@
 # The branch runs only on a push to a branch named ci-probe/libexpat-2.11.0*, uses no secret, and
 # its token can only read. Its one action from outside is GitHub's own upload-artifact, pinned by
 # commit, which keeps each row's action listing and the checks' output as a run artifact.
-name: libexpat 2.11.0 probe at the floors (MSVC, MinGW LLVM, macOS, Linux Arm; Bazel 7.4.0, 9.3.3, 10.0.0rc4)
+name: libexpat 2.11.0 probe with xmlwf at the floors (MSVC, MinGW LLVM, macOS, Linux Arm; Bazel 7.4.0, 9.3.3, 10.0.0rc4)
 
 on:
   push:
@@ -64,11 +70,11 @@ concurrency:
 
 env:
   # The registry tree under test: the fork's libexpat-2.11.0 branch head, pinned. It is the
-  # registry's main at 9cb16956 with libexpat 2.11.0 added in four commits: the library and its
-  # rendered header, buildifier's reformatting of it, upstream's test suite, and the floors lowered
-  # to the measured minimum with the bcr_test test module.
+  # registry's main at 9cb16956 with libexpat 2.11.0 added in five commits: the library and its
+  # rendered header, buildifier's reformatting of it, upstream's test suite, the floors lowered to
+  # the measured minimum with the bcr_test test module, and upstream's xmlwf program.
   LIBEXPAT_MODULE_BRANCH: libexpat-2.11.0
-  LIBEXPAT_REGISTRY_COMMIT: 672c639257c68e867fbe1cd0d3c0b45f6a8a3417
+  LIBEXPAT_REGISTRY_COMMIT: a7079e8c286bc32bf6661ae1e849246c658eeb06
   LIBEXPAT_TARBALL_URL: https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.gz
   # The SHA-256 that source.json's integrity names.
   LIBEXPAT_TARBALL_SHA256: b3e3fcbb629e4d357a9cc0af5b146b85959bcf1cefe87e529d2c0a9234be737f
@@ -244,10 +250,10 @@ jobs:
           echo "- Graph ($GRAPH_WANT): $(sed -n '$p' "$W/graph-check.txt")" >> "$GITHUB_STEP_SUMMARY"
           exit $rc
 
-      - name: Presubmit verify_targets (build @libexpat, test @libexpat//...)
+      - name: Presubmit verify_targets (build @libexpat and its xmlwf, test @libexpat//...)
         working-directory: ${{ env.W }}/consumer
         run: |
-          $BZL build @libexpat
+          $BZL build @libexpat @libexpat//xmlwf
           rc=0
           $BZL test --test_output=errors @libexpat//... 2>&1 | tee "$W/test.txt" || rc=$?
           # The test log is read through the bazel-testlogs link that the test run leaves here, not
@@ -261,6 +267,13 @@ jobs:
           echo "- @libexpat//...: exit $rc; ${GOT:-no Checks line}" >> "$GITHUB_STEP_SUMMARY"
           [ "$rc" = 0 ] || exit 1
           [ "$GOT" = "$LIBEXPAT_CHECKS" ] || { echo "::error::runtests says '$GOT', not '$LIBEXPAT_CHECKS'"; exit 1; }
+          # xmlwf's smoke test, which @libexpat//... holds since the xmlwf commit.
+          XL=("$TL"/external/libexpat*/xmlwf/xmlwf_test/test.log)
+          [ -f "${XL[0]}" ] || { echo "::error::no test log of xmlwf_test under $TL/external"; exit 1; }
+          tr -d '\r' < "${XL[0]}"
+          X="$(tr -d '\r' < "$W/test.txt" | grep -cE '^@libexpat//xmlwf:xmlwf_test +(\(cached\) )?PASSED' || true)"
+          echo "- xmlwf_test: $([ "$X" = 1 ] && echo passed || echo NOT PASSED)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$X" = 1 ] || { echo "::error::@libexpat//xmlwf:xmlwf_test did not pass"; exit 1; }
 
       - name: Check libexpat's registry files came from the pinned commit
         working-directory: ${{ env.W }}/consumer
@@ -343,7 +356,7 @@ jobs:
         working-directory: ${{ env.W }}/consumer
         run: |
           $BZL aquery --features=-compiler_param_file --include_param_files --output=jsonproto \
-            "mnemonic('CppCompile', deps(@libexpat//:libexpat) + deps(@libexpat//tests:runtests))" > "$W/aquery.json"
+            "mnemonic('CppCompile', deps(@libexpat//:libexpat) + deps(@libexpat//tests:runtests) + deps(@libexpat//xmlwf:xmlwf))" > "$W/aquery.json"
           rc=0
           python3 -I "$W/probe/flags.py" "$W/aquery.json" "$KIND" 2>&1 | tr -d '\r' | tee "$W/flags.txt" || rc=$?
           echo "- Settings: $(sed -n '$p' "$W/flags.txt")" >> "$GITHUB_STEP_SUMMARY"
@@ -537,10 +550,10 @@ jobs:
           echo "- Graph: $(sed -n '$p' "$W/graph-check.txt")" >> "$GITHUB_STEP_SUMMARY"
           exit $rc
 
-      - name: Presubmit verify_targets (build @libexpat, test @libexpat//...)
+      - name: Presubmit verify_targets (build @libexpat and its xmlwf, test @libexpat//...)
         working-directory: ${{ env.W }}/consumer
         run: |
-          $BZL build @libexpat
+          $BZL build @libexpat @libexpat//xmlwf
           rc=0
           $BZL test --test_output=errors @libexpat//... 2>&1 | tee "$W/test.txt" || rc=$?
           # The test log is read through the bazel-testlogs link that the test run leaves here, not
@@ -554,6 +567,13 @@ jobs:
           echo "- @libexpat//...: exit $rc; ${GOT:-no Checks line}" >> "$GITHUB_STEP_SUMMARY"
           [ "$rc" = 0 ] || exit 1
           [ "$GOT" = "$LIBEXPAT_CHECKS" ] || { echo "::error::runtests says '$GOT', not '$LIBEXPAT_CHECKS'"; exit 1; }
+          # xmlwf's smoke test, which @libexpat//... holds since the xmlwf commit.
+          XL=("$TL"/external/libexpat*/xmlwf/xmlwf_test/test.log)
+          [ -f "${XL[0]}" ] || { echo "::error::no test log of xmlwf_test under $TL/external"; exit 1; }
+          tr -d '\r' < "${XL[0]}"
+          X="$(tr -d '\r' < "$W/test.txt" | grep -cE '^@libexpat//xmlwf:xmlwf_test +(\(cached\) )?PASSED' || true)"
+          echo "- xmlwf_test: $([ "$X" = 1 ] && echo passed || echo NOT PASSED)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$X" = 1 ] || { echo "::error::@libexpat//xmlwf:xmlwf_test did not pass"; exit 1; }
 
       - name: Check libexpat's registry files came from the pinned commit
         working-directory: ${{ env.W }}/consumer
@@ -601,7 +621,7 @@ jobs:
         working-directory: ${{ env.W }}/consumer
         run: |
           $BZL aquery --features=-compiler_param_file --include_param_files --output=jsonproto \
-            "mnemonic('CppCompile', deps(@libexpat//:libexpat) + deps(@libexpat//tests:runtests))" > "$W/aquery.json"
+            "mnemonic('CppCompile', deps(@libexpat//:libexpat) + deps(@libexpat//tests:runtests) + deps(@libexpat//xmlwf:xmlwf))" > "$W/aquery.json"
           rc=0
           python3 -I "$W/probe/flags.py" "$W/aquery.json" mingw 2>&1 | tr -d '\r' | tee "$W/flags.txt" || rc=$?
           echo "- Settings: $(sed -n '$p' "$W/flags.txt")" >> "$GITHUB_STEP_SUMMARY"
