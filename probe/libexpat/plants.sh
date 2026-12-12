@@ -1,0 +1,104 @@
+#!/bin/bash
+# plants.sh MODULE_ROOT PLANT_CONSUMER KIND: plant one fault at a time in the Windows settings of the
+# overlay's BUILD.bazel (MODULE_ROOT is the release tarball with the patch and the overlay laid in;
+# PLANT_CONSUMER reads it by local_path_override), build the library, its tests and the consumer's,
+# and require each fault to be caught: by the build, or by flags.py on the same build's compiles.
+# KIND is msvc (cl.exe, Bazel's default Windows toolchain) or mingw (the llvm module's hermetic
+# clang). A control run with the file unchanged comes first and must pass both. Each run adds the
+# same --copt, so it shares no cached compile with the probe's other steps and the compiler's
+# warnings print. A plant whose text is missing from the file counts as a miss, never as a skip.
+# BUILD.bazel is put back after each plant. The table goes to the job summary; exit 1 if a plant
+# is missed or the control fails.
+set -uo pipefail
+R=$1; P=$2; KIND=$3
+PROBE="$(cd "$(dirname "$0")" && pwd)"
+C=(--copt=-DEXPAT_PROBE_PLANT)
+[ -n "${MODE:-}" ] && C+=(-c "$MODE")
+TARGETS=(@libexpat//... //...)
+AQ="mnemonic('CppCompile', deps(@libexpat//:libexpat) + deps(@libexpat//tests:runtests))"
+cp "$R/BUILD.bazel" "$W/BUILD.bazel.orig"
+row() { echo "| $1 | $2 | $3 |" >> "$GITHUB_STEP_SUMMARY"; echo "PLANT $1: $2; $3"; }
+{
+  echo
+  echo "Faults planted in the overlay's Windows settings ($KIND):"
+  echo
+  echo "| Plant | Result | What the toolchain said |"
+  echo "|---|---|---|"
+} >> "$GITHUB_STEP_SUMMARY"
+
+# plant OLD NEW: replace OLD, which must occur exactly once, with NEW in a fresh copy of BUILD.bazel.
+plant() {
+  cp "$W/BUILD.bazel.orig" "$R/BUILD.bazel"
+  python3 -I - "$R/BUILD.bazel" "$1" "$2" <<'PY'
+import sys
+path, old, new = sys.argv[1:]
+s = open(path, encoding="utf-8").read()
+if s.count(old) != 1:
+    sys.exit("plant text found %d times, not once: %r" % (s.count(old), old))
+open(path, "w", encoding="utf-8").write(s.replace(old, new))
+PY
+}
+
+# check NAME: build, then flags.py on the build's compiles. Sets BRC, FRC and SAID.
+check() {
+  local log="$W/plants-$1.txt"
+  BRC=0; FRC=0
+  (cd "$P" && $BZL build "${C[@]}" --keep_going "${TARGETS[@]}") > "$log" 2>&1 || BRC=$?
+  (cd "$P" && $BZL aquery "${C[@]}" --include_param_files --output=jsonproto "$AQ") > "$W/plants-$1.json" 2>> "$log" || FRC=$?
+  if [ "$FRC" = 0 ]; then
+    python3 -I "$PROBE/flags.py" "$W/plants-$1.json" "$KIND" >> "$log" 2>&1 || FRC=$?
+  fi
+  SAID="$(tr -d '\r' < "$log" | grep -oE "(D9002 ?: ignoring unknown option '[^']*'|LNK(2019|2001|4217|4286)[^,]*symbol [^ ]+|C4273[^']*'[^']*'|unresolved external symbol [A-Za-z0-9_]+|undefined symbol: [A-Za-z0-9_]+|flags: FAIL, [^:]*: [^,]*)" | sort -u | sed -n 1,3p | tr '\n' ';' || true)"
+  echo "--- $1: build exit $BRC, flags exit $FRC"; tr -d '\r' < "$log" | grep -E "^flags: |error|LNK|D9002" | sed -n 1,20p || true
+}
+
+missed=0
+check control
+if [ "$BRC" = 0 ] && [ "$FRC" = 0 ]; then
+  row "none (control)" "builds; flags.py passes" "${SAID:--}"
+else
+  row "none (control)" "FAILED: build exit $BRC, flags.py exit $FRC" "${SAID:--}"; missed=1
+fi
+
+# plant_row LABEL EXPECT OLD NEW: EXPECT is build (the build must fail) or flags (flags.py must fail).
+plant_row() {
+  local label=$1 expect=$2 old=$3 new=$4 name
+  name="$(echo "$label" | tr -c 'a-zA-Z0-9\n' '-')"
+  if ! plant "$old" "$new"; then
+    row "$label" "MISSED: plant text not in BUILD.bazel" "-"; missed=1; return
+  fi
+  check "$name"
+  local got="build exit $BRC, flags.py exit $FRC"
+  if { [ "$expect" = build ] && [ "$BRC" != 0 ]; } || { [ "$expect" = flags ] && [ "$FRC" = 1 ]; }; then
+    row "$label" "CAUGHT by the $expect: $got" "${SAID:--}"
+  else
+    row "$label" "MISSED, wanted the $expect to fail: $got" "${SAID:--}"; missed=1
+  fi
+}
+
+# 1. XML_STATIC gone: expat_external.h then marks the API __declspec(dllimport) under _MSC_VER, so
+#    a dependent of the static library asks for DLL imports. The linker may resolve them locally
+#    with a warning (LNK4217), so the build alone may not show it; flags.py does.
+plant_row "XML_STATIC removed on Windows" flags \
+  '"@platforms//os:windows": ["XML_STATIC"],' '"@platforms//os:windows": [],'
+# 2. The Windows entropy source gone: xmlparse.c calls writeRandomBytes_rand_s on Windows.
+plant_row "random_rand_s.c removed on Windows" build \
+  '"@platforms//os:windows": ["lib/random_rand_s.c"],' '"@platforms//os:windows": [],'
+# 3. The GNU flags on the wrong toolchain.
+if [ "$KIND" = msvc ]; then
+  # cl.exe given -fexceptions and -fno-strict-aliasing: it only warns (D9002).
+  plant_row "GNU flags given to cl.exe" flags \
+    '            "@rules_cc//cc/compiler:msvc-cl": [],
+' ''
+else
+  # Keyed on the operating system, not the compiler: MinGW's clang loses them.
+  plant_row "GNU flags keyed on Windows, not on the compiler" flags \
+    '            "@rules_cc//cc/compiler:clang-cl": [],
+            "@rules_cc//cc/compiler:msvc-cl": [],
+' '            "@platforms//os:windows": [],
+'
+fi
+
+cp "$W/BUILD.bazel.orig" "$R/BUILD.bazel"
+echo "plants: $([ "$missed" = 0 ] && echo "OK, every fault caught" || echo "FAIL")"
+exit "$missed"

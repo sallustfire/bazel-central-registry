@@ -1,0 +1,472 @@
+# A CI probe, not a module draft. It checks libexpat 2.11.0 as the fork's libexpat-2.11.0 branch has
+# it (the commit pinned below) where this fork's other checks can't reach:
+# - under Microsoft's own compiler, cl.exe, which is Bazel's default Windows toolchain and the
+#   registry's "windows" platform (windows-latest), in fastbuild and in -c opt: upstream's own CI
+#   runs its MSVC builds in Debug only, so the optimised rows are new ground;
+# - as MinGW-w64 on the same Windows machines, with a hermetic LLVM toolchain that Bazel fetches
+#   (the registry's llvm module), wired as the htslib, xz and lz4 MinGW probes wire it;
+# - on macOS: Apple Silicon (macos-latest) and Intel (macos-15-intel);
+# - on Bazel 10's newest release candidate, 10.0.0rc4, beside 9.3.3 and the declared floor 7.4.0.
+#
+# The "probe" job, one row per platform, Bazel version and compilation mode:
+# - the presubmit's task, from a fresh consumer that reads the pinned registry over HTTPS ahead of
+#   the public one: build @libexpat, then test @libexpat//..., which runs upstream's own suite; its
+#   log must say "100%: Checks: 5556, Failed: 0", the count it gives on Linux and under Wine;
+# - a check that libexpat's registry files came from the pinned commit;
+# - the consumer's own C and C++ tests through @libexpat (on macOS with layering_check too);
+# - flags.py on the same build's compiles: the settings the overlay gives this toolchain (on
+#   Windows XML_STATIC everywhere, no GNU flag given to cl.exe, the rand_s entropy source; on macOS
+#   the GNU flags, no XML_STATIC; the test hooks in the tests' copy of the library only);
+# - the rendered expat_config.h: on Windows against the one upstream's CMake generates on the same
+#   runner for MSVC, both read by cl.exe's own preprocessor (cmake_diff.py), then faults planted in
+#   it one at a time to show the check catches each (cmake_diff_plants.py); on macOS against a stock
+#   ./configure of the release on the same runner, macro by macro (config_diff.py);
+# - on one Windows row, faults planted in the overlay's Windows settings, one at a time (plants.sh).
+#
+# The "mingw" job runs the same for MinGW-w64 (x86_64-w64-windows-gnu) with the llvm module's
+# clang and lld, added to the consumer as lines of its MODULE.bazel. Its header is compared with
+# the one the same toolchain renders from Linux (expat_config.h.mingw-llvm), which was itself
+# checked against a stock ./configure --host=x86_64-w64-mingw32 and against CMake's MinGW header.
+#
+# Both branches are fetched from the fork by name: this one (its head must be this run's commit),
+# and libexpat-2.11.0, whose head must be the pinned commit, which must also be this commit's
+# parent. So libexpat-2.11.0 must be on the fork, at the pinned commit, before this branch goes up.
+# The branch runs only on a push to a branch named ci-probe/libexpat-2.11.0*, uses no secret and no
+# action from outside, and its token can only read.
+name: libexpat 2.11.0 probe (MSVC, MinGW LLVM, macOS; Bazel 7.4.0, 9.3.3, 10.0.0rc4)
+
+on:
+  push:
+    branches:
+      - "ci-probe/libexpat-2.11.0*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libexpat-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The registry tree under test: the fork's libexpat-2.11.0 branch head, pinned. It is the
+  # registry's main at 9cb16956 with libexpat 2.11.0 added in three commits: the library and its
+  # rendered header, buildifier's reformatting of it, and upstream's test suite.
+  LIBEXPAT_MODULE_BRANCH: libexpat-2.11.0
+  LIBEXPAT_REGISTRY_COMMIT: 2b181c9ea8b15853e2bff4bb86dbc44e32cfcc81
+  LIBEXPAT_TARBALL_URL: https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.gz
+  # The SHA-256 that source.json's integrity names.
+  LIBEXPAT_TARBALL_SHA256: b3e3fcbb629e4d357a9cc0af5b146b85959bcf1cefe87e529d2c0a9234be737f
+  # What upstream's suite prints at its end when every check passes (tests/minicheck.c).
+  LIBEXPAT_CHECKS: "100%: Checks: 5556, Failed: 0"
+  # The MinGW toolchain module and its version, as llvm_mingw_toolchain.bazel asks for it.
+  LLVM_MODULE: llvm@0.8.27
+  # Git Bash must pass Bazel labels such as //... through unchanged.
+  MSYS_NO_PATHCONV: "1"
+  MSYS2_ARG_CONV_EXCL: "*"
+
+jobs:
+  probe:
+    name: ${{ matrix.os }}, Bazel ${{ matrix.bazel }}, ${{ matrix.mode }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Bazel 10's newest release candidate when this was written (releases.bazel.build serves
+          # 10.0.0 rc1 to rc4; rc5, rc6 and a final release answer 404).
+          - { os: windows, runner: windows-latest, bazel: "7.4.0", mode: fastbuild }
+          - { os: windows, runner: windows-latest, bazel: "7.4.0", mode: opt }
+          - { os: windows, runner: windows-latest, bazel: "9.3.3", mode: fastbuild }
+          - { os: windows, runner: windows-latest, bazel: "9.3.3", mode: opt }
+          - { os: windows, runner: windows-latest, bazel: "10.0.0rc4", mode: fastbuild, plants: true }
+          - { os: windows, runner: windows-latest, bazel: "10.0.0rc4", mode: opt }
+          - { os: macos_arm64, runner: macos-latest, bazel: "7.4.0", mode: fastbuild }
+          - { os: macos_arm64, runner: macos-latest, bazel: "9.3.3", mode: fastbuild }
+          - { os: macos_arm64, runner: macos-latest, bazel: "10.0.0rc4", mode: fastbuild }
+          - { os: macos, runner: macos-15-intel, bazel: "9.3.3", mode: fastbuild }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      MODE: ${{ matrix.mode }}
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 2 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBEXPAT_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$LIBEXPAT_MODULE_BRANCH: $MOD (pinned: $LIBEXPAT_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$LIBEXPAT_REGISTRY_COMMIT" ] || { echo "::error::$LIBEXPAT_MODULE_BRANCH is at $MOD, not the pinned $LIBEXPAT_REGISTRY_COMMIT"; exit 1; }
+          [ "$(git rev-parse "$THIS^")" = "$LIBEXPAT_REGISTRY_COMMIT" ] || { echo "::error::this commit's parent is not the pinned $LIBEXPAT_REGISTRY_COMMIT"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          W="$RUNNER_TEMP/w"
+          [ "$RUNNER_OS" = Windows ] && W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/libexpat "$W/probe"
+          cp -r modules/libexpat/2.11.0 "$W/entry"
+          echo "W=$W" >> "$GITHUB_ENV"
+          ls -a "$W/entry/overlay" "$W/entry/patches"
+
+      - name: Record the toolchain
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          if [ "$RUNNER_OS" = Windows ]; then
+            VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+            VS="$("$VSWHERE" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | tr -d '\r')"
+            test -n "$VS" || { echo "::error::No Visual Studio with the C++ x64 tools found"; exit 1; }
+            echo "BAZEL_VC=$VS\\VC" >> "$GITHUB_ENV"
+            if [ -x /c/msys64/usr/bin/bash.exe ]; then SH='C:\msys64\usr\bin\bash.exe'; else SH='C:\Program Files\Git\usr\bin\bash.exe'; fi
+            echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+            echo "Visual Studio: $VS"
+            # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+            echo "KIND=msvc" >> "$GITHUB_ENV"
+          else
+            sw_vers; uname -m; xcode-select -p; cc --version | sed -n 1p
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
+            echo "KIND=gnu" >> "$GITHUB_ENV"
+            # A label that ever gave the other kind of Mac would pass every other step.
+            want=arm64; [ "${{ matrix.os }}" = macos ] && want=x86_64
+            [ "$(uname -m)" = "$want" ] || { echo "::error::expected a $want Mac, got $(uname -m)"; exit 1; }
+          fi
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          bazelisk version 2>/dev/null | grep -E "Bazelisk version|Build label" || true
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          {
+            echo "### libexpat 2.11.0, ${{ matrix.os }}, Bazel $BL, $MODE"
+            echo "- Registry commit: \`$LIBEXPAT_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fetch the release tarball and check it
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o expat-2.11.0.tar.gz "$LIBEXPAT_TARBALL_URL"
+          # Git Bash on the Windows runner has coreutils' sha256sum, macOS has shasum. Compare the
+          # digest itself, so that neither a missing tool nor an odd output can pass.
+          if command -v sha256sum >/dev/null 2>&1; then SUM="sha256sum"
+          elif command -v shasum >/dev/null 2>&1; then SUM="shasum -a 256"
+          else echo "::error::Neither sha256sum nor shasum is on PATH"; exit 1; fi
+          GOT="$($SUM expat-2.11.0.tar.gz | cut -d' ' -f1 | tr -d '\r')"
+          GOT="${GOT#\\}"
+          echo "sha256 by $SUM: $GOT"
+          [[ "$GOT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::$SUM gave no sha256 digest"; exit 1; }
+          [ "$GOT" = "$LIBEXPAT_TARBALL_SHA256" ] || { echo "::error::expat-2.11.0.tar.gz has sha256 $GOT, not $LIBEXPAT_TARBALL_SHA256"; exit 1; }
+          mkdir stock && tar -xzf expat-2.11.0.tar.gz -C stock --strip-components=1
+
+      - name: Write a fresh consumer of the module
+        run: |
+          mkdir -p "$W/consumer"
+          cd "$W/consumer"
+          {
+            echo 'module(name = "libexpat_probe_consumer")'
+            echo
+            echo 'bazel_dep(name = "libexpat", version = "2.11.0")'
+            echo 'bazel_dep(name = "rules_cc", version = "0.1.1")'
+          } > MODULE.bazel
+          cp "$W/probe/consumer/BUILD.bazel" "$W/probe/consumer/smoke.c" "$W/probe/consumer/smoke_cc.cc" .
+          {
+            echo "common --registry=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LIBEXPAT_REGISTRY_COMMIT"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "build --verbose_failures"
+            echo "build --compilation_mode=$MODE"
+          } > .bazelrc
+          $BZL mod graph > "$W/graph.txt"
+          grep -oE '(libexpat|rules_cc|rules_cc_autoconf|platforms|bazel_skylib|package_metadata)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+          grep -E 'libexpat@2\.11\.0' "$W/graph.txt" > /dev/null || { echo "::error::libexpat@2.11.0 is not in the graph"; exit 1; }
+
+      - name: Presubmit verify_targets (build @libexpat, test @libexpat//...)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL build @libexpat
+          rc=0
+          $BZL test --test_output=errors @libexpat//... 2>&1 | tee "$W/test.txt" || rc=$?
+          # The test log is read through the bazel-testlogs link that the test run leaves here, not
+          # through 'bazel info': with --platforms naming @llvm (the MinGW job), 'bazel info' stops on
+          # "Repository '@@llvm' is not defined" (seen with Bazel 10.0.0rc4 in the rehearsal).
+          TL=bazel-testlogs
+          LOGS=("$TL"/external/libexpat*/tests/runtests/test.log)
+          [ -f "${LOGS[0]}" ] || { echo "::error::no test log of runtests under $TL/external"; exit 1; }
+          GOT="$(tr -d '\r' < "${LOGS[0]}" | grep -E '^[0-9]+%: Checks: ' || true)"
+          echo "runtests (${LOGS[0]}): ${GOT:-no Checks line}"
+          echo "- @libexpat//...: exit $rc; ${GOT:-no Checks line}" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] || exit 1
+          [ "$GOT" = "$LIBEXPAT_CHECKS" ] || { echo "::error::runtests says '$GOT', not '$LIBEXPAT_CHECKS'"; exit 1; }
+
+      - name: Check libexpat's registry files came from the pinned commit
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LIBEXPAT_REGISTRY_COMMIT/" libexpat/2.11.0
+
+      - name: The consumer's own tests (C and C++ through @libexpat)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          $BZL test --test_output=all //... 2>&1 | tee "$W/consumer.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/consumer.txt" | grep -cE '^//:smoke(_cc)? +(\(cached\) )?PASSED' || true)
+          echo "- consumer: exit $rc; $n of 2 passed" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] && [ "$n" = 2 ]
+
+      # Apple's clang: the include check that a fresh consumer must pass (the playbook's decision 6).
+      # Whether the toolchain applied it is read from the compile itself.
+      - name: The consumer with layering_check (macOS)
+        if: runner.os == 'macOS'
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL test --features=layering_check --test_output=errors //...
+          $BZL aquery --features=layering_check --output=text "mnemonic('CppCompile', //:smoke)" > "$W/layering.txt"
+          if grep -E 'fmodules-strict-decluse' "$W/layering.txt" > /dev/null; then L="applied"; else L="not applied by this toolchain"; fi
+          echo "layering_check: $L"
+          echo "- consumer with layering_check: passed ($L)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The overlay's settings on this toolchain's compiles (flags.py)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL aquery --include_param_files --output=jsonproto \
+            "mnemonic('CppCompile', deps(@libexpat//:libexpat) + deps(@libexpat//tests:runtests))" > "$W/aquery.json"
+          rc=0
+          python3 -I "$W/probe/flags.py" "$W/aquery.json" "$KIND" 2>&1 | tr -d '\r' | tee "$W/flags.txt" || rc=$?
+          echo "- Settings: $(sed -n '$p' "$W/flags.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: The rendered header, kept
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL build @libexpat//:expat_config_h
+          H="$($BZL cquery --output=files @libexpat//:expat_config_h 2>/dev/null | tr -d '\r')"
+          tr -d '\r' < "$H" > "$W/expat_config.h.rendered"
+          cat "$W/expat_config.h.rendered"
+
+      - name: Header against a stock ./configure (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          cd "$W/stock"
+          ./configure > ../configure.txt 2>&1 || { tail -40 ../configure.txt; exit 1; }
+          cd "$W"
+          rc=0
+          python3 -I probe/config_diff.py expat_config.h.rendered stock/expat_config.h 2>&1 | tee header.txt || rc=$?
+          echo "- Header vs stock configure: $(sed -n '$p' header.txt)" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Header against CMake's MSVC header (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          cd "$W"
+          # No -G: CMake's default is the newest Visual Studio it finds, as Bazel's is.
+          cmake -S stock -B cmake-build -A x64 > cmake.txt 2>&1 || { tail -40 cmake.txt; exit 1; }
+          grep -E '^CMAKE_GENERATOR(_INSTANCE)?:' cmake-build/CMakeCache.txt
+          test -f cmake-build/expat_config.h || { echo "::error::CMake wrote no expat_config.h"; tail -40 cmake.txt; exit 1; }
+          test -f cmake-build/expat.vcxproj || { echo "::error::CMake wrote no expat.vcxproj"; tail -40 cmake.txt; exit 1; }
+          echo "== CMake's expat_config.h"; cat cmake-build/expat_config.h
+          echo "== expat.vcxproj's definitions"
+          grep -oE '<PreprocessorDefinitions>[^<]*</PreprocessorDefinitions>' cmake-build/expat.vcxproj | sed 's/&quot;/"/g' || true
+          # cl.exe has no -dM: cmake_diff.py tests each name with #ifdef through cl.exe's own
+          # preprocessor (cl /E), the same cl.exe that Bazel's toolchain picks, the newest toolset
+          # under BAZEL_VC. /E reads only the headers, so no vcvars environment is needed.
+          CL="$(printf '%s\n' "$(cygpath -u "$BAZEL_VC")"/Tools/MSVC/*/bin/Hostx64/x64/cl.exe | sort -V | sed -n '$p')"
+          test -f "$CL" || { echo "::error::No cl.exe under $BAZEL_VC"; exit 1; }
+          CL="$(cygpath -m "$CL")"
+          echo "cl.exe: $CL"
+          "$CL" 2>&1 | sed -n 1p || true
+          A=(expat_config.h.rendered stock/expat_config.h.in stock/expat_config.h.cmake cmake-build/expat_config.h cmake-build/expat.vcxproj --cc "$CL")
+          rc=0
+          python3 -I probe/cmake_diff.py "${A[@]}" 2>&1 | tee header.txt || rc=$?
+          prc=0
+          python3 -I probe/cmake_diff_plants.py "${A[@]}" 2>&1 | tee plants.txt || prc=$?
+          echo "- Header vs CMake's MSVC header: $(sed -n '$p' header.txt)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Faults planted in the header: $(sed -n '$p' plants.txt)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] && [ "$prc" = 0 ]
+
+      # The release tarball with the entry's patch and overlay laid in, as the registry serves the
+      # module, read by a copy of the consumer through local_path_override.
+      - name: Faults planted in the overlay's Windows settings, one at a time
+        if: matrix.plants
+        run: |
+          cd "$W"
+          mkdir mod && tar -xzf expat-2.11.0.tar.gz -C mod --strip-components=1
+          for p in entry/patches/*.patch; do (cd mod && git apply -p1 "../$p"); done
+          test ! -e mod/expat_config.h || { echo "::error::the patch left the tarball's expat_config.h"; exit 1; }
+          cp -r entry/overlay/. mod/
+          cmp entry/MODULE.bazel mod/MODULE.bazel
+          mkdir plant && cp consumer/BUILD.bazel consumer/smoke.c consumer/smoke_cc.cc consumer/.bazelrc plant/
+          { cat consumer/MODULE.bazel; echo; echo "local_path_override(module_name = \"libexpat\", path = \"$W/mod\")"; } > plant/MODULE.bazel
+          bash probe/plants.sh "$W/mod" "$W/plant" "$KIND"
+
+  mingw:
+    name: windows MinGW-w64 (hermetic LLVM), Bazel ${{ matrix.bazel }}
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # The llvm module asks for Bazel 7.7.0 or later, so the floor 7.4.0 can't run here.
+        bazel: ["9.3.3", "10.0.0rc4"]
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      KIND: mingw
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 2 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBEXPAT_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$LIBEXPAT_MODULE_BRANCH: $MOD (pinned: $LIBEXPAT_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$LIBEXPAT_REGISTRY_COMMIT" ] || { echo "::error::$LIBEXPAT_MODULE_BRANCH is at $MOD, not the pinned $LIBEXPAT_REGISTRY_COMMIT"; exit 1; }
+          [ "$(git rev-parse "$THIS^")" = "$LIBEXPAT_REGISTRY_COMMIT" ] || { echo "::error::this commit's parent is not the pinned $LIBEXPAT_REGISTRY_COMMIT"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/libexpat "$W/probe"
+          cp -r modules/libexpat/2.11.0 "$W/entry"
+          echo "W=$W" >> "$GITHUB_ENV"
+          ls -a "$W/entry/overlay" "$W/entry/patches"
+
+      # Bazel's shell actions need bash on Windows; the registry's Windows workers use MSYS2's. It is
+      # a shell only: no compiler is taken from MSYS2, Visual Studio or PATH.
+      - name: Record the runner, bash and Bazel
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          if [ -x /c/msys64/usr/bin/bash.exe ]; then SH='C:\msys64\usr\bin\bash.exe'; else SH='C:\Program Files\Git\usr\bin\bash.exe'; fi
+          echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+          echo "BAZEL_SH: $SH"
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          bazelisk version 2>/dev/null | grep -E "Bazelisk version|Build label" || true
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+          {
+            echo "### libexpat 2.11.0, MinGW-w64 with $LLVM_MODULE, Bazel $BL"
+            echo "- Registry commit: \`$LIBEXPAT_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fetch the release tarball and check it
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o expat-2.11.0.tar.gz "$LIBEXPAT_TARBALL_URL"
+          GOT="$(sha256sum expat-2.11.0.tar.gz | cut -d' ' -f1 | tr -d '\r')"
+          GOT="${GOT#\\}"
+          echo "sha256: $GOT"
+          [[ "$GOT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::sha256sum gave no sha256 digest"; exit 1; }
+          [ "$GOT" = "$LIBEXPAT_TARBALL_SHA256" ] || { echo "::error::expat-2.11.0.tar.gz has sha256 $GOT, not $LIBEXPAT_TARBALL_SHA256"; exit 1; }
+
+      # The platform is the llvm module's x86_64 Windows platform, whose ABI is GNU (MinGW-w64). With
+      # Bazel's host C++ toolchain detection off, no compiler of the runner's can stand in for the
+      # hermetic one: a configuration it does not cover fails at analysis. The runner runs what it
+      # builds, so the same platform is an execution platform too.
+      - name: Write a fresh consumer with the hermetic MinGW toolchain
+        run: |
+          mkdir -p "$W/consumer"
+          cd "$W/consumer"
+          {
+            echo 'module(name = "libexpat_mingw_probe_consumer")'
+            echo
+            echo 'bazel_dep(name = "libexpat", version = "2.11.0")'
+            echo 'bazel_dep(name = "rules_cc", version = "0.1.1")'
+            echo
+            cat "$W/probe/llvm_mingw_toolchain.bazel"
+          } > MODULE.bazel
+          cp "$W/probe/consumer/BUILD.bazel" "$W/probe/consumer/smoke.c" "$W/probe/consumer/smoke_cc.cc" .
+          {
+            echo "common --registry=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LIBEXPAT_REGISTRY_COMMIT"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1"
+            echo "common --platforms=@llvm//platforms:windows_x86_64"
+            echo "common --extra_execution_platforms=@llvm//platforms:windows_x86_64"
+            echo "build --verbose_failures"
+          } > .bazelrc
+          cat MODULE.bazel .bazelrc
+          $BZL mod graph > "$W/graph.txt"
+          grep -oE '(libexpat|llvm|rules_cc|rules_cc_autoconf|platforms|bazel_skylib|package_metadata)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+          grep -E 'libexpat@2\.11\.0' "$W/graph.txt" > /dev/null || { echo "::error::libexpat@2.11.0 is not in the graph"; exit 1; }
+          grep -F "$LLVM_MODULE" "$W/graph.txt" > /dev/null || { echo "::error::$LLVM_MODULE is not in the graph"; exit 1; }
+
+      - name: Presubmit verify_targets (build @libexpat, test @libexpat//...)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL build @libexpat
+          rc=0
+          $BZL test --test_output=errors @libexpat//... 2>&1 | tee "$W/test.txt" || rc=$?
+          # The test log is read through the bazel-testlogs link that the test run leaves here, not
+          # through 'bazel info': with --platforms naming @llvm (the MinGW job), 'bazel info' stops on
+          # "Repository '@@llvm' is not defined" (seen with Bazel 10.0.0rc4 in the rehearsal).
+          TL=bazel-testlogs
+          LOGS=("$TL"/external/libexpat*/tests/runtests/test.log)
+          [ -f "${LOGS[0]}" ] || { echo "::error::no test log of runtests under $TL/external"; exit 1; }
+          GOT="$(tr -d '\r' < "${LOGS[0]}" | grep -E '^[0-9]+%: Checks: ' || true)"
+          echo "runtests (${LOGS[0]}): ${GOT:-no Checks line}"
+          echo "- @libexpat//...: exit $rc; ${GOT:-no Checks line}" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] || exit 1
+          [ "$GOT" = "$LIBEXPAT_CHECKS" ] || { echo "::error::runtests says '$GOT', not '$LIBEXPAT_CHECKS'"; exit 1; }
+
+      - name: Check libexpat's registry files came from the pinned commit
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LIBEXPAT_REGISTRY_COMMIT/" libexpat/2.11.0
+
+      - name: The consumer's own tests (C and C++ through @libexpat)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          $BZL test --test_output=all //... 2>&1 | tee "$W/consumer.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/consumer.txt" | grep -cE '^//:smoke(_cc)? +(\(cached\) )?PASSED' || true)
+          echo "- consumer: exit $rc; $n of 2 passed" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] && [ "$n" = 2 ]
+
+      - name: The hermetic clang and the overlay's MinGW settings on every compile (flags.py)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL aquery --include_param_files --output=jsonproto \
+            "mnemonic('CppCompile', deps(@libexpat//:libexpat) + deps(@libexpat//tests:runtests))" > "$W/aquery.json"
+          rc=0
+          python3 -I "$W/probe/flags.py" "$W/aquery.json" mingw 2>&1 | tr -d '\r' | tee "$W/flags.txt" || rc=$?
+          echo "- Settings: $(sed -n '$p' "$W/flags.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      # The same toolchain's rendering from a Linux machine, kept in the probe, was checked against a
+      # stock ./configure --host=x86_64-w64-mingw32 and against CMake's MinGW header. Here the
+      # header's probes ran on Windows, so any difference is the execution platform's.
+      - name: Header against the same toolchain's rendering from Linux
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL build @libexpat//:expat_config_h
+          H="$($BZL cquery --output=files @libexpat//:expat_config_h 2>/dev/null | tr -d '\r')"
+          tr -d '\r' < "$H" > "$W/expat_config.h.rendered"
+          cat "$W/expat_config.h.rendered"
+          tr -d '\r' < "$W/probe/expat_config.h.mingw-llvm" > "$W/expat_config.h.expected"
+          test -s "$W/expat_config.h.expected" || { echo "::error::the expected header is empty"; exit 1; }
+          if diff -u "$W/expat_config.h.expected" "$W/expat_config.h.rendered"; then R="identical"; else R="DIFFERENT"; fi
+          echo "- Header vs the Linux-hosted rendering: $R" >> "$GITHUB_STEP_SUMMARY"
+          [ "$R" = identical ]
+
+      - name: Faults planted in the overlay's Windows settings, one at a time
+        if: matrix.bazel == '10.0.0rc4'
+        run: |
+          cd "$W"
+          mkdir mod && tar -xzf expat-2.11.0.tar.gz -C mod --strip-components=1
+          for p in entry/patches/*.patch; do (cd mod && git apply -p1 "../$p"); done
+          test ! -e mod/expat_config.h || { echo "::error::the patch left the tarball's expat_config.h"; exit 1; }
+          cp -r entry/overlay/. mod/
+          cmp entry/MODULE.bazel mod/MODULE.bazel
+          mkdir plant && cp consumer/BUILD.bazel consumer/smoke.c consumer/smoke_cc.cc consumer/.bazelrc plant/
+          { cat consumer/MODULE.bazel; echo; echo "local_path_override(module_name = \"libexpat\", path = \"$W/mod\")"; } > plant/MODULE.bazel
+          bash probe/plants.sh "$W/mod" "$W/plant" "$KIND"
