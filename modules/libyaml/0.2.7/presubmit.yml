@@ -1,0 +1,21 @@
+matrix:
+  platform:
+    - debian12
+    - ubuntu2404
+    - macos_arm64
+    - windows
+  bazel:
+    - rolling
+    - 9.x
+    - 8.x
+    - 7.x
+    # The floor 7.x floats past: 7.2.0 looks for overlay files outside overlay/.
+    - 7.2.1
+tasks:
+  verify_targets:
+    name: Verify build targets
+    platform: ${{ platform }}
+    bazel: ${{ bazel }}
+    build_targets:
+      - "@libyaml"
+      - "@libyaml//:yaml"

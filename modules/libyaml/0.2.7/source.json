@@ -1,0 +1,10 @@
+{
+    "integrity": "sha256-DDkla4vg/GifXHv96hvJ8/sf1khGj9PMb9N14J/7bxM=",
+    "strip_prefix": "yaml-0.2.7",
+    "url": "https://github.com/yaml/libyaml/releases/download/0.2.7/yaml-0.2.7.tar.gz",
+    "overlay": {
+        "BUILD.bazel": "sha256-0FPKPIk537AV1yhl1ov7QuixGxZYOLKloE11ONCrr/s=",
+        "MODULE.bazel": "sha256-Misvp8ML/+TqOEWTOcKeoCWl+KigYUOUekamKMx8tWU=",
+        "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0="
+    }
+}

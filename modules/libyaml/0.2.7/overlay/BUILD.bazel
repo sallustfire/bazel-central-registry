@@ -1,0 +1,63 @@
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//purl:purl.bzl", "purl")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+license(
+    name = "license",
+    kind = "@package_metadata//licenses/spdx:MIT",
+    text = "License",
+)
+
+package_metadata(
+    name = "package_metadata",
+    attributes = [":license"],
+    purl = purl.bazel(
+        module_name(),
+        module_version(),
+    ),
+    visibility = ["//visibility:public"],
+)
+
+# src/Makefile.am's libyaml_la_SOURCES. Upstream's -Wall is left to the toolchain, and nothing
+# silences warnings.
+cc_library(
+    name = "yaml",
+    srcs = [
+        "src/api.c",
+        "src/dumper.c",
+        "src/emitter.c",
+        "src/loader.c",
+        "src/parser.c",
+        "src/reader.c",
+        "src/scanner.c",
+        "src/writer.c",
+        "src/yaml_private.h",
+    ],
+    hdrs = ["include/yaml.h"],
+    # Without it, yaml.h declares the whole API __declspec(dllimport) under MSVC and clang-cl, and
+    # neither this library nor a dependent's call compiles or links against a static library.
+    # Public, as CMake makes it for its static library. MinGW and other platforms ignore it.
+    defines = ["YAML_DECLARE_STATIC"],
+    # The sources read nothing else from configure.
+    local_defines = [
+        "YAML_VERSION_MAJOR=0",
+        "YAML_VERSION_MINOR=2",
+        "YAML_VERSION_PATCH=7",
+        'YAML_VERSION_STRING=\\"0.2.7\\"',
+    ] + select({
+        # CMake's MSVC define, kept to this library's own compiles.
+        "@rules_cc//cc/compiler:clang-cl": ["_CRT_SECURE_NO_WARNINGS"],
+        "@rules_cc//cc/compiler:msvc-cl": ["_CRT_SECURE_NO_WARNINGS"],
+        "//conditions:default": [],
+    }),
+    strip_include_prefix = "include",
+    visibility = ["//visibility:public"],
+)
+
+# The registry's name for libraries whose module name starts with "lib". @libyaml means this.
+alias(
+    name = "libyaml",
+    actual = ":yaml",
+    visibility = ["//visibility:public"],
+)
