@@ -12,10 +12,17 @@
 set -uo pipefail
 R=$1; P=$2; KIND=$3
 PROBE="$(cd "$(dirname "$0")" && pwd)"
+# Under Git Bash pwd gives /d/a/...; with MSYS_NO_PATHCONV=1 and MSYS2_ARG_CONV_EXCL=* (the workflow
+# sets both) Windows' python3 gets that path as it is and can't open it. cygpath -m gives D:/a/....
+if command -v cygpath > /dev/null 2>&1; then PROBE="$(cygpath -m "$PROBE")"; fi
+python3 -I -c 'import sys; open(sys.argv[1]).close()' "$PROBE/flags.py" || {
+  echo "::error::python3 can't open $PROBE/flags.py"; exit 1; }
 C=(--copt=-DEXPAT_PROBE_PLANT)
 [ -n "${MODE:-}" ] && C+=(-c "$MODE")
 TARGETS=(@libexpat//... //...)
 AQ="mnemonic('CppCompile', deps(@libexpat//:libexpat) + deps(@libexpat//tests:runtests))"
+# As in the workflow's flags step: Bazel 7.4.0 and 9.3.3 don't list cl.exe's param files.
+AQF=(--features=-compiler_param_file --include_param_files --output=jsonproto)
 cp "$R/BUILD.bazel" "$W/BUILD.bazel.orig"
 row() { echo "| $1 | $2 | $3 |" >> "$GITHUB_STEP_SUMMARY"; echo "PLANT $1: $2; $3"; }
 {
@@ -39,17 +46,28 @@ open(path, "w", encoding="utf-8").write(s.replace(old, new))
 PY
 }
 
-# check NAME: build, then flags.py on the build's compiles. Sets BRC, FRC and SAID.
+# check NAME: build, then flags.py on the build's compiles. Sets BRC, FRC and SAID. flags.py's
+# own output goes to a file of its own; any exit but 0 or 1 prints it whole.
 check() {
-  local log="$W/plants-$1.txt"
+  local log="$W/plants-$1.txt" flog="$W/plants-$1.flags.txt"
   BRC=0; FRC=0
+  : > "$flog"
   (cd "$P" && $BZL build "${C[@]}" --keep_going "${TARGETS[@]}") > "$log" 2>&1 || BRC=$?
-  (cd "$P" && $BZL aquery "${C[@]}" --include_param_files --output=jsonproto "$AQ") > "$W/plants-$1.json" 2>> "$log" || FRC=$?
+  (cd "$P" && $BZL aquery "${C[@]}" "${AQF[@]}" "$AQ") > "$W/plants-$1.json" 2>> "$log" || FRC=$?
   if [ "$FRC" = 0 ]; then
-    python3 -I "$PROBE/flags.py" "$W/plants-$1.json" "$KIND" >> "$log" 2>&1 || FRC=$?
+    python3 -I "$PROBE/flags.py" "$W/plants-$1.json" "$KIND" > "$flog" 2>&1 || FRC=$?
+  else
+    echo "aquery exit $FRC" > "$flog"
   fi
-  SAID="$(tr -d '\r' < "$log" | grep -oE "(D9002 ?: ignoring unknown option '[^']*'|LNK(2019|2001|4217|4286)[^,]*symbol [^ ]+|C4273[^']*'[^']*'|unresolved external symbol [A-Za-z0-9_]+|undefined symbol: [A-Za-z0-9_]+|flags: FAIL, [^:]*: [^,]*)" | sort -u | sed -n 1,3p | tr '\n' ';' || true)"
-  echo "--- $1: build exit $BRC, flags exit $FRC"; tr -d '\r' < "$log" | grep -E "^flags: |error|LNK|D9002" | sed -n 1,20p || true
+  SAID="$(tr -d '\r' < "$log" | grep -oE "(D9002 ?: ignoring unknown option '[^']*'|LNK(2019|2001|4217|4286)[^,]*symbol [^ ]+|C4273[^']*'[^']*'|unresolved external symbol [A-Za-z0-9_]+|undefined symbol: [A-Za-z0-9_]+)" | sort -u | sed -n 1,3p | tr '\n' ';' || true)"
+  SAID="$SAID$(tr -d '\r' < "$flog" | grep -oE "(flags: FAIL, [^,|]*|flags: CAN'T READ.*|can't open file.*)" | sort -u | sed -n 1,3p | cut -c1-200 | tr '\n' ';' || true)"
+  echo "--- $1: build exit $BRC, flags exit $FRC"
+  tr -d '\r' < "$log" | grep -iE "error|LNK[0-9]|D9002" | grep -vE '^\[[0-9,]+ /' | sed -n 1,20p || true
+  if [ "$FRC" = 0 ] || [ "$FRC" = 1 ]; then
+    tr -d '\r' < "$flog" | grep -E "^flags: " | sed -n 1,20p || true
+  else
+    tr -d '\r' < "$flog" | sed -n 1,60p
+  fi
 }
 
 missed=0

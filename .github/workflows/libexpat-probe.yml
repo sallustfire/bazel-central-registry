@@ -29,10 +29,12 @@
 # checked against a stock ./configure --host=x86_64-w64-mingw32 and against CMake's MinGW header.
 #
 # Both branches are fetched from the fork by name: this one (its head must be this run's commit),
-# and libexpat-2.11.0, whose head must be the pinned commit, which must also be this commit's
-# parent. So libexpat-2.11.0 must be on the fork, at the pinned commit, before this branch goes up.
-# The branch runs only on a push to a branch named ci-probe/libexpat-2.11.0*, uses no secret and no
-# action from outside, and its token can only read.
+# and libexpat-2.11.0, whose head must be the pinned commit. This branch must sit on the pinned
+# commit and change nothing since it but the probe's own files (probe/libexpat/ and this workflow).
+# So libexpat-2.11.0 must be on the fork, at the pinned commit, before this branch goes up.
+# The branch runs only on a push to a branch named ci-probe/libexpat-2.11.0*, uses no secret, and
+# its token can only read. Its one action from outside is GitHub's own upload-artifact, pinned by
+# commit, which keeps each row's action listing and the checks' output as a run artifact.
 name: libexpat 2.11.0 probe (MSVC, MinGW LLVM, macOS; Bazel 7.4.0, 9.3.3, 10.0.0rc4)
 
 on:
@@ -96,14 +98,19 @@ jobs:
         run: |
           git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
           cd "$RUNNER_TEMP/src"
-          git -c core.autocrlf=false fetch -q --depth 2 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+          git -c core.autocrlf=false fetch -q --depth 8 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBEXPAT_MODULE_BRANCH:refs/probe/module"
           THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
           echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
           echo "$LIBEXPAT_MODULE_BRANCH: $MOD (pinned: $LIBEXPAT_REGISTRY_COMMIT)"
           [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
           [ "$MOD" = "$LIBEXPAT_REGISTRY_COMMIT" ] || { echo "::error::$LIBEXPAT_MODULE_BRANCH is at $MOD, not the pinned $LIBEXPAT_REGISTRY_COMMIT"; exit 1; }
-          [ "$(git rev-parse "$THIS^")" = "$LIBEXPAT_REGISTRY_COMMIT" ] || { echo "::error::this commit's parent is not the pinned $LIBEXPAT_REGISTRY_COMMIT"; exit 1; }
+          # The probe's commits sit on the pin and change nothing but the probe's own files, so the
+          # module under test is the pinned one.
+          git merge-base --is-ancestor "$LIBEXPAT_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $LIBEXPAT_REGISTRY_COMMIT (within 8 commits)"; exit 1; }
+          MORE="$(git diff --name-only "$LIBEXPAT_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/libexpat/|\.github/workflows/libexpat-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          echo "probe commits on the pin: $(git rev-list --count "$LIBEXPAT_REGISTRY_COMMIT..$THIS")"
           git -c core.autocrlf=false checkout -q "$THIS"
           W="$RUNNER_TEMP/w"
           [ "$RUNNER_OS" = Windows ] && W="$(cygpath -m "$RUNNER_TEMP")/w"
@@ -228,10 +235,13 @@ jobs:
           echo "layering_check: $L"
           echo "- consumer with layering_check: passed ($L)" >> "$GITHUB_STEP_SUMMARY"
 
+      # compiler_param_file off: Bazel's cl.exe toolchain passes each compile's arguments in a param
+      # file, and Bazel 7.4.0 and 9.3.3 don't list it, even with --include_param_files (run 1 of this
+      # probe: "no compile" on those four rows). Off, the same arguments are listed inline.
       - name: The overlay's settings on this toolchain's compiles (flags.py)
         working-directory: ${{ env.W }}/consumer
         run: |
-          $BZL aquery --include_param_files --output=jsonproto \
+          $BZL aquery --features=-compiler_param_file --include_param_files --output=jsonproto \
             "mnemonic('CppCompile', deps(@libexpat//:libexpat) + deps(@libexpat//tests:runtests))" > "$W/aquery.json"
           rc=0
           python3 -I "$W/probe/flags.py" "$W/aquery.json" "$KIND" 2>&1 | tr -d '\r' | tee "$W/flags.txt" || rc=$?
@@ -301,6 +311,19 @@ jobs:
           { cat consumer/MODULE.bazel; echo; echo "local_path_override(module_name = \"libexpat\", path = \"$W/mod\")"; } > plant/MODULE.bazel
           bash probe/plants.sh "$W/mod" "$W/plant" "$KIND"
 
+      # The listings and the checks' output, kept whatever happened, so a failure can be read later.
+      - name: Keep the action listings and the checks' output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libexpat-probe-${{ matrix.os }}-${{ matrix.bazel }}-${{ matrix.mode }}
+          path: |
+            ${{ env.W }}/aquery.json
+            ${{ env.W }}/flags.txt
+            ${{ env.W }}/plants-*
+          if-no-files-found: warn
+          retention-days: 30
+
   mingw:
     name: windows MinGW-w64 (hermetic LLVM), Bazel ${{ matrix.bazel }}
     runs-on: windows-latest
@@ -321,14 +344,19 @@ jobs:
         run: |
           git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
           cd "$RUNNER_TEMP/src"
-          git -c core.autocrlf=false fetch -q --depth 2 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+          git -c core.autocrlf=false fetch -q --depth 8 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBEXPAT_MODULE_BRANCH:refs/probe/module"
           THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
           echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
           echo "$LIBEXPAT_MODULE_BRANCH: $MOD (pinned: $LIBEXPAT_REGISTRY_COMMIT)"
           [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
           [ "$MOD" = "$LIBEXPAT_REGISTRY_COMMIT" ] || { echo "::error::$LIBEXPAT_MODULE_BRANCH is at $MOD, not the pinned $LIBEXPAT_REGISTRY_COMMIT"; exit 1; }
-          [ "$(git rev-parse "$THIS^")" = "$LIBEXPAT_REGISTRY_COMMIT" ] || { echo "::error::this commit's parent is not the pinned $LIBEXPAT_REGISTRY_COMMIT"; exit 1; }
+          # The probe's commits sit on the pin and change nothing but the probe's own files, so the
+          # module under test is the pinned one.
+          git merge-base --is-ancestor "$LIBEXPAT_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $LIBEXPAT_REGISTRY_COMMIT (within 8 commits)"; exit 1; }
+          MORE="$(git diff --name-only "$LIBEXPAT_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/libexpat/|\.github/workflows/libexpat-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          echo "probe commits on the pin: $(git rev-list --count "$LIBEXPAT_REGISTRY_COMMIT..$THIS")"
           git -c core.autocrlf=false checkout -q "$THIS"
           W="$(cygpath -m "$RUNNER_TEMP")/w"
           mkdir -p "$W"
@@ -432,10 +460,11 @@ jobs:
           echo "- consumer: exit $rc; $n of 2 passed" >> "$GITHUB_STEP_SUMMARY"
           [ "$rc" = 0 ] && [ "$n" = 2 ]
 
+      # compiler_param_file off, as in the probe job, so every Bazel lists the arguments inline.
       - name: The hermetic clang and the overlay's MinGW settings on every compile (flags.py)
         working-directory: ${{ env.W }}/consumer
         run: |
-          $BZL aquery --include_param_files --output=jsonproto \
+          $BZL aquery --features=-compiler_param_file --include_param_files --output=jsonproto \
             "mnemonic('CppCompile', deps(@libexpat//:libexpat) + deps(@libexpat//tests:runtests))" > "$W/aquery.json"
           rc=0
           python3 -I "$W/probe/flags.py" "$W/aquery.json" mingw 2>&1 | tr -d '\r' | tee "$W/flags.txt" || rc=$?
@@ -470,3 +499,16 @@ jobs:
           mkdir plant && cp consumer/BUILD.bazel consumer/smoke.c consumer/smoke_cc.cc consumer/.bazelrc plant/
           { cat consumer/MODULE.bazel; echo; echo "local_path_override(module_name = \"libexpat\", path = \"$W/mod\")"; } > plant/MODULE.bazel
           bash probe/plants.sh "$W/mod" "$W/plant" "$KIND"
+
+      # The listings and the checks' output, kept whatever happened, so a failure can be read later.
+      - name: Keep the action listings and the checks' output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libexpat-probe-mingw-${{ matrix.bazel }}
+          path: |
+            ${{ env.W }}/aquery.json
+            ${{ env.W }}/flags.txt
+            ${{ env.W }}/plants-*
+          if-no-files-found: warn
+          retention-days: 30
