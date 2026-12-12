@@ -9,6 +9,9 @@
 #   mingw: the llvm module's hermetic clang and lld for x86_64-w64-windows-gnu
 #   (llvm_mingw_toolchain.bazel), with Bazel's host C++ toolchain detection off, and the llvm
 #   module's Windows platform as target and execution platform.
+#   mingw-gcc: Bazel's own MinGW-w64 GCC toolchain (MSYS2's GCC, from BAZEL_SH), the floor row's,
+#   wired by mingw_gcc.sh: bazel_tools' cc_configure extension, a platform with x86_64, windows and
+#   bazel_tools' mingw constraint as target and execution platform, and -static on every link.
 # ROLE: consumer, a fresh module that depends on xz; root, xz's own tree as the root module (the
 #   presubmit's bcr_test_module task, module_path ""); dep, xz's tree read by bcr_test/ through
 #   local_path_override (no .bazelrc: Bazel reads the root's); test, bcr_test/ itself.
@@ -28,14 +31,19 @@
 #   the @llvm platform its .bazelrc names: a second copy of the toolchain tags, beside those of the
 #   tree it reads through local_path_override, makes the llvm extension declare each toolchain
 #   twice, which Bazel 10.0.0rc4 refuses ("conflicts with existing toolchain rule").
+# - mingw-gcc: consumer, root and test get mingw_gcc.sh's lines, after the probe's settings; dep gets
+#   nothing, as bcr_test/ is the root module there and names the toolchain itself. mingw_gcc.sh adds a
+#   bazel_dep on platforms at PLATFORMS_VERSION where the tree has none (the consumer, bcr_test/), the
+#   version the row's graph resolves anyway.
 # For root and dep, xz's MODULE.bazel changes here, after layout.sh has checked it is the entry's.
 #
 # Reads W (the probe's work folder: W/probe holds this file's neighbours), PIN_REGISTRY, and for
-# clang-cl BAZEL_LLVM and RULES_CC_FORCE (may be empty), from the environment.
+# clang-cl BAZEL_LLVM and RULES_CC_FORCE (may be empty), for mingw-gcc PLATFORMS_VERSION, from the
+# environment.
 set -eu
 [ $# = 3 ] || { echo "usage: toolchain.sh KIND ROLE DIR"; exit 2; }
 KIND=$1; ROLE=$2; D=$3
-case "$KIND" in msvc|apple|gnu|clang-cl|mingw) ;; *) echo "::error::toolchain.sh: unknown kind $KIND"; exit 2 ;; esac
+case "$KIND" in msvc|apple|gnu|clang-cl|mingw|mingw-gcc) ;; *) echo "::error::toolchain.sh: unknown kind $KIND"; exit 2 ;; esac
 case "$ROLE" in consumer|root|dep|test) ;; *) echo "::error::toolchain.sh: unknown role $ROLE"; exit 2 ;; esac
 [ -f "$D/MODULE.bazel" ] || { echo "::error::toolchain.sh: no MODULE.bazel in $D"; exit 2; }
 M="$D/MODULE.bazel"
@@ -93,4 +101,7 @@ fi
     echo "common --extra_execution_platforms=@llvm//platforms:windows_x86_64"
   fi
 } >> "$D/.bazelrc"
+if [ "$KIND" = mingw-gcc ]; then
+  bash "$W/probe/mingw_gcc.sh" wire "$D" "${PLATFORMS_VERSION:?PLATFORMS_VERSION is not set}"
+fi
 echo "toolchain.sh: $KIND, $ROLE: $D"
