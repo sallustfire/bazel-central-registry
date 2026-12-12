@@ -652,7 +652,7 @@ autoconf(
             requires = ["HAVE_SYS_UN_H"],
         ),
     ] + select({
-        # --with-tls=openssl. OpenSSL is a dependency in the build graph, so configure's checks of
+        # --with-tls=openssl. OpenSSL is a dependency in the build graph, so configure's results for
         # it are stated rather than probed.
         ":tls_openssl": [
             checks.AC_DEFINE("HAVE_OPENSSL_SSL_H"),
@@ -1463,69 +1463,4 @@ autoconf(
         "//libraries/libldap:__pkg__",
     ],
     deps = [":package_info"],
-)
-
-autoconf(
-    name = "regex_checks",
-    checks = select({
-        # MinGW-w64's and MSVC's C libraries have no <regex.h>, and no source built here includes
-        # it (librewrite, a slapd library, does). This is configure's answer where a POSIX regex
-        # library is installed.
-        "@platforms//os:windows": [checks.AC_DEFINE("HAVE_REGEX_H")],
-        "//conditions:default": [
-            checks.AC_TRY_COMPILE(
-                name = "ac_cv_header_regex_h",
-                code = utils.AC_LANG_PROGRAM(
-                    [
-                        utils.AC_INCLUDES_DEFAULT,
-                        "#if HAVE_SYS_TYPES_H",
-                        "#include <sys/types.h>",
-                        "#endif",
-                        "#include <regex.h>",
-                    ],
-                    "",
-                ),
-                compile_defines = ["HAVE_SYS_TYPES_H"],
-                define = "HAVE_REGEX_H",
-                error = "POSIX regex.h required.",
-            ),
-            # configure also searches -lregex and -lgnuregex. Neither is a dependency of this
-            # module, so regfree() must link from the C library.
-            checks.AC_TRY_LINK(
-                name = "ac_cv_search_regfree",
-                code = utils.AC_LANG_FUNC_LINK_TRY("regfree"),
-                error = "POSIX regex required.",
-                requires = ["HAVE_REGEX_H"],
-            ),
-            # OL_POSIX_REGEX runs this program, which can't run here. Linking it is the part
-            # decided here; POSIX decides the run: "^A" compiles as a basic regex and matches
-            # "ALL MATCH".
-            checks.AC_TRY_LINK(
-                name = "ol_cv_c_posix_regex",
-                code = utils.AC_LANG_PROGRAM(
-                    [
-                        "#include <sys/types.h>",
-                        "#include <regex.h>",
-                        "static char *pattern, *string;",
-                    ],
-                    [
-                        "int rc;",
-                        "regex_t re;",
-                        "pattern = \"^A\";",
-                        "if(regcomp(&re, pattern, 0)) {",
-                        "\treturn -1;",
-                        "}",
-                        "string = \"ALL MATCH\";",
-                        "rc = regexec(&re, string, 0, (void*)0, 0);",
-                        "regfree(&re);",
-                        "return rc;",
-                    ],
-                ),
-                error = "broken POSIX regex!",
-                requires = ["ac_cv_search_regfree"],
-            ),
-        ],
-    }),
-    visibility = ["//include:__pkg__"],
-    deps = [":configure"],
 )

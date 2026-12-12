@@ -192,8 +192,9 @@ cc_library(
     hdrs = [
         "ldap-int.h",
         "ldap-tls.h",
-        "ldap_thr_debug.h",
     ],
+    # threads.c includes it twice, the second time with LDAP_THREAD_IMPLEMENTATION defined.
+    textual_hdrs = ["ldap_thr_debug.h"],
     deps = [
         "//include:internal_hdrs",
         "//libraries/liblber:internal_hdrs",

@@ -93,7 +93,6 @@ autoconf_hdr(
     visibility = ["//:__subpackages__"],
     deps = [
         "//:configure",
-        "//:regex_checks",
     ],
 )
 
