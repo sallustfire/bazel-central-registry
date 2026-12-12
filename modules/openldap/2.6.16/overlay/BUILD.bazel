@@ -1560,9 +1560,9 @@ autoconf(
 )
 
 # openssl's crypto declares these as -defaultlib: linkopts. rules_cc_autoconf 0.35.0 through 0.39.0
-# passes cc_deps link flags to cl.exe ahead of /link, where cl.exe discards them, so on MSVC the link
-# check restates them; a check's own linkopts reach link.exe. Delete when the rules_cc_autoconf floor
-# carries the fix.
+# passes cc_deps link flags to the compiler driver ahead of /link, where cl.exe discards them, so on
+# MSVC-style toolchains the link check restates them as its own linkopts, which land inside /link.
+# Delete once the rules_cc_autoconf floor is a release that places cc_deps link flags inside /link.
 _SSL_CTX_SET_CIPHERSUITES_MSVC = checks.AC_TRY_LINK(
     name = "ac_cv_lib_ssl_SSL_CTX_set_ciphersuites",
     code = utils.AC_LANG_FUNC_LINK_TRY("SSL_CTX_set_ciphersuites"),
