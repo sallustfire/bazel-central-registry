@@ -1,4 +1,10 @@
-# Run 5: this branch, ci-probe/libexpat-2.11.0-linux, runs only what no earlier run of the fork has
+# Run 6: branch ci-probe/libexpat-2.11.0-linux-mend is run 5's commit (49000874266) with git's
+# users row moved into the presubmit's own ubuntu2204 image (in_image.sh) and the workflow renamed;
+# no other row changes. In run 5 that row never tested libexpat: GitHub's ubuntu-24.04 image has
+# Apache, git's HTTP tests start it and fail on files that git's overlay doesn't ship, and so the
+# draft and the control failed the same 33 tests. The presubmit's image has no Apache.
+#
+# Run 5: branch ci-probe/libexpat-2.11.0-linux runs only what no earlier run of the fork has
 # at this pin: Linux x86_64 on the floor 7.4.0, 9.3.3 and Bazel 10's candidate 10.0.0rc4, Linux Arm
 # on 9.3.3, and the "users" job, which builds the registry's five libexpat users against it. Run
 # 48943471070 (ci-probe/libexpat-2.11.0-xmlwf-run2, 9a9057e5) passed every other row at this same
@@ -62,7 +68,8 @@
 # The branch runs only on a push to a branch named ci-probe/libexpat-2.11.0*, uses no secret, and
 # its token can only read. Its one action from outside is GitHub's own upload-artifact, pinned by
 # commit, which keeps each row's action listing and the checks' output as a run artifact.
-name: libexpat 2.11.0 probe, run 5 (Linux x86_64 and Arm, users; Bazel 7.4.0, 9.3.3, 10.0.0rc4)
+# git's users row also pulls Bazel CI's public ubuntu2204 image, pinned by its digest (in_image.sh).
+name: libexpat 2.11.0 probe, run 6 (run 5 with git's users row in its presubmit's image; Linux x86_64 and Arm, users)
 
 on:
   push:
@@ -684,6 +691,10 @@ jobs:
   # presubmit's test_flags: without --@curl//:ssl_lib=openssl, git-http-push, git's one user of
   # libexpat, fails to link on OpenSSL and BoringSSL both, with any libexpat. A row that fails runs
   # again against the public registry alone, and stays red either way (users.sh).
+  # git's row runs inside the presubmit's own ubuntu2204 image, at the digest that bazelci.py names
+  # for it (in_image.sh): on the runner itself, ubuntu-24.04 with Apache installed, git's HTTP tests
+  # start Apache and 33 of them fail with any libexpat (run 49000874266), where the presubmit's
+  # image has no Apache and skips them.
   users:
     name: user ${{ matrix.user }} ${{ matrix.version }} (${{ matrix.kind }}${{ matrix.module_path && format(' {0}', matrix.module_path) || '' }}), Bazel ${{ matrix.bazel }}
     runs-on: ubuntu-24.04
@@ -698,7 +709,7 @@ jobs:
           - { user: teckit, version: "2.5.12.bcr.1", bazel: "9.3.3", kind: dep, module_path: "", targets: "@teckit//...", tests: "", flags: "", shell: "" }
           - { user: wayland, version: "1.24.0.bcr.1", bazel: "9.3.3", kind: dep, module_path: "", targets: "@wayland//:wayland_client @wayland//:wayland_cursor @wayland//:wayland_egl @wayland//:wayland_server", tests: "", flags: "", shell: "" }
           - { user: wayland, version: "1.24.0.bcr.1", bazel: "9.3.3", kind: module, module_path: "tests", targets: "//...", tests: "//...", flags: "", shell: "" }
-          - { user: git, version: "2.55.0.bcr.1", bazel: "9.3.3", kind: module, module_path: ".", targets: "", tests: "//...", flags: "--incompatible_strict_action_env --@curl//:ssl_lib=openssl", shell: "chmod +x t/bazel-test-wrapper.sh" }
+          - { user: git, version: "2.55.0.bcr.1", bazel: "9.3.3", kind: module, module_path: ".", targets: "", tests: "//...", flags: "--incompatible_strict_action_env --@curl//:ssl_lib=openssl", shell: "chmod +x t/bazel-test-wrapper.sh", image: "gcr.io/bazel-public/ubuntu2204@sha256:fb2ce7e6b5f2f91189ba0a8ad4ab6ef0dae06fdbfb5c68c12a1f9158b52990d9", image_os: "ubuntu 22.04" }
     defaults:
       run:
         shell: bash
@@ -715,6 +726,8 @@ jobs:
       USER_TESTS: ${{ matrix.tests }}
       USER_FLAGS: ${{ matrix.flags }}
       USER_SHELL: ${{ matrix.shell }}
+      IMAGE: ${{ matrix.image }}
+      IMAGE_OS: ${{ matrix.image_os }}
       EXPECT: pass
     steps:
       - name: Fetch this branch and the module branch by name (plain git, no token)
@@ -763,8 +776,20 @@ jobs:
             echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Build the user against libexpat 2.11.0 (users.sh)
-        run: bash "$W/probe/users.sh"
+      - name: Bazelisk for the presubmit's image, at the pinned release, checked
+        if: matrix.image
+        run: |
+          mkdir -p "$W/bin"
+          curl -fsSL --retry 3 -o "$W/bin/bazelisk" \
+            "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-linux-amd64"
+          GOT="$(sha256sum "$W/bin/bazelisk" | cut -d' ' -f1)"
+          [ "$GOT" = "$BAZELISK_SHA256_LINUX_AMD64" ] || { echo "::error::bazelisk-linux-amd64 has SHA-256 $GOT, expected $BAZELISK_SHA256_LINUX_AMD64"; exit 1; }
+          chmod +x "$W/bin/bazelisk"
+          echo "BAZELISK=$W/bin/bazelisk" >> "$GITHUB_ENV"
+
+      - name: Build the user against libexpat 2.11.0 (users.sh, or in_image.sh in the presubmit's image)
+        run: |
+          if [ -n "$IMAGE" ]; then bash "$W/probe/in_image.sh"; else bash "$W/probe/users.sh"; fi
 
       - name: Keep the build's output
         if: always()
