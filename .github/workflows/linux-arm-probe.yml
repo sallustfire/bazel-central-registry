@@ -1,15 +1,24 @@
-# A CI probe, not a module draft. It builds and tests htslib 1.25 as the fork's htslib-1.25 branch
-# has it (commit 560ae137: htscodecs bundled, Bazel 8.0.0 or newer), laid in on the registry's main
-# at ece87fc8 as if its pull request had merged (commit d13deffa), and samtools and bcftools 1.25
-# rebased onto that, on GitHub's Arm Linux runners (ubuntu-24.04-arm): GCC and GNU binutils for
-# aarch64 and glibc on Arm. The modules' presubmits list ubuntu2404_arm64, and
-# htslib carries Arm code that no other platform of its compiles this way: the bundled htscodecs'
-# rANS 32x16 NEON codec and its run-time check for it (getauxval on Linux, a fixed answer on
-# macOS), and htslib's NEON nibble2base, which it selects at start-up only where configure found
-# getauxval and constructor attributes. On Apple Silicon both build with Apple clang and take
-# macOS's branch. The ci-probe/linux-arm-1.25-on-d0e43f9e branch keeps the same rows at the tools'
-# heads before that rebase, and ci-probe/linux-arm-1.25 the earlier drafts, with htscodecs as a
-# module.
+# A CI probe, not a module draft. It builds and tests bcftools 1.25 on htslib 1.25 as the fork's
+# htslib-1.25 branch has it (commit 560ae137: htscodecs bundled, Bazel 8.0.0 or newer), laid in on
+# the registry's main at ece87fc8 as if its pull request had merged (commit d13deffa), on GitHub's
+# Arm Linux runners (ubuntu-24.04-arm): GCC and GNU binutils for aarch64 and glibc on Arm. Its
+# bcftools carries the fix for the DEBUG define of apple_support's macOS toolchain (-UDEBUG in the
+# targets that compile a source naming DEBUG), which applies on every platform; this branch runs
+# that commit on Arm Linux, where nothing defines DEBUG, on the floor, 9.3.3 and 10.0.0rc4.
+#
+# Its parent branch, ci-probe/linux-arm-1.25-on-main-ece87fc8-bazel10, runs htslib, samtools and
+# bcftools at the same pins on Bazel 10.0.0rc4 but for bcftools, which it pins one commit earlier,
+# and ci-probe/linux-arm-1.25-on-main-ece87fc8 the same on 9.3.3 and 8.0.0. htslib and samtools
+# are unchanged here, so this branch runs bcftools' rows alone.
+#
+# What follows describes all three modules; only bcftools' rows run here. The modules' presubmits
+# list ubuntu2404_arm64, and htslib carries Arm code that no other platform of its compiles this
+# way: the bundled htscodecs' rANS 32x16 NEON codec and its run-time check for it (getauxval on
+# Linux, a fixed answer on macOS), and htslib's NEON nibble2base, which it selects at start-up only
+# where configure found getauxval and constructor attributes. On Apple Silicon both build with Apple
+# clang and take macOS's branch. The ci-probe/linux-arm-1.25-on-d0e43f9e branch keeps the same rows
+# at the tools' heads before that rebase, and ci-probe/linux-arm-1.25 the earlier drafts, with
+# htscodecs as a module.
 #
 # Each job is one row of a module's own presubmit.yml on ubuntu2404_arm64: its run_tests task, with
 # that task's flags and targets, then its bcr_test_module task. One extra row builds htslib with
@@ -17,14 +26,13 @@
 # registry is the module branch's commit, pinned below, read over HTTPS ahead of the public
 # registry, as the registry's own presubmit and any consumer would read it. No htscodecs registry
 # is read: this htslib needs none, and each row checks that no htscodecs module is in its graph.
-# The pins are the macOS probe's on ci-probe/macos-1.25-on-main-ece87fc8-bazel10, so both probes
-# test the same three modules.
+# The pins are the macOS probe's on ci-probe/macos-1.25-on-main-ece87fc8-bazel10-apple-debug, so
+# both probes test the same bcftools.
 #
-# Bazel is pinned to 10.0.0rc4, the newest release candidate of Bazel 10 when this was written. Its
-# parent branch, ci-probe/linux-arm-1.25-on-main-ece87fc8, runs the same rows at the same pins on
-# Bazel 9.3.3 and 8.0.0; this branch runs them on Bazel 10 alone, and the parent's results stay
-# where they are. Test timeouts are the modules' own, as the registry runs them;
-# the Test step lists each test's time so the margin to its limit shows. The job limit, 180
+# Bazel is pinned to 8.0.0, bcftools' declared floor, 9.3.3, the newest release on the 9.x track,
+# and 10.0.0rc4, the newest release candidate of Bazel 10, as the two parent branches pin them; the
+# parents' results stay where they are. Test timeouts are the modules' own, as the registry runs
+# them; the Test step lists each test's time so the margin to its limit shows. The job limit, 180
 # minutes, leaves room for the slowest row (bcftools: BoringSSL, curl and its test script).
 #
 # It sits on a branch of its own, made from the fork's main with this one file added, so it shares
@@ -33,23 +41,23 @@
 # it, and a re-run of an older one waits too rather than cancelling the newer. No workflow from main
 # runs on such a push. It uses no secret, and its token can only read (the last job also reads this
 # run's list of jobs).
-name: Linux Arm probe on Bazel 10.0.0rc4, registry main ece87fc8 (htslib, samtools, bcftools 1.25)
+name: Linux Arm probe on Bazel 8.0.0, 9.3.3 and 10.0.0rc4, registry main ece87fc8 (bcftools 1.25 with the DEBUG fix)
 
 on:
   push:
     branches:
-      - ci-probe/linux-arm-1.25-on-main-ece87fc8-bazel10
+      - ci-probe/linux-arm-1.25-on-main-ece87fc8-bazel10-apple-debug
 
 permissions:
   contents: read
 
 concurrency:
-  group: linux-arm-probe-on-main-ece87fc8-bazel10-${{ github.ref }}
+  group: linux-arm-probe-on-main-ece87fc8-bazel10-apple-debug-${{ github.ref }}
   cancel-in-progress: false
 
 env:
   # The registry commits under test, pinned, the same three that the macOS probe pins, and the same
-  # as the parent branch's.
+  # as the parent branch's but for bcftools.
   # All three sit on the registry's main (bazelbuild/bazel-central-registry) at ece87fc8.
   # d13deffa is a CI base for this fork, not for the registry: main at ece87fc8 with the htslib 1.25
   # entry of this fork's htslib-1.25 branch at 560ae137, the head of its registry pull request,
@@ -73,8 +81,10 @@ env:
   # raised to Bazel 8.0.0, its plugins flag at bazel_skylib's default scope, its smoke tests as
   # launcher cc_tests, and test.pl's copied tree without its own files:
   # bcftools-1.25-on-d0e43f9e-windows-script-tests' 14 commits (to 589e75e2) replayed, then one
-  # that changes only a comment. Read alone, as samtools'.
-  BCFTOOLS_REGISTRY_COMMIT: 128281c4e303d13d0cbb62aa3cc701e7c58cdc0e
+  # that changes only a comment. Read alone, as samtools'. Then one commit (on the new branch
+  # bcftools-1.25-on-main-ece87fc8-apple-debug, over 128281c4, the parent's pin): -UDEBUG in the
+  # copts of the targets that compile a source naming DEBUG, against apple_support's -DDEBUG.
+  BCFTOOLS_REGISTRY_COMMIT: a405d9da79a23834a24f0c4c568ce34993464428
   # Bazelisk, always this release, checked against these SHA-256 sums (amd64 only for a run of the
   # step scripts off a runner).
   BAZELISK_VERSION: v1.28.1
@@ -89,15 +99,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [htslib, samtools, bcftools]
+        # htslib's and samtools' rows passed at the same pins on the parent branches.
+        module: [bcftools]
         runner: [ubuntu-24.04-arm]
-        # Bazel 10's newest release candidate when this was written (releases.bazel.build lists rc1
-        # to rc4 under 10.0.0, and no final release). 9.3.3 and 8.0.0 run on the parent branch.
-        bazel: ["10.0.0rc4"]
+        # bcftools' declared floor, the newest 9.x release, and Bazel 10's newest release candidate
+        # when this was written (releases.bazel.build lists rc1 to rc4 under 10.0.0, and no final
+        # release).
+        bazel: ["8.0.0", "9.3.3", "10.0.0rc4"]
         flags: [defaults]
-        # Every flag false, as htslib's presubmit's x86-only flags_off task.
-        include:
-          - { module: htslib, runner: ubuntu-24.04-arm, bazel: "10.0.0rc4", flags: flags-off }
     defaults:
       run:
         shell: bash
