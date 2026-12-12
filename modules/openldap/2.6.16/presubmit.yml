@@ -22,8 +22,8 @@ tasks:
       - "@openldap//..."
     test_targets:
       - "@openldap//..."
-  # The one flag at its non-default value. Only this job builds the module's own targets with
-  # tls=no; bcr_test's *_tls_no tests reach that arm through a transition on every bcr_test row.
+  # The one flag at its non-default value. Only this job builds all of @openldap//... with tls=no;
+  # bcr_test's *_tls_no tests reach that arm through a transition on every bcr_test row.
   flags_non_default:
     name: "Build/test with every flag non-default"
     platform: ubuntu2404
