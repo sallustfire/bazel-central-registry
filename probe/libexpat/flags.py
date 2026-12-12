@@ -3,8 +3,13 @@
 
     python3 -I flags.py AQUERY_JSON KIND
 
-AQUERY_JSON is `bazel aquery --include_param_files --output=jsonproto` of the C compiles under
-@libexpat//:libexpat and @libexpat//tests:runtests. KIND is the toolchain the row runs:
+AQUERY_JSON is `bazel aquery --features=-compiler_param_file --include_param_files
+--output=jsonproto` of the C compiles under @libexpat//:libexpat and @libexpat//tests:runtests.
+Bazel's cl.exe toolchain (rules_cc's msvc_x64) enables compiler_param_file, so a compile passes
+cl.exe only "@<object>.params"; Bazel 7.4.0 and 9.3.3 list no param file for a C++ compile, even
+with --include_param_files, so the listing shows neither source nor settings (Bazel 10.0.0rc4
+expands it). With the feature off the same arguments are listed inline. A compile that still names
+an unlisted param file is reported, never skipped. KIND is the toolchain the row runs:
 
 - msvc: Microsoft's cl.exe, Bazel's default Windows toolchain. Every compile of the module carries
   XML_STATIC (else expat_external.h declares the API __declspec(dllimport) and a dependent's link
@@ -22,7 +27,8 @@ compile; :libexpat and :testpat compile the same sources. The GNU flags are conf
 
 Only compiles in the target configuration count; the exec configuration builds
 rules_cc_autoconf's own tools. Exit 0 when all hold, 1 when one doesn't, 2 on a usage error or a
-listing with no compile of the module.
+listing it can't read: no compile of one of the three targets, or a compile whose arguments are in
+a param file the listing doesn't expand. Every problem found prints before any exit.
 """
 import collections
 import json
@@ -72,27 +78,44 @@ def main(argv):
         print(__doc__.strip().splitlines()[2].strip())
         return 2
     path, kind = argv
-    with open(path, encoding="utf-8") as f:
-        d = json.load(f)
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError) as e:
+        print("flags: CAN'T READ the listing %s: %s" % (path, e))
+        return 2
     cfg = {c["id"]: c for c in d.get("configuration", [])}
     tgt = {t["id"]: t["label"] for t in d.get("targets", [])}
     bad = []
     seen = collections.defaultdict(set)
     count = collections.Counter()
     tools = collections.Counter()
+    unread = collections.Counter()
+    unread_eg = {}
+    listing = collections.Counter()
     for a in d.get("actions", []):
         c = cfg[a["configurationId"]]
+        listing["%s %s%s" % (tgt[a["targetId"]], c.get("mnemonic", "?"),
+                             " (tool)" if c.get("isTool") else "")] += 1
         if c.get("isTool") or "-exec" in c.get("mnemonic", ""):
             continue
         repo, target = repo_and_target(tgt[a["targetId"]])
         if repo != "libexpat" or target not in (LIB, TESTLIB, TESTS):
             continue
         args = list(a.get("arguments") or [])
+        listed = set()
         for pf in a.get("paramFiles", []):
             args += pf.get("arguments", [])
+            listed.add(pf.get("execPath", "").replace("\\", "/"))
+        hidden = [x for x in args if x.startswith("@") and x[1:].replace("\\", "/") not in listed]
+        if hidden:
+            unread[target] += 1
+            if unread[target] == 1:
+                unread_eg[target] = " ".join(args)
+            continue
         src = source(args)
         if not src:
-            bad.append("%s: a compile names no source file" % target)
+            bad.append("%s: a compile names no source file: %s" % (target, " ".join(args)))
             continue
         # external/libexpat+/lib/x.c, or a copy at bazel-out/<cfg>/bin/external/libexpat+/lib/x.c
         m = re.search(r"(?:^|/)libexpat[+~][^/]*/(.+)$", src)
@@ -125,10 +148,27 @@ def main(argv):
                 bad.append("%s: not the hermetic clang: %s" % (what, prog))
             if target_triple(args) != TRIPLE:
                 bad.append("%s: not for %s: %s" % (what, TRIPLE, target_triple(args)))
+    unusable = []
     for t in (LIB, TESTLIB, TESTS):
-        if not count[t]:
-            print("flags: no compile of @libexpat%s in the listing" % t)
-            return 2
+        if unread[t]:
+            unusable.append("%d compile(s) of @libexpat%s pass their arguments in a param file the "
+                            "listing doesn't expand (aquery needs --features=-compiler_param_file), "
+                            "e.g. %s" % (unread[t], t, unread_eg[t]))
+        if not count[t] and not unread[t]:
+            unusable.append("no compile of @libexpat%s in the listing" % t)
+    if unusable:
+        print("flags: %s; compiles read: %s; by %s" % (
+            kind, ", ".join("@libexpat%s %d" % (t, count[t]) for t in (LIB, TESTLIB, TESTS)),
+            ", ".join("%s %d" % kv for kv in sorted(tools.items())) or "none"))
+        print("flags: the listing holds %d action(s)%s" % (
+            sum(listing.values()), "".join("\nflags:   %s: %d" % kv for kv in sorted(listing.items()))))
+        for b in bad:
+            print("flags: FAIL, " + b)
+        for u in unusable:
+            print("flags: CAN'T READ, " + u)
+        print("flags: CAN'T READ the listing, %d reason(s), %d other problem(s)" % (
+            len(unusable), len(bad)))
+        return 2
     rand_s = "lib/random_rand_s.c"
     if kind in ("msvc", "mingw") and rand_s not in seen[LIB]:
         bad.append("%s: %s not compiled on Windows" % (LIB, rand_s))
@@ -151,4 +191,13 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    # Exit 1 means a setting is wrong, so an unexpected failure must not exit 1 as Python's default
+    # does: a planted fault would count as caught.
+    try:
+        rc = main(sys.argv[1:])
+    except Exception:
+        import traceback
+        traceback.print_exc(file=sys.stdout)
+        print("flags: CAN'T READ the listing: flags.py failed")
+        rc = 2
+    sys.exit(rc)
