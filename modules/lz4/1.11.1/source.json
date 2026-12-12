@@ -5,9 +5,9 @@
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
         "BUILD.bazel": "sha256-P8aF5XKC2ObkUEG1w/hCuuZYBg2Ynp6kSjzzTXLohXk=",
-        "MODULE.bazel": "sha256-yBtW/yQx3Z+AZOi3EyD1zo4+Be7IYqaG0lDw0ZfE4H8=",
+        "MODULE.bazel": "sha256-n/7/3eqbmPM+K/nHtEsLiSuVfebTYNyR8Ew4uGTKoWM=",
         "bcr_test/BUILD.bazel": "sha256-hVV/iLbtG7dQVRuS3S7VeHCbpIfZ6efh7066CnMLwp8=",
-        "bcr_test/MODULE.bazel": "sha256-wy+6Qm/Lw7u+Rfj6A87mW2lMCAPhoG8zb2HdK39kvGk=",
+        "bcr_test/MODULE.bazel": "sha256-Xk41SFjPjrqXgJT1tP2T0pGMIvA8BfYwacP5lSrBAao=",
         "bcr_test/frame_only_test.c": "sha256-y3MLuFruJ8R5JWKyS2Nb0mGsDerU7X5LMt9Vb4Oxf4I=",
         "bcr_test/header_spellings_test.c": "sha256-0d+GmMa7HRNxaNeP14gSw1bMgMUkOOEnc3JpXVdxrrs=",
         "bcr_test/round_trip_test.c": "sha256-9Swx63XnuoppUxOWkUA71tiZSv/9puFqNfk6VF3a5QQ=",

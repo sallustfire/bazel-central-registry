@@ -1,5 +1,5 @@
 bazel_dep(name = "lz4")
-bazel_dep(name = "rules_cc", version = "0.2.8")
+bazel_dep(name = "rules_cc", version = "0.0.10")
 
 local_path_override(
     module_name = "lz4",
