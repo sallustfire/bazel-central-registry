@@ -1,0 +1,54 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# The CI probe's consumer of snappy 1.3.1 (not part of the module).
+
+# The C++ API through @snappy, the C API through @snappy//:snappy-c.
+cc_test(
+    name = "quote",
+    srcs = ["quote.cc"],
+    deps = [
+        "@snappy",
+        "@snappy//:snappy-c",
+    ],
+)
+
+# The same program through @snappy//:snappy, the label @snappy stands for.
+cc_test(
+    name = "quote_full_label",
+    srcs = ["quote.cc"],
+    deps = [
+        "@snappy//:snappy",
+        "@snappy//:snappy-c",
+    ],
+)
+
+# The angle form: <snappy.h>, <snappy-sinksource.h> and <snappy-c.h>.
+cc_test(
+    name = "angle",
+    srcs = ["angle.cc"],
+    deps = [
+        "@snappy",
+        "@snappy//:snappy-c",
+    ],
+)
+
+# The generated config.h and snappy-stubs-public.h as this toolchain compiles them, against what
+# the module's selects promise for this platform and compiler (fails to compile otherwise).
+cc_test(
+    name = "config_check",
+    srcs = ["config_check.cc"],
+    deps = [
+        "@snappy//:config",
+        "@snappy//:snappy-stubs-public",
+    ],
+)
+
+# Planted fault for layering_check: includes snappy.h but names only @snappy//:snappy-c, which
+# reaches :snappy only as its own dependency. layering_check must refuse it.
+cc_binary(
+    name = "planted_layering",
+    srcs = ["planted.cc"],
+    tags = ["manual"],
+    deps = ["@snappy//:snappy-c"],
+)

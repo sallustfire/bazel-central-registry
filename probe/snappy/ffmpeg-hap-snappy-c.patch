@@ -1,0 +1,15 @@
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -1316,7 +1316,11 @@
+         "//:avcodec_webp_is_used": ["@libwebp"],
+         "//conditions:default": [],
+     }) + select({
+-        "//:avcodec_snappy_is_used": ["@snappy"],
++        "//:avcodec_snappy_is_used": [
++            "@snappy",
++            # hapenc.c includes snappy-c.h and calls snappy_compress.
++            "@snappy//:snappy-c",
++        ],
+         "//conditions:default": [],
+     }) + select({
+         "//:avcodec_libvpx_is_used": ["@libvpx"],
