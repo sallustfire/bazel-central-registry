@@ -345,10 +345,13 @@ sh_test(
     data = _CLI_TEST_DATA,
 )
 
-# test-frameMT-quick: frameMT and frameMT-nomt must print the same digest.
+# test-frameMT-quick: frameMT and frameMT-nomt must print the same digest. Built unoptimised, as
+# Bazel's default mode builds it, it takes two to three minutes on fast machines, and it once ran
+# past the medium size's five-minute timeout on an Intel Mac: so a long timeout, 15 minutes.
 sh_test(
     name = "frame_mt_compare_test",
     size = "medium",
+    timeout = "long",
     srcs = [":cli_test_sh"],
     args = _CLI_TEST_ARGS + [
         "-c",

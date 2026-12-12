@@ -13,7 +13,7 @@
         "bcr_test/round_trip_test.c": "sha256-9Swx63XnuoppUxOWkUA71tiZSv/9puFqNfk6VF3a5QQ=",
         "bcr_test/xxhash_clash_test.c": "sha256-DFOEIPwnIgXhAfstNCM9DX8tqD87cqE6dK+K4w4Hjz4=",
         "programs/BUILD.bazel": "sha256-7fHQID1KNJlgS08dmrQ7Q4Uq3iBsBlOrdyAjdzSQYls=",
-        "tests/BUILD.bazel": "sha256-sXb8WXChqpUnhi44gwtKZs1X3ZfZynUFkQUd3N4umhs=",
+        "tests/BUILD.bazel": "sha256-1RWRBPGM4/r04byvuXZBmnO1nzZIzbEN/mU47tHirV4=",
         "tests/fullbench_copy_input.c": "sha256-63Bt7qgyH20uMgAZ3ngGSk5y9sZXM0T3gt6JKd95jM4="
     }
 }
