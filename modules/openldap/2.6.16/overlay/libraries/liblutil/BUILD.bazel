@@ -148,12 +148,11 @@ cc_library(
             "slapdmsg.h",
         ],
         "//conditions:default": ["detach.c"],
-    }) + [
-        # Outside :internal_hdrs so that only liblutil, whose sha1.c and passwd.c include it, carries
-        # its metadata.
+    }),
+    implementation_deps = [
+        "//include:internal_hdrs",
         "//include:sha1_headers",
     ],
-    implementation_deps = ["//include:internal_hdrs"],
     # configure's CLIENT_LIBS: uuid.c calls UuidCreate, UuidToString and RpcStringFree on Windows.
     linkopts = select({
         "//:msvc_cl": ["rpcrt4.lib"],

@@ -19,10 +19,7 @@ cc_library(
         # $(@PLAT@_SRCS): configure.ac sets PLAT to NT for MinGW and MSVC, UNIX otherwise.
         "@platforms//os:windows": ["nt_err.c"],
         "//conditions:default": ["stdio.c"],
-    }) + [
-        "lber-int.h",
-        ":version_c",
-    ],
+    }) + [":version_c"],
     hdrs = [
         "//include:lber.h",
         "//include:lber_types_h",
@@ -30,6 +27,7 @@ cc_library(
     ],
     implementation_deps = [
         ":configure_libs",
+        ":internal_hdrs",
         "//include:internal_hdrs",
     ],
     # configure's LIBS, where its winsock search puts -lws2_32 on MinGW. configure skips that search
@@ -48,9 +46,11 @@ cc_library(
     visibility = ["//:__subpackages__"],
 )
 
-exports_files(
-    ["lber-int.h"],
+cc_library(
+    name = "internal_hdrs",
+    hdrs = ["lber-int.h"],
     visibility = ["//libraries/libldap:__pkg__"],
+    deps = ["//include:internal_hdrs"],
 )
 
 autoconf_linkopts(

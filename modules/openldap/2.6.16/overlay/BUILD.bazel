@@ -42,18 +42,6 @@ package_metadata(
     ],
 )
 
-license(
-    name = "ucdata_license",
-    kind = "@package_metadata//licenses/spdx:MIT",
-    text = "libraries/liblunicode/ucdata/LICENSE.ucdata",
-)
-
-package_metadata(
-    name = "ucdata_metadata",
-    attributes = [":ucdata_license"],
-    purl = "pkg:generic/ucdata@2.4",  # UCDATA_VERSION in ucdata.h
-)
-
 # --with-tls. configure's other values: auto and yes resolve to openssl where OpenSSL is found; gnutls
 # has no registry module.
 string_flag(
@@ -78,38 +66,10 @@ alias(
     visibility = ["//visibility:public"],
 )
 
-filegroup(
-    name = "ucdata_headers",
-    srcs = ["libraries/liblunicode/ucdata/ucdata.h"],
-    applicable_licenses = [
-        ":package_metadata",
-        ":ucdata_metadata",
-    ],
-    visibility = ["//include:__pkg__"],
-)
-
 config_setting(
     name = "tls_openssl",
     flag_values = {":tls": "openssl"},
     visibility = ["//libraries/libldap:__pkg__"],
-)
-
-config_setting(
-    name = "tls_openssl_msvc_cl",
-    constraint_values = ["@platforms//os:windows"],
-    flag_values = {
-        ":tls": "openssl",
-        "@rules_cc//cc/compiler:compiler": "msvc-cl",
-    },
-)
-
-config_setting(
-    name = "tls_openssl_clang_cl",
-    constraint_values = ["@platforms//os:windows"],
-    flag_values = {
-        ":tls": "openssl",
-        "@rules_cc//cc/compiler:compiler": "clang-cl",
-    },
 )
 
 config_setting(
@@ -199,9 +159,9 @@ _NETDB_INCLUDES = [
 ]
 
 # In configure.ac's order. Only the macros a client-side source reads are translated; the rest of
-# portable.hin, and every check whose answer only they need, is left out. Optional libraries other
-# than OpenSSL are not probed (Cyrus SASL, libfetch, GNU Pth, Solaris LWP): a probe would find
-# whatever the host has installed, and the build would not link it.
+# portable.hin, and every check whose answer only they need, is left out. Optional libraries are not
+# probed (Cyrus SASL, libfetch, GNU Pth, Solaris LWP): a probe would find whatever the host has
+# installed, and the build would not link it.
 autoconf(
     name = "configure",
     checks = [
@@ -691,7 +651,16 @@ autoconf(
             "LDAP_PF_LOCAL",
             requires = ["HAVE_SYS_UN_H"],
         ),
-
+    ] + select({
+        # --with-tls=openssl. OpenSSL is a dependency in the build graph, so configure's checks of
+        # it are stated rather than probed.
+        ":tls_openssl": [
+            checks.AC_DEFINE("HAVE_OPENSSL_SSL_H"),
+            checks.AC_DEFINE("HAVE_OPENSSL"),
+            checks.AC_DEFINE("HAVE_TLS"),
+        ],
+        "//conditions:default": [],
+    }) + [
         # OL_NT_THREADS. configure tries NT threads first and skips POSIX threads where they link.
         checks.AC_CHECK_FUNC("_beginthread"),
         checks.AC_DEFINE(
@@ -1498,146 +1467,65 @@ autoconf(
 
 autoconf(
     name = "regex_checks",
-    # MinGW-w64's and MSVC's C libraries have no <regex.h>; tre's POSIX API stands in.
-    cc_deps = select({
-        "@platforms//os:windows": ["@tre//:posix"],
-        "//conditions:default": [],
-    }),
-    checks = [
-        checks.AC_TRY_COMPILE(
-            name = "ac_cv_header_regex_h",
-            code = utils.AC_LANG_PROGRAM(
-                [
-                    utils.AC_INCLUDES_DEFAULT,
-                    "#if HAVE_SYS_TYPES_H",
-                    "#include <sys/types.h>",
-                    "#endif",
-                    "#include <regex.h>",
-                ],
-                "",
-            ),
-            compile_defines = ["HAVE_SYS_TYPES_H"],
-            define = "HAVE_REGEX_H",
-            error = "POSIX regex.h required.",
-        ),
-        # configure also searches -lregex and -lgnuregex. Neither is a dependency of this module,
-        # so regfree() must link from the C library or cc_deps.
-        checks.AC_TRY_LINK(
-            name = "ac_cv_search_regfree",
-            code = utils.AC_LANG_FUNC_LINK_TRY("regfree"),
-            error = "POSIX regex required.",
-            requires = ["HAVE_REGEX_H"],
-        ),
-        # OL_POSIX_REGEX runs this program, which can't run here. Linking it is the part decided
-        # here; POSIX decides the run: "^A" compiles as a basic regex and matches "ALL MATCH".
-        checks.AC_TRY_LINK(
-            name = "ol_cv_c_posix_regex",
-            code = utils.AC_LANG_PROGRAM(
-                [
-                    "#include <sys/types.h>",
-                    "#include <regex.h>",
-                    "static char *pattern, *string;",
-                ],
-                [
-                    "int rc;",
-                    "regex_t re;",
-                    "pattern = \"^A\";",
-                    "if(regcomp(&re, pattern, 0)) {",
-                    "\treturn -1;",
-                    "}",
-                    "string = \"ALL MATCH\";",
-                    "rc = regexec(&re, string, 0, (void*)0, 0);",
-                    "regfree(&re);",
-                    "return rc;",
-                ],
-            ),
-            error = "broken POSIX regex!",
-            requires = ["ac_cv_search_regfree"],
-        ),
-    ],
-    visibility = ["//include:__pkg__"],
-    deps = [":configure"],
-)
-
-# openssl's crypto declares these as -defaultlib: linkopts. rules_cc_autoconf 0.35.0 through 0.39.0
-# passes cc_deps link flags to the compiler driver ahead of /link, where cl.exe discards them, so on
-# MSVC-style toolchains the link check restates them as its own linkopts, which land inside /link.
-# Delete once the rules_cc_autoconf floor is a release that places cc_deps link flags inside /link.
-_SSL_CTX_SET_CIPHERSUITES_MSVC = checks.AC_TRY_LINK(
-    name = "ac_cv_lib_ssl_SSL_CTX_set_ciphersuites",
-    code = utils.AC_LANG_FUNC_LINK_TRY("SSL_CTX_set_ciphersuites"),
-    define = "HAVE_OPENSSL",
-    error = "Could not locate TLS/SSL package",
-    linkopts = [
-        "-defaultlib:ws2_32.lib",
-        "-defaultlib:advapi32.lib",
-        "-defaultlib:user32.lib",
-        "-defaultlib:crypt32.lib",
-    ],
-    requires = ["ol_cv_openssl_version"],
-)
-
-# --with-tls. Of configure's other checks, only --enable-crypt's (a slapd option) link TLS_LIBS.
-autoconf(
-    name = "tls_checks",
-    cc_deps = select({
-        ":tls_openssl": [
-            "@openssl//:crypto",
-            "@openssl//:ssl",
-        ],
-        "//conditions:default": [],
-    }),
     checks = select({
-        ":tls_openssl": [
+        # MinGW-w64's and MSVC's C libraries have no <regex.h>, and no source built here includes
+        # it (librewrite, a slapd library, does). This is configure's answer where a POSIX regex
+        # library is installed.
+        "@platforms//os:windows": [checks.AC_DEFINE("HAVE_REGEX_H")],
+        "//conditions:default": [
             checks.AC_TRY_COMPILE(
-                name = "ac_cv_header_openssl_ssl_h",
+                name = "ac_cv_header_regex_h",
                 code = utils.AC_LANG_PROGRAM(
                     [
                         utils.AC_INCLUDES_DEFAULT,
-                        "#include <openssl/ssl.h>",
+                        "#if HAVE_SYS_TYPES_H",
+                        "#include <sys/types.h>",
+                        "#endif",
+                        "#include <regex.h>",
                     ],
                     "",
                 ),
-                define = "HAVE_OPENSSL_SSL_H",
-                error = "Could not locate TLS/SSL package",
+                compile_defines = ["HAVE_SYS_TYPES_H"],
+                define = "HAVE_REGEX_H",
+                error = "POSIX regex.h required.",
             ),
-            checks.AC_TRY_COMPILE(
-                name = "ol_cv_openssl_version",
+            # configure also searches -lregex and -lgnuregex. Neither is a dependency of this
+            # module, so regfree() must link from the C library.
+            checks.AC_TRY_LINK(
+                name = "ac_cv_search_regfree",
+                code = utils.AC_LANG_FUNC_LINK_TRY("regfree"),
+                error = "POSIX regex required.",
+                requires = ["HAVE_REGEX_H"],
+            ),
+            # OL_POSIX_REGEX runs this program, which can't run here. Linking it is the part
+            # decided here; POSIX decides the run: "^A" compiles as a basic regex and matches
+            # "ALL MATCH".
+            checks.AC_TRY_LINK(
+                name = "ol_cv_c_posix_regex",
                 code = utils.AC_LANG_PROGRAM(
                     [
-                        "#include <openssl/opensslv.h>",
-                        "#if OPENSSL_VERSION_NUMBER < 0x1010100fL",
-                        "#error \"OpenSSL is too old\"",
-                        "#endif",
+                        "#include <sys/types.h>",
+                        "#include <regex.h>",
+                        "static char *pattern, *string;",
                     ],
-                    "",
+                    [
+                        "int rc;",
+                        "regex_t re;",
+                        "pattern = \"^A\";",
+                        "if(regcomp(&re, pattern, 0)) {",
+                        "\treturn -1;",
+                        "}",
+                        "string = \"ALL MATCH\";",
+                        "rc = regexec(&re, string, 0, (void*)0, 0);",
+                        "regfree(&re);",
+                        "return rc;",
+                    ],
                 ),
-                error = "OpenSSL 1.1.1 or newer required",
-                requires = ["HAVE_OPENSSL_SSL_H"],
+                error = "broken POSIX regex!",
+                requires = ["ac_cv_search_regfree"],
             ),
         ],
-        "//conditions:default": [],
-    }) + select({
-        ":tls_openssl_clang_cl": [_SSL_CTX_SET_CIPHERSUITES_MSVC],
-        ":tls_openssl_msvc_cl": [_SSL_CTX_SET_CIPHERSUITES_MSVC],
-        ":tls_openssl": [
-            checks.AC_TRY_LINK(
-                name = "ac_cv_lib_ssl_SSL_CTX_set_ciphersuites",
-                code = utils.AC_LANG_FUNC_LINK_TRY("SSL_CTX_set_ciphersuites"),
-                define = "HAVE_OPENSSL",
-                error = "Could not locate TLS/SSL package",
-                requires = ["ol_cv_openssl_version"],
-            ),
-        ],
-        "//conditions:default": [],
-    }) + select({
-        ":tls_openssl": [
-            checks.AC_DEFINE(
-                "HAVE_TLS",
-                requires = ["HAVE_OPENSSL"],
-            ),
-        ],
-        "//conditions:default": [],
     }),
     visibility = ["//include:__pkg__"],
+    deps = [":configure"],
 )

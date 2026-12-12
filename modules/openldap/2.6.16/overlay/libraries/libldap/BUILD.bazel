@@ -157,11 +157,7 @@ cc_library(
         "account_usability.c",
         "avl.c",
         "tavl.c",
-        "ldap-int.h",
-        "ldap-tls.h",
-        "ldap_thr_debug.h",
         ":version_c",
-        "//libraries/liblber:lber-int.h",
     ],
     hdrs = [
         "//include:ldap.h",
@@ -172,6 +168,7 @@ cc_library(
         "//include:openldap.h",
     ],
     implementation_deps = [
+        ":internal_hdrs",
         ":lthread_libs",
         "//include:internal_hdrs",
     ] + select({
@@ -188,6 +185,19 @@ cc_library(
     strip_include_prefix = "/include",
     visibility = ["//:__subpackages__"],
     deps = ["//libraries/liblber:lber"],
+)
+
+cc_library(
+    name = "internal_hdrs",
+    hdrs = [
+        "ldap-int.h",
+        "ldap-tls.h",
+        "ldap_thr_debug.h",
+    ],
+    deps = [
+        "//include:internal_hdrs",
+        "//libraries/liblber:internal_hdrs",
+    ],
 )
 
 # configure's LTHREAD_LIBS. Its LIBS, the rest of upstream's link line besides TLS, comes through
@@ -249,13 +259,10 @@ cc_test(
 cc_test(
     name = "urltest_search",
     size = "small",
-    srcs = [
-        "ldap-int.h",
-        "urltest.c",
-        "//libraries/liblber:lber-int.h",
-    ],
+    srcs = ["urltest.c"],
     args = ["ldap://ldap1.example.net:6666/o=University%20of%20Michigan,c=US??sub?(cn=Babs%20Jensen)"],
     deps = [
+        ":internal_hdrs",
         ":ldap",
         "//include:internal_hdrs",
         "//libraries/liblber:lber",
@@ -266,13 +273,10 @@ cc_test(
 cc_test(
     name = "urltest_uppercase_scheme",
     size = "small",
-    srcs = [
-        "ldap-int.h",
-        "urltest.c",
-        "//libraries/liblber:lber-int.h",
-    ],
+    srcs = ["urltest.c"],
     args = ["LDAP://ldap1.example.com/c=GB?objectClass?ONE"],
     deps = [
+        ":internal_hdrs",
         ":ldap",
         "//include:internal_hdrs",
         "//libraries/liblber:lber",
@@ -283,13 +287,10 @@ cc_test(
 cc_test(
     name = "urltest_escaped_filter",
     size = "small",
-    srcs = [
-        "ldap-int.h",
-        "urltest.c",
-        "//libraries/liblber:lber-int.h",
-    ],
+    srcs = ["urltest.c"],
     args = ["ldap://ldap3.example.com/o=Babsco,c=US???(four-octet=%5c00%5c00%5c00%5c04)"],
     deps = [
+        ":internal_hdrs",
         ":ldap",
         "//include:internal_hdrs",
         "//libraries/liblber:lber",
@@ -300,13 +301,10 @@ cc_test(
 cc_test(
     name = "urltest_critical_extension",
     size = "small",
-    srcs = [
-        "ldap-int.h",
-        "urltest.c",
-        "//libraries/liblber:lber-int.h",
-    ],
+    srcs = ["urltest.c"],
     args = ["ldap:///??sub??!e-bindname=cn=Manager%2cdc=example%2cdc=com"],
     deps = [
+        ":internal_hdrs",
         ":ldap",
         "//include:internal_hdrs",
         "//libraries/liblber:lber",
@@ -318,13 +316,10 @@ cc_test(
 cc_test(
     name = "urltest_ldaps",
     size = "small",
-    srcs = [
-        "ldap-int.h",
-        "urltest.c",
-        "//libraries/liblber:lber-int.h",
-    ],
+    srcs = ["urltest.c"],
     args = ["ldaps:///"],
     deps = [
+        ":internal_hdrs",
         ":ldap",
         "//include:internal_hdrs",
         "//libraries/liblber:lber",
@@ -335,13 +330,10 @@ cc_test(
 cc_test(
     name = "urltest_ldapi",
     size = "small",
-    srcs = [
-        "ldap-int.h",
-        "urltest.c",
-        "//libraries/liblber:lber-int.h",
-    ],
+    srcs = ["urltest.c"],
     args = ["ldapi://%2Fusr%2Flocal%2Fvar%2Fldapi"],
     deps = [
+        ":internal_hdrs",
         ":ldap",
         "//include:internal_hdrs",
         "//libraries/liblber:lber",

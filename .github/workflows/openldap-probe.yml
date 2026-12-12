@@ -105,10 +105,14 @@ jobs:
           if [ -n "$P" ]; then
             grep -iE 'snprintf|vprintf|strn?casecmp|RETSIGTYPE' "$P" | grep -v '^ \*' > "$W/printf.txt" || true
             echo "::notice title=portable.h printf and strcasecmp lines::$(enc < "$W/printf.txt")"
-            # The four generated headers' digests and portable.h whole, to compare renders across commits.
+            # The four generated headers' digests, to compare renders across commits, and portable.h's
+            # preprocessor lines in pieces under the API's 4 KB annotation limit.
             (cd "$(dirname "$P")" && sha256sum portable.h lber_types.h ldap_features.h ldap_config.h) > "$W/hdrsum.txt" 2>&1 || true
             echo "::notice title=generated header sha256::$(enc < "$W/hdrsum.txt")"
-            echo "::notice title=portable.h::$(enc < "$P")"
+            grep -E '^#' "$P" | tr -d '\r' > "$W/defs.txt" || true
+            split -C 3800 -d "$W/defs.txt" "$W/defs."
+            n=$(ls "$W"/defs.[0-9]* | wc -l); i=0
+            for c in "$W"/defs.[0-9]*; do i=$((i+1)); echo "::notice title=portable.h preprocessor lines $i/$n::$(enc < "$c")"; done
           fi
           if [ "$RUNNER_OS" = Windows ]; then
             UCRT="$(ls -d "/c/Program Files (x86)/Windows Kits/10/Include/"*/ucrt | tail -1 || true)"
@@ -116,11 +120,6 @@ jobs:
           fi
           if [ "$rc" != 0 ]; then
             echo "::error title=@openldap//... exit $rc::$(diag "$W/root.txt")"
-            if grep -q 'tls_checks - ac_cv_lib_ssl_SSL_CTX_set_ciphersuites failed' "$W/root.txt"; then
-              $BZL build --action_env=RULES_CC_AUTOCONF_DEBUG=debug -- @openldap//:tls_checks > "$W/tlsdebug.txt" 2>&1 || true
-              cat "$W/tlsdebug.txt"
-              echo "::error title=tls_checks with RULES_CC_AUTOCONF_DEBUG=debug::$({ grep -E -A 150 '^ERROR.*ac_cv_lib_ssl_SSL_CTX_set_ciphersuites' "$W/tlsdebug.txt" || tail -n 60 "$W/tlsdebug.txt"; } | head -n 150 | cut -c1-400 | enc)"
-            fi
             exit 1
           fi
           OB="$($BZL info output_base | tr -d '\r')"

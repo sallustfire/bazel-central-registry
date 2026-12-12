@@ -26,14 +26,17 @@ filegroup(
     ],
 )
 
-filegroup(
+# Outside :internal_hdrs so that only liblutil, whose sha1.c and passwd.c include it, carries its
+# metadata.
+cc_library(
     name = "sha1_headers",
-    srcs = ["lutil_sha1.h"],
+    hdrs = ["lutil_sha1.h"],
     applicable_licenses = [
         "//:package_metadata",
         "//libraries/liblutil:sha1_metadata",
     ],
     visibility = ["//libraries/liblutil:__pkg__"],
+    deps = [":internal_hdrs"],
 )
 
 filegroup(
@@ -91,7 +94,6 @@ autoconf_hdr(
     deps = [
         "//:configure",
         "//:regex_checks",
-        "//:tls_checks",
     ],
 )
 
@@ -163,7 +165,6 @@ cc_library(
         "ldap_pvt.h",
         "ldap_pvt_thread.h",
         "ldap_pvt_uc.h",
-        ":queue_headers",
         "ldap_rq.h",
         "lutil.h",
         "lutil_hash.h",
@@ -176,9 +177,7 @@ cc_library(
         ":ldap_config_h",
         ":ldap_features_h",
         ":portable_h",
-        # ldap_pvt_uc.h includes ucdata.h as "../libraries/liblunicode/ucdata/ucdata.h", a path
-        # relative to this directory.
-        "//:ucdata_headers",
+        ":queue_headers",
     ],
     includes = ["."],
     visibility = [
@@ -187,4 +186,7 @@ cc_library(
         "//libraries/libldap:__pkg__",
         "//libraries/liblutil:__pkg__",
     ],
+    # ldap_pvt_uc.h includes ucdata.h as "../libraries/liblunicode/ucdata/ucdata.h", a path
+    # relative to this directory.
+    deps = ["//libraries/liblunicode:ucdata"],
 )
