@@ -64,9 +64,28 @@ exports_files(
     visibility = ["//libraries/libldap:__pkg__"],
 )
 
+# The UCRT has no strcasecmp or strncasecmp, which upstream calls unconditionally (configure does
+# not check for them). PHP's OpenLDAP build for MSVC maps them to _stricmp and _strnicmp at the
+# same place in portable.hin:
+# https://github.com/winlibs/openldap/commit/cf113260036927d2e00b2b8a7bc26dbe12b2ec59
+_MSVC_STRCASECMP = {
+    "#define RETSIGTYPE void\n": "\n".join([
+        "#define RETSIGTYPE void",
+        "",
+        "#define strncasecmp _strnicmp",
+        "#define strcasecmp _stricmp",
+        "",
+    ]),
+}
+
 autoconf_hdr(
     name = "portable_h",
     out = "portable.h",
+    substitutions = select({
+        "//:clang_cl": _MSVC_STRCASECMP,
+        "//:msvc_cl": _MSVC_STRCASECMP,
+        "//conditions:default": {},
+    }),
     template = "portable.hin",
     visibility = ["//:__subpackages__"],
     deps = [

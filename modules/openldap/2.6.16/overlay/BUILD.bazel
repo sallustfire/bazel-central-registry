@@ -99,6 +99,7 @@ config_setting(
     constraint_values = ["@platforms//os:windows"],
     flag_values = {"@rules_cc//cc/compiler:compiler": "msvc-cl"},
     visibility = [
+        "//include:__pkg__",
         "//libraries/liblber:__pkg__",
         "//libraries/liblutil:__pkg__",
     ],
@@ -109,6 +110,7 @@ config_setting(
     constraint_values = ["@platforms//os:windows"],
     flag_values = {"@rules_cc//cc/compiler:compiler": "clang-cl"},
     visibility = [
+        "//include:__pkg__",
         "//libraries/liblber:__pkg__",
         "//libraries/liblutil:__pkg__",
     ],

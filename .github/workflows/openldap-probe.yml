@@ -68,9 +68,10 @@ jobs:
           # diag <log>: each ERROR with the 25 lines after it (a failing action's own output), then
           # every cl/link diagnostic; capped below the ~64 KB annotation limit.
           cat > "$W/diag.sh" <<'DIAG'
+          enc() { tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}'; }
           diag() {
             { grep -E -A 25 '^ERROR' "$1"; echo '----'; grep -E '(fatal )?error [A-Z]*[0-9]+|LNK[0-9]+|FAILED|unresolved' "$1"; } \
-              | grep -v '^  *SET ' | head -n 170 | cut -c1-300 | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}'
+              | grep -v '^  *SET ' | head -n 170 | cut -c1-300 | enc
           }
           DIAG
           {
@@ -98,16 +99,26 @@ jobs:
           { $BZL build -- @openldap//... && $BZL test -- @openldap//...; } > "$W/root.txt" 2>&1 || rc=$?
           cat "$W/root.txt"
           echo "- @openldap//...: exit $rc; $(grep -E '^Executed' "$W/root.txt" | tail -1)" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$rc" != 0 ]; then
-            echo "::error title=@openldap//... exit $rc::$(diag "$W/root.txt")"
-            exit 1
-          fi
           BIN="$($BZL info bazel-bin | tr -d '\r')"
           [ "$RUNNER_OS" = Windows ] && BIN="$(cygpath -m "$BIN")"
-          P="$(ls "$BIN"/external/openldap[~+]/include/portable.h | head -1)"
-          echo "printf probes in $P:"
-          grep -E 'snprintf|vprintf' "$P" | tee "$W/printf.txt"
-          echo "- portable.h printf lines: $(grep -E '^#define' "$W/printf.txt" | tr '\n' ';')" >> "$GITHUB_STEP_SUMMARY"
+          P="$(ls "$BIN"/external/openldap[~+]/include/portable.h 2>/dev/null | head -1)"
+          if [ -n "$P" ]; then
+            grep -E 'snprintf|vprintf|strn?casecmp|RETSIGTYPE' "$P" | grep -v '^ \*' > "$W/printf.txt"
+            echo "::notice title=portable.h printf and strcasecmp lines::$(enc < "$W/printf.txt")"
+          fi
+          if [ "$RUNNER_OS" = Windows ]; then
+            UCRT="$(ls -d "/c/Program Files (x86)/Windows Kits/10/Include/"*/ucrt | tail -1)"
+            echo "::notice title=UCRT string.h case-insensitive compares ($UCRT)::$(grep -nE '\b(_?str(n)?i?casecmp|_stri?cmp|_strnicmp)\b *\(' "$UCRT/string.h" | enc)"
+          fi
+          if [ "$rc" != 0 ]; then
+            echo "::error title=@openldap//... exit $rc::$(diag "$W/root.txt")"
+            if grep -q 'tls_checks - ac_cv_lib_ssl_SSL_CTX_set_ciphersuites failed' "$W/root.txt"; then
+              $BZL build --action_env=RULES_CC_AUTOCONF_DEBUG=debug -- @openldap//:tls_checks > "$W/tlsdebug.txt" 2>&1
+              cat "$W/tlsdebug.txt"
+              echo "::error title=tls_checks with RULES_CC_AUTOCONF_DEBUG=debug::$(grep -E -A 150 '^ERROR.*ac_cv_lib_ssl_SSL_CTX_set_ciphersuites' "$W/tlsdebug.txt" | head -n 150 | cut -c1-400 | enc)"
+            fi
+            exit 1
+          fi
           OB="$($BZL info output_base | tr -d '\r')"
           [ "$RUNNER_OS" = Windows ] && OB="$(cygpath -m "$OB")"
           EXT="$(ls -d "$OB"/external/openldap[~+] | head -1)"

@@ -4,7 +4,7 @@
     "strip_prefix": "openldap-2.6.16",
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
-        "BUILD.bazel": "sha256-NDvGF7bpoZdnK/sdnIGI89v4O7jSkezGTYs7dX2x+CI=",
+        "BUILD.bazel": "sha256-ExoBaTfoI2vksfT9zjMEqZcYIuR6+SiIfEsJZXhaDqs=",
         "MODULE.bazel": "sha256-YLkQbXM5/IY0DjDxZLkfSkBsHl0mcq+NerfUg6yeLAY=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
         "bcr_test/BUILD.bazel": "sha256-ZnaCmIXFxP1TUy3mj6cJ7rPsaryCtIE34/PgQU0IR88=",
@@ -13,7 +13,7 @@
         "bcr_test/ldap_api_test.c": "sha256-30FvZpmK+4mmV6im+oK2ZT4LopIeLK6icb8WPQiMssY=",
         "bcr_test/tls_option_test.c": "sha256-sdfrdtBdVZVTctniPL6qZ/JpL3Qribq215D/WH5uEVw=",
         "clients/tools/BUILD.bazel": "sha256-SHFfct8Ws+7C93CIyvFW2OJl5DACk7LYqkORYmZxVEc=",
-        "include/BUILD.bazel": "sha256-z96HOEcw7PvjQIF3aGmHU4tthTwlC2QHbtls7L84z2U=",
+        "include/BUILD.bazel": "sha256-btzKRmPtx6ofDwVPZg0tVYuQ1njLAg4omIWJ//0S6Vg=",
         "include/LICENSE.queue": "sha256-MqD5iKIpi5LRx/se46lBUQ1vcpmofAAKVQRSn4XRttA=",
         "libraries/liblber/BUILD.bazel": "sha256-q3I+5yMyVNqRrfMpfDOnifcIPz8A6bnTx0O30g1lSio=",
         "libraries/libldap/BUILD.bazel": "sha256-DKYVKWSTJt8TqWUOmU8rGeWVrXg4j8O6KANqmvZdss0=",
