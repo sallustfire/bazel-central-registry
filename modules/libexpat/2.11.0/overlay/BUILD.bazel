@@ -1,0 +1,284 @@
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//purl:purl.bzl", "purl")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
+load("@rules_cc_autoconf//autoconf:autoconf_package_info.bzl", "autoconf_package_info")
+load("@rules_cc_autoconf//autoconf:autoconf_srcs.bzl", "autoconf_srcs")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
+
+license(
+    name = "license",
+    kind = "@package_metadata//licenses/spdx:MIT",
+    text = "COPYING",
+)
+
+package_metadata(
+    name = "package_metadata",
+    attributes = [":license"],
+    purl = purl.bazel(
+        module_name(),
+        module_version(),
+    ),
+    visibility = ["//visibility:public"],
+)
+
+license(
+    name = "siphash_license",
+    kind = "@package_metadata//licenses/spdx:CC0-1.0",
+    text = "LICENSE.siphash",
+)
+
+package_metadata(
+    name = "siphash_metadata",
+    attributes = [":siphash_license"],
+    purl = "pkg:generic/siphash",
+)
+
+filegroup(
+    name = "siphash_hdrs",
+    srcs = ["lib/siphash.h"],
+    applicable_licenses = [
+        ":siphash_metadata",
+        ":package_metadata",
+    ],
+)
+
+autoconf_package_info(
+    name = "package_info",
+    package_name = "expat",
+    aliases = {
+        "PACKAGE": "PACKAGE_TARNAME",
+        "VERSION": "PACKAGE_VERSION",
+    },
+    module_bazel = "MODULE.bazel",
+    package_bugreport = "https://github.com/libexpat/libexpat/issues",
+    strip_bcr_version = True,
+)
+
+# configure.ac's checks from AC_C_BIGENDIAN on, in its order, with the defaults of its switches:
+# each entropy source as probed, no /dev/urandom, 1024 bytes of context. Left out: AC_C_CONST, as
+# Expat requires C99, and the checks whose macros no source reads (the header checks, Libtool's,
+# the C++11 check and AC_FUNC_MMAP).
+autoconf(
+    name = "configure",
+    checks = [
+        # AC_C_BIGENDIAN runs a program where the headers don't settle it; the compiler's own byte
+        # order macro settles it here.
+        checks.AC_TRY_COMPILE(
+            name = "expat_cv_c_bigendian",
+            code = "\n".join([
+                "#if !(defined __BYTE_ORDER__ && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)",
+                "compile error",
+                "#endif",
+                "int main(void) { return 0; }",
+            ]),
+        ),
+        checks.AC_DEFINE(
+            "WORDS_BIGENDIAN",
+            requires = ["expat_cv_c_bigendian"],
+        ),
+        checks.AC_DEFINE_UNQUOTED(
+            "BYTEORDER",
+            condition = "expat_cv_c_bigendian",
+            if_false = "1234",
+            if_true = "4321",
+        ),
+        # The entropy probes are configure's own programs. They are named expat_cv_*, not ac_cv_*,
+        # so no toolchain answers them from a cached check of the same name with another program.
+        checks.AC_TRY_LINK(
+            name = "expat_cv_func_arc4random_buf",
+            code = "\n".join([
+                "#if ! defined(_DEFAULT_SOURCE)",
+                "# define _DEFAULT_SOURCE 1 /* for glibc */",
+                "#endif",
+                "#include <stdlib.h>",
+                "int main(void) {",
+                "  char dummy[123];",
+                "  arc4random_buf(dummy, 0U);",
+                "  return 0;",
+                "}",
+            ]),
+            define = "HAVE_ARC4RANDOM_BUF",
+        ),
+        checks.AC_TRY_LINK(
+            name = "expat_cv_func_arc4random",
+            code = "\n".join([
+                "#if ! defined(_DEFAULT_SOURCE)",
+                "# define _DEFAULT_SOURCE 1 /* for glibc */",
+                "#endif",
+                "#include <stdlib.h>",
+                "int main(void) {",
+                "   arc4random();",
+                "   return 0;",
+                "}",
+            ]),
+            define = "HAVE_ARC4RANDOM",
+        ),
+        checks.AC_TRY_LINK(
+            name = "expat_cv_func_getentropy",
+            code = "\n".join([
+                "#if defined(__APPLE__)",
+                "#  include <sys/random.h>",
+                "#else",
+                "#  if defined(__GLIBC__) && ! defined(_DEFAULT_SOURCE)",
+                "#    define _DEFAULT_SOURCE 1",
+                "#  endif",
+                "#  if ! defined(_GNU_SOURCE)",
+                "#    define _GNU_SOURCE 1 /* for musl */",
+                "#  endif",
+                "#  include <unistd.h>",
+                "#endif // ! defined(__APPLE__)",
+                "",
+                "int main(void) {",
+                "  return getentropy(NULL, 0U);",
+                "}",
+            ]),
+            define = "HAVE_GETENTROPY",
+        ),
+        checks.AC_TRY_LINK(
+            name = "expat_cv_func_getrandom",
+            code = "\n".join([
+                "#include <stdlib.h>  /* for NULL */",
+                "#include <sys/random.h>",
+                "int main(void) {",
+                "  return getrandom(NULL, 0U, 0U);",
+                "}",
+            ]),
+            define = "HAVE_GETRANDOM",
+        ),
+        checks.AC_TRY_LINK(
+            name = "expat_cv_syscall_getrandom",
+            code = "\n".join([
+                "#define _GNU_SOURCE",
+                "#include <stdlib.h>  /* for NULL */",
+                "#include <unistd.h>  /* for syscall */",
+                "#include <sys/syscall.h>  /* for SYS_getrandom */",
+                "int main(void) {",
+                "  syscall(SYS_getrandom, NULL, 0, 0);",
+                "  return 0;",
+                "}",
+            ]),
+            define = "HAVE_SYSCALL_GETRANDOM",
+        ),
+        # AC_TYPE_OFF_T, for xmlwf's file reader.
+        checks.AC_CHECK_TYPE("off_t"),
+        checks.AC_DEFINE_UNQUOTED(
+            "off_t",
+            "long int",
+            requires = ["!ac_cv_type_off_t"],
+        ),
+        checks.AC_DEFINE("XML_NS"),
+        checks.AC_DEFINE("XML_GE"),
+        checks.AC_DEFINE("XML_DTD"),
+        checks.AC_DEFINE_UNQUOTED(
+            "XML_CONTEXT_BYTES",
+            "1024",
+        ),
+    ],
+    deps = [":package_info"],
+)
+
+autoconf_hdr(
+    name = "expat_config_h",
+    out = "lib/expat_config.h",
+    template = "expat_config.h.in",
+    deps = [":configure"],
+)
+
+# The entropy sources lib/Makefile.am compiles where configure finds the call each one makes. Where
+# that probe fails, the copy here compiles to nothing. random_dev_urandom.c is never compiled, as
+# CMake leaves it out with its /dev/urandom fallback off, the default kept here.
+autoconf_srcs(
+    name = "entropy_srcs",
+    srcs = {
+        "lib/random_arc4random.c": "expat_cv_func_arc4random",
+        "lib/random_arc4random_buf.c": "expat_cv_func_arc4random_buf",
+        "lib/random_getentropy.c": "expat_cv_func_getentropy",
+        "lib/random_getrandom.c": "expat_cv_func_getrandom || expat_cv_syscall_getrandom",
+    },
+    deps = [":configure"],
+)
+
+cc_library(
+    name = "libexpat",
+    srcs = [
+        # libexpat_la_SOURCES (lib/Makefile.am), in its order: the four sources it always lists, then
+        # the entropy sources it lists by configure's findings, and the Windows one.
+        "lib/xcs.c",
+        "lib/xmlparse.c",
+        "lib/xmltok.c",
+        "lib/xmlrole.c",
+        ":entropy_srcs",
+    ] + select({
+        "@platforms//os:windows": ["lib/random_rand_s.c"],
+        "//conditions:default": [],
+    }),
+    # include_HEADERS (lib/Makefile.am), what upstream installs, served from an include root that
+    # holds them alone.
+    hdrs = [
+        ":expat_config_h",
+        "lib/expat.h",
+        "lib/expat_external.h",
+    ],
+    copts = select({
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        # configure's AM_CFLAGS for GCC and Clang that change the code: unwind tables, so a C++
+        # exception thrown by a handler can pass through Expat, and no type-based alias analysis,
+        # which 2.11.0's Changes call a risk of miscompilation at -O2, -O3 and -Os.
+        "//conditions:default": [
+            "-fexceptions",
+            "-fno-strict-aliasing",
+        ],
+    }),
+    # On Windows a dependent links the static library, so under MSVC and clang-cl expat_external.h
+    # must not declare the API __declspec(dllimport), or the link fails. CMake publishes the same
+    # define for its static library.
+    defines = select({
+        "@platforms//os:windows": ["XML_STATIC"],
+        "//conditions:default": [],
+    }),
+    implementation_deps = [":internal_hdrs"],
+    strip_include_prefix = "lib",
+    visibility = ["//visibility:public"],
+)
+
+# Not in the library's hdrs: a header there reaches every dependent's compile.
+cc_library(
+    name = "internal_hdrs",
+    hdrs = [
+        # EXTRA_DIST's headers (lib/Makefile.am) less those installed, then the entropy sources'.
+        "lib/ascii.h",
+        "lib/asciitab.h",
+        "lib/entities.h",
+        "lib/fallthrough.h",
+        "lib/hash_table.h",
+        "lib/iasciitab.h",
+        "lib/internal.h",
+        "lib/latin1tab.h",
+        "lib/memory_sanitizer.h",
+        "lib/nametab.h",
+        ":siphash_hdrs",
+        "lib/utf8tab.h",
+        "lib/winconfig.h",
+        "lib/xcs.h",
+        "lib/xmlrole.h",
+        "lib/xmltok.h",
+        "lib/xmltok_impl.h",
+        "lib/random_arc4random.h",
+        "lib/random_arc4random_buf.h",
+        "lib/random_getentropy.h",
+        "lib/random_getrandom.h",
+        "lib/random_rand_s.h",
+    ],
+    # The copies :entropy_srcs compiles sit in the output tree, so their own directory no longer
+    # holds the headers they include.
+    includes = ["lib"],
+    # xmltok.c includes them whole.
+    textual_hdrs = [
+        "lib/xmltok_impl.c",
+        "lib/xmltok_ns.c",
+    ],
+)
