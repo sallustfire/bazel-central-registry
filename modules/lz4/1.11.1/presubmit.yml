@@ -6,6 +6,12 @@ matrix:
     - ubuntu2404
     - ubuntu2404_arm64
     - windows
+  unix_platform:
+    - debian13
+    - macos
+    - macos_arm64
+    - ubuntu2404
+    - ubuntu2404_arm64
   bazel:
     - rolling
     - 9.x
@@ -13,11 +19,23 @@ matrix:
     # The declared floor.
     - 7.2.1
 tasks:
-  verify_targets:
-    name: Verify build targets
-    platform: ${{ platform }}
+  # The module's own tests, from upstream's suite. Threads default to on, in the library and the
+  # program.
+  run_tests:
+    name: Run test targets
+    platform: ${{ unix_platform }}
     bazel: ${{ bazel }}
     build_targets:
+      - "@lz4//..."
+    test_targets:
+      - "@lz4//..."
+  # Windows leaves out the command-line tests, which are upstream's POSIX shell scripts (sh_test).
+  # fullbench reads its input file through the runfiles tree.
+  run_tests_windows:
+    name: Run test targets
+    platform: windows
+    bazel: ${{ bazel }}
+    build_targets: &windows_build_targets
       - "@lz4//:lz4"
       - "@lz4//:lz4_file"
       - "@lz4//:lz4_frame"
@@ -25,21 +43,36 @@ tasks:
       - "@lz4//programs:lz4"
       - "@lz4//tests:checkFrame"
       - "@lz4//tests:datagen"
-  # Threads default to on, in the library and the program.
-  verify_targets_without_threads:
-    name: Verify build targets without threads
-    platform: ${{ platform }}
+    test_flags:
+      - "--enable_runfiles"
+      - "--test_lang_filters=-sh"
+      - "--build_tests_only"
+    test_targets:
+      - "@lz4//..."
+  run_tests_without_threads:
+    name: Run test targets without threads
+    platform: ${{ unix_platform }}
     bazel: ${{ bazel }}
-    build_flags:
+    build_flags: &without_threads
       - "--@lz4//:multithreading=false"
+    test_flags: *without_threads
     build_targets:
-      - "@lz4//:lz4"
-      - "@lz4//:lz4_file"
-      - "@lz4//:lz4_frame"
-      - "@lz4//:lz4_hc"
-      - "@lz4//programs:lz4"
-      - "@lz4//tests:checkFrame"
-      - "@lz4//tests:datagen"
+      - "@lz4//..."
+    test_targets:
+      - "@lz4//..."
+  run_tests_without_threads_windows:
+    name: Run test targets without threads
+    platform: windows
+    bazel: ${{ bazel }}
+    build_flags: *without_threads
+    build_targets: *windows_build_targets
+    test_flags:
+      - "--@lz4//:multithreading=false"
+      - "--enable_runfiles"
+      - "--test_lang_filters=-sh"
+      - "--build_tests_only"
+    test_targets:
+      - "@lz4//..."
   # The program's switch of 1.10.0.bcr.2 and earlier, alone, threads library and program.
   verify_targets_with_program_switch:
     name: Verify build targets with the program's threads switch
@@ -51,3 +84,37 @@ tasks:
     build_targets:
       - "@lz4//:lz4_frame"
       - "@lz4//programs:lz4"
+bcr_test_module:
+  module_path: bcr_test
+  matrix:
+    platform:
+      - debian13
+      - macos
+      - macos_arm64
+      - ubuntu2404
+      - ubuntu2404_arm64
+      - windows
+    bazel:
+      - rolling
+      - 9.x
+      - 8.x
+      # The declared floor.
+      - 7.2.1
+  tasks:
+    run_test_module:
+      name: Run test module
+      platform: ${{ platform }}
+      bazel: ${{ bazel }}
+      test_targets:
+        - "//..."
+    # A fresh clang: each public header must be reached through the target that declares it.
+    run_test_module_layering_check:
+      name: Run test module with layering_check
+      platform: ubuntu2404
+      bazel: ${{ bazel }}
+      environment:
+        CC: clang
+      test_flags:
+        - "--features=layering_check"
+      test_targets:
+        - "//..."
