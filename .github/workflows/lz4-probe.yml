@@ -1,11 +1,16 @@
-# Run 3: this branch, ci-probe/lz4-1.11.1-linux, runs only what no earlier run of the fork has at
-# this pin: Linux x86_64 on the floor 7.2.1, 9.3.3 and Bazel 10's candidate 10.0.0rc4, Linux Arm on
-# 9.3.3, and the "users" job, which builds the registry's lz4 users against it. Run 48944102400
-# (ci-probe/lz4-1.11.1-run2, dfa79901) passed every other row at this same pin: Windows cl.exe in
-# both modes, MinGW, macOS arm64 and Intel, Linux Arm on 7.2.1, 8.x and 10.0.0rc4. So the "mingw"
-# job is switched off here (if: false) and the probe matrix holds the four new rows alone. Unlike
-# the branches of runs 1 and 2, which sat on registry main ece87fc8, this one sits on the pinned
-# commit itself, and every job checks that it changes nothing there but the probe's own files.
+# Run 4: this branch, ci-probe/lz4-1.11.1-mingw-floor, runs only MinGW-w64 rows no earlier run of
+# the fork has:
+# - "mingw_gcc": MinGW-w64 on the floor Bazel 7.2.1, with Bazel's own MinGW-w64 GCC toolchain (MSYS2's
+#   GCC), because the hermetic toolchain can't load on any Bazel 7 (the job's comment says why);
+# - "mingw" on Bazel 8.4.0: the hermetic toolchain on the lowest Bazel that loads it. Measured on Linux
+#   with llvm 0.8.27: 8.0.0 and 8.1.0 stop at its MODULE.bazel (repo_name = None), 8.2.1 has no
+#   repository_ctx.repo_metadata, 8.3.0 needs --experimental_cc_static_library, 8.4.0 builds.
+# Run 48944102400 (ci-probe/lz4-1.11.1-run2, dfa79901) passed the "mingw" job's 8.x, 9.x and
+# 10.0.0rc4 rows at this same pin, and run 49000866059 (ci-probe/lz4-1.11.1-linux, 1be1c851) ran the
+# "probe" rows on Linux and the "users" job, so "probe" and "users" are switched off here (if: false)
+# and "mingw" holds the one new row. To run everything again, put the rows back and take the two
+# "if: false" lines out. This branch sits on ci-probe/lz4-1.11.1-linux, so on the pinned commit, and
+# every job but "mingw" checks that it changes nothing there but the probe's own files.
 #
 # A CI probe, not a module draft. It checks lz4 1.11.1 as the fork's lz4-1.11.1 branch has it (the
 # commit pinned below) where this fork's other checks can't reach:
@@ -49,6 +54,11 @@
 # clang ran every compile, and plants -pthread for Windows threads. The llvm module is in the graph
 # there, so its versions are recorded, not checked.
 #
+# The "mingw_gcc" job runs the same on the floor Bazel with Bazel's own MinGW-w64 GCC toolchain
+# (MSYS2's GCC, which mingw_gcc.sh installs and wires into each root), checks the floor's versions
+# of rules_cc and platforms in each graph, checks that MSYS2's GCC ran every compile
+# (gcc_compiles.py), and plants nothing. Its comment says why it exists and what it does not show.
+#
 # The "users" job builds each registry user of lz4 against 1.11.1, beside a control with today's
 # lz4 from the public registry (users.sh); the job's own comment says which and why.
 #
@@ -60,7 +70,7 @@
 # module file moved into the probe's folder still counts as a change to the module. It runs only on
 # a push to a branch named ci-probe/lz4-1.11.1*, uses no secret, and its token can only read. Its
 # one action from outside is GitHub's own upload-artifact, pinned by commit, in the users job.
-name: lz4 1.11.1 probe, run 3 (Linux x86_64 and Arm, users; Bazel 7.2.1, 9.3.3, 10.0.0rc4)
+name: lz4 1.11.1 probe, run 4 (MinGW-w64 GCC on Bazel 7.2.1, hermetic LLVM on 8.4.0)
 
 on:
   push:
@@ -108,6 +118,8 @@ env:
 jobs:
   probe:
     name: ${{ matrix.os }}, Bazel ${{ matrix.bazel }}, ${{ matrix.mode }}
+    # Run 4: off. Its rows ran at this pin in run 49000866059 (run 3).
+    if: false
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
@@ -364,15 +376,16 @@ jobs:
 
   mingw:
     name: windows MinGW-w64 (hermetic LLVM), Bazel ${{ matrix.bazel }}
-    # Run 3: off. It passed at this pin in run 48944102400.
-    if: false
     runs-on: windows-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        # The llvm module asks for Bazel 7.7.0 or later, so the floor 7.2.1 can't run here.
-        bazel: ["8.x", "9.x", "10.0.0rc4"]
+        # Run 4: 8.4.0 alone, the lowest Bazel that loads the llvm module (above). 8.x, 9.x and
+        # 10.0.0rc4 passed at this pin in run 48944102400. No Bazel 7 row: the llvm module asks for
+        # 7.7.0 or later, but no Bazel 7 has repository_ctx.repo_metadata, which every llvm version
+        # calls; the floor 7.2.1 has MinGW in the "mingw_gcc" job instead.
+        bazel: ["8.4.0"]
     defaults:
       run:
         shell: bash
@@ -563,6 +576,222 @@ jobs:
         working-directory: ${{ env.W }}
         run: bash "$W/probe/plants.sh" "$W/lz4-1.11.1" mingw
 
+  # Run 4. MinGW-w64 on the floor Bazel, with Bazel's own MinGW-w64 GCC toolchain. The hermetic
+  # toolchain of the "mingw" job can't run there: every llvm module version in the registry, 0.6.0 to
+  # 0.8.27, calls repository_ctx.repo_metadata in its toolchain extension, which no Bazel 7 release
+  # has (7.7.3: "'repository_ctx' value has no field or method 'repo_metadata'"), and 0.8.27's own
+  # MODULE.bazel stops 7.2.1 sooner ("parameter 'repo_name' got value of type 'NoneType'"). So this
+  # row takes the toolchain Bazel 7 itself defines for MinGW-w64, compiler "mingw-gcc", with MSYS2's
+  # GCC (mingw_gcc.sh). It goes through the same select() arms as the hermetic clang, which is
+  # neither msvc-cl nor clang-cl and is on @platforms//os:windows, with the floor's own graph
+  # (nothing lifts rules_cc or platforms). It is not the hermetic toolchain: GCC and GNU ld, not
+  # clang and lld, and MSYS2's mingw-w64 headers and C runtime. The consumer, the module root and
+  # bcr_test/ each get the toolchain from mingw_gcc.sh, as each is a root module in its own step;
+  # bcr_test/ reads the module root by local_path_override, so the module root's lines reach it too,
+  # which is harmless here: they name the one bazel_tools extension and register nothing.
+  mingw_gcc:
+    name: windows MinGW-w64 GCC (Bazel's own toolchain), Bazel ${{ matrix.bazel }}
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # The floor, and the versions Bazel resolves there for the consumer, the module root and
+        # bcr_test/ alike (measured on Linux with Bazel 7.2.1).
+        include:
+          - { bazel: "7.2.1", rules_cc: "0.0.10", platforms: "0.0.10" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      MODE: fastbuild
+      SH_FILTER: --test_lang_filters=-sh
+      WANT_RULES_CC: ${{ matrix.rules_cc }}
+      PLATFORMS_VERSION: ${{ matrix.platforms }}
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 4 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LZ4_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$LZ4_MODULE_BRANCH: $MOD (pinned: $LZ4_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$LZ4_REGISTRY_COMMIT" ] || { echo "::error::$LZ4_MODULE_BRANCH is at $MOD, not the pinned $LZ4_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$LZ4_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $LZ4_REGISTRY_COMMIT (within 4 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$LZ4_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/lz4/|\.github/workflows/lz4-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/lz4 "$W/probe"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "Probe commit: $GITHUB_SHA"
+          echo "Registry commit under test: $LZ4_REGISTRY_COMMIT"
+
+      - name: Fetch the module entry at the pinned commit (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$W/registry"
+          cd "$W/registry"
+          git -c core.autocrlf=false fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$LZ4_REGISTRY_COMMIT"
+          git -c core.autocrlf=false checkout -q FETCH_HEAD -- modules/lz4
+          ls -a modules/lz4/1.11.1/overlay
+
+      # Bazel's MinGW toolchain finds its GCC from BAZEL_SH (<MSYS2 root>/mingw64/bin), so here MSYS2's
+      # bash is required, not only preferred.
+      - name: Record the runner, bash and Bazel; install MSYS2's MinGW-w64 GCC
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          [ -x /c/msys64/usr/bin/bash.exe ] || { echo "::error::no MSYS2 at C:\\msys64: Bazel's MinGW toolchain needs it"; exit 1; }
+          SH='C:\msys64\usr\bin\bash.exe'
+          echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+          export BAZEL_SH="$SH"
+          echo "BAZEL_SH: $SH"
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          bazelisk version 2>/dev/null | grep -E "Bazelisk version|Build label" || true
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+          echo "N_TESTS=$LZ4_TESTS_NO_SH" >> "$GITHUB_ENV"
+          {
+            echo "### lz4 1.11.1, MinGW-w64 GCC (Bazel's own toolchain), Bazel $BL"
+            echo "- Registry commit: \`$LZ4_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          bash "$W/probe/mingw_gcc.sh" install
+
+      - name: Fetch the release tarball, check source.json, and lay the overlay in (the presubmit's module root)
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o lz4-1.11.1.tar.gz "$LZ4_TARBALL_URL"
+          GOT="$(sha256sum lz4-1.11.1.tar.gz | cut -d' ' -f1 | tr -d '\r')"
+          GOT="${GOT#\\}"
+          echo "sha256: $GOT"
+          [[ "$GOT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::sha256sum gave no sha256 digest"; exit 1; }
+          [ "$GOT" = "$LZ4_TARBALL_SHA256" ] || { echo "::error::lz4-1.11.1.tar.gz has sha256 $GOT, not $LZ4_TARBALL_SHA256"; exit 1; }
+          python3 -I probe/source_check.py registry/modules/lz4/1.11.1 lz4-1.11.1.tar.gz
+          tar -xzf lz4-1.11.1.tar.gz
+          cp -r registry/modules/lz4/1.11.1/overlay/. lz4-1.11.1/
+          cmp registry/modules/lz4/1.11.1/MODULE.bazel lz4-1.11.1/MODULE.bazel
+
+      # Each graph must be the floor's: rules_cc and platforms at the versions above and no other.
+      # The toolchain comes from bazel_tools and lifts nothing, and the platforms bazel_dep that
+      # mingw_gcc.sh adds where there is none (the consumer, bcr_test/) names the version Bazel
+      # resolves there anyway.
+      - name: Write a fresh consumer, and the toolchain for it, the module root and the test module
+        run: |
+          mkdir -p "$W/consumer"
+          cd "$W/consumer"
+          {
+            echo 'module(name = "lz4_mingw_gcc_probe_consumer")'
+            echo
+            echo 'bazel_dep(name = "lz4", version = "1.11.1")'
+          } > MODULE.bazel
+          : > BUILD.bazel
+          {
+            echo "common --registry=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LZ4_REGISTRY_COMMIT"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "build --verbose_failures"
+          } > .bazelrc
+          cp .bazelrc "$W/lz4-1.11.1/.bazelrc"
+          cp .bazelrc "$W/lz4-1.11.1/bcr_test/.bazelrc"
+          for d in "$W/consumer" "$W/lz4-1.11.1" "$W/lz4-1.11.1/bcr_test"; do
+            bash "$W/probe/mingw_gcc.sh" wire "$d" "$PLATFORMS_VERSION"
+          done
+          cat MODULE.bazel .bazelrc probe_platform/BUILD.bazel "$W/lz4-1.11.1/bcr_test/MODULE.bazel"
+          rc=0
+          bash "$W/probe/graph_versions.sh" consumer "$WANT_RULES_CC" || rc=1
+          (cd "$W/lz4-1.11.1" && bash "$W/probe/graph_versions.sh" module-root "$WANT_RULES_CC") || rc=1
+          (cd "$W/lz4-1.11.1/bcr_test" && bash "$W/probe/graph_versions.sh" bcr_test "$WANT_RULES_CC") || rc=1
+          for g in consumer module-root bcr_test; do
+            P="$(sed -n 's/^platforms@//p' "$W/versions-$g.txt" | tr '\n' ' ')"
+            [ "$P" = "$PLATFORMS_VERSION " ] || { echo "::error::$g: the graph holds platforms ${P:-(none)}, expected $PLATFORMS_VERSION alone"; rc=1; }
+          done
+          exit $rc
+
+      - name: Presubmit verify_targets, in its three settings
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL build $LZ4_TARGETS
+          $BZL build --@lz4//:multithreading=false $LZ4_TARGETS
+          $BZL build --@lz4//:multithreading=false --@lz4//programs:multithreading=true @lz4//:lz4_frame @lz4//programs:lz4
+
+      - name: Check lz4's registry files came from the pinned commit
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LZ4_REGISTRY_COMMIT/" lz4/1.11.1
+
+      # Every C compile of the library, the program and the test tools, in the target and the exec
+      # configuration, which on a Windows runner is Windows too, must be MSYS2's GCC: a Bazel that
+      # quietly fell back to cl.exe, or a GCC from elsewhere, fails here.
+      - name: Check MSYS2's GCC ran every compile (gcc_compiles.py)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          set -o pipefail
+          $BZL aquery --include_param_files --output=jsonproto \
+            "mnemonic('CppCompile', deps(${LZ4_TARGETS// / + }))" > "$W/aquery.json"
+          python3 -I "$W/probe/gcc_compiles.py" "$W/aquery.json" --require lz4 | tr -d '\r' | tee "$W/compiles.txt"
+          echo "- Compiles: $(tail -1 "$W/compiles.txt")" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The program in each setting, built and run once
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          set -o pipefail
+          $BZL build @lz4//tests:datagen
+          G="$($BZL cquery --output=files @lz4//tests:datagen 2>/dev/null | tr -d '\r')"
+          "$G" -g9MB > "$W/in.bin"
+          rc=0
+          for s in "default|multithread|" \
+                   "off|single-thread|--@lz4//:multithreading=false" \
+                   "old switch|multithread|--@lz4//:multithreading=false --@lz4//programs:multithreading=true"; do
+            name="${s%%|*}"; rest="${s#*|}"; want="${rest%%|*}"; flags="${rest#*|}"
+            $BZL build $flags @lz4//programs:lz4
+            P="$($BZL cquery $flags --output=files @lz4//programs:lz4 2>/dev/null | tr -d '\r')"
+            V="$("$P" -V 2>&1 | tr -d '\r')"
+            echo "$name: $V"
+            [[ "$V" == *" $want, "* ]] || { echo "::error::$name: lz4 -V says '$V', expected $want"; rc=1; }
+            "$P" -q -f -T4 "$W/in.bin" "$W/in.lz4" && "$P" -q -d -f "$W/in.lz4" "$W/out.bin" && cmp "$W/in.bin" "$W/out.bin" \
+              || { echo "::error::$name: frame round trip failed"; rc=1; }
+            "$P" -q -f -l -T4 "$W/in.bin" "$W/in.l.lz4" && "$P" -q -d -f "$W/in.l.lz4" "$W/out.l.bin" && cmp "$W/in.bin" "$W/out.l.bin" \
+              || { echo "::error::$name: legacy round trip failed"; rc=1; }
+            echo "- lz4 program, $name: $(echo "$V" | grep -oE '(multithread|single-thread)')" >> "$GITHUB_STEP_SUMMARY"
+          done
+          exit $rc
+
+      - name: Presubmit bcr_test_module (the module's tests, the module as the root), threads on and off
+        working-directory: ${{ env.W }}/lz4-1.11.1
+        run: |
+          rc=0
+          for s in "on|" "off|--@lz4//:multithreading=false"; do
+            name="${s%%|*}"; flags="${s#*|}"
+            r=0
+            $BZL test --enable_runfiles --test_output=errors $SH_FILTER --build_tests_only $flags //... 2>&1 | tee "$W/tests-$name.txt" || r=$?
+            n=$(tr -d '\r' < "$W/tests-$name.txt" | grep -cE '^//[^ ]+ +(\(cached\) )?PASSED' || true)
+            echo "threads $name: exit $r, $n of $N_TESTS tests passed"
+            echo "- module tests, threads $name: exit $r; $n of $N_TESTS passed" >> "$GITHUB_STEP_SUMMARY"
+            { [ "$r" = 0 ] && [ "$n" = "$N_TESTS" ]; } || rc=1
+          done
+          exit $rc
+
+      - name: Consumer test module (bcr_test/)
+        working-directory: ${{ env.W }}/lz4-1.11.1/bcr_test
+        run: |
+          rc=0
+          $BZL test --enable_runfiles --test_output=errors //... 2>&1 | tee "$W/bcr_test.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/bcr_test.txt" | grep -cE '^//[^ ]+ +(\(cached\) )?PASSED' || true)
+          echo "- bcr_test: exit $rc; $n of $LZ4_BCR_TESTS passed" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] && [ "$n" = "$LZ4_BCR_TESTS" ]
+
+      - name: Threaded against unthreaded frames
+        working-directory: ${{ env.W }}/lz4-1.11.1
+        run: bash "$W/probe/frame_mt_compare.sh"
+
   # The registry's lz4 users, each at its newest version in the pinned registry, built against lz4
   # 1.11.1 with the targets and flags of its own presubmit, on a Linux x86_64 Bazel its presubmit
   # runs, as users.sh says (a "dep" row adds bazel_dep(lz4 1.11.1) beside the user; a "module" row
@@ -590,6 +819,8 @@ jobs:
   #   clickhouse-cpp-client (yanked as a rename of clickhouse-cpp; Bazel resolves it nowhere).
   users:
     name: user ${{ matrix.user }} ${{ matrix.version }} (${{ matrix.kind }}${{ matrix.module_path && format(' {0}', matrix.module_path) || '' }}), Bazel ${{ matrix.bazel }}
+    # Run 4: off. It ran at this pin in run 49000866059 (run 3).
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     strategy:
