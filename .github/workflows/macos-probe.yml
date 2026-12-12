@@ -1,32 +1,35 @@
-# A CI probe, not a module draft. It builds and tests bcftools 1.25 on htslib 1.25 as the fork's
-# htslib-1.25 branch has it (commit 560ae137: htscodecs bundled, Bazel 8.0.0 or newer), laid in on
-# the registry's main at ece87fc8 as if its pull request had merged (commit d13deffa), on GitHub's
-# macOS runners: Apple clang, Apple's linker and archiver, and Darwin's C library, on Apple Silicon
-# (macos-latest) and on Intel (macos-15-intel), on Bazel 9.3.3, the newest release, and 8.0.0, the
-# modules' declared floor. Its bcftools carries the fix for the DEBUG define of apple_support's
-# toolchain, the C toolchain on macOS on Bazel 9 and later once a graph has rules_cc 0.2.25 or
-# later, as every graph on Bazel 10 has. These graphs on 9.3.3 and 8.0.0 have an older rules_cc and
-# compile with rules_cc's own toolchain, which defines no DEBUG; these rows show that the fix
-# builds and passes there too.
+# A CI probe, not a module draft. It builds and tests bcftools 1.25 with its plugins switched off
+# (--@bcftools//:bcftools-plugins=false), on htslib 1.25 as the fork's htslib-1.25 branch has it
+# (commit 560ae137: htscodecs bundled, Bazel 8.0.0 or newer), laid in on the registry's main at
+# ece87fc8 as if its pull request had merged (commit d13deffa), on GitHub's macOS runners: Apple
+# clang, Apple's linker and archiver, and Darwin's C library, on Apple Silicon (macos-latest) and on
+# Intel (macos-15-intel), on Bazel 8.0.0, the modules' declared floor, 9.3.3, the newest release,
+# and 10.0.0rc4, Bazel 10's newest release candidate. Its bcftools is a405d9da, the head the
+# bcftools draft opens from, with the fix for the DEBUG define of apple_support's toolchain.
 #
-# Its parent branch, ci-probe/macos-1.25-on-main-ece87fc8-bazel10-apple-debug, runs the same two
-# bcftools rows at the same pins on Bazel 10.0.0rc4 (run 48919772205). The branch
-# ci-probe/macos-1.25-on-main-ece87fc8 runs htslib, samtools and bcftools on 9.3.3 and 8.0.0 with
-# bcftools at 128281c4, the fix's parent (run 48821726863); htslib and samtools are unchanged here,
-# so this branch runs bcftools' four rows alone. ci-probe/macos-1.25-on-d0e43f9e keeps the same
-# rows at the tools' heads before their rebase, and ci-probe/macos-1.25 the earlier drafts, with
-# htscodecs as a module.
+# bcftools' presubmit runs plugins off only on ubuntu2404 (plugins_off on 9.x, plugins_off_rolling
+# on rolling). No fork run has built plugins off at a405d9da on any machine: this branch's parent,
+# ci-probe/macos-1.25-on-main-ece87fc8-apple-debug, ran the same four bcftools rows with defaults on
+# 9.3.3 and 8.0.0 (run 48973249886), and its parent, ci-probe/macos-1.25-on-main-ece87fc8-bazel10-
+# apple-debug, the two on 10.0.0rc4 (run 48919772205). On 10.0.0rc4 every graph has rules_cc
+# 0.2.25 or later, so apple_support's toolchain, which defines DEBUG, compiles it; and from Bazel 10
+# the command line's value of the flag no longer reaches the bcftools that the tests' genrules
+# build for the exec configuration, which test:flag_wiring_exec checks.
 #
 # Each job is one row of a module's own presubmit.yml on a macOS platform ("macos" is Intel,
 # "macos_arm64" Apple Silicon): its run_tests task, with that task's flags and targets, then its
-# bcr_test_module task, on Bazel 9.3.3 or 8.0.0 (pinned exactly; the job checks the build label).
+# bcr_test_module task, on Bazel 8.0.0, 9.3.3 or 10.0.0rc4 (pinned exactly; the job checks the
+# build label). A flags-off row is the module's flags_off task (bcftools' plugins_off), with the
+# same flag given to the test module too.
 # The registry is the module branch's commit, pinned below, read over HTTPS ahead of the public
 # registry, as the registry's own presubmit and any consumer would read it. No htscodecs registry
 # is read: this htslib needs none, and each row checks that no htscodecs module is in its graph.
 # On Intel, bcftools runs its presubmit's run_tests_macos_intel task, which adds
-# --sandbox_block_path=/usr/local/include (see that file).
+# --sandbox_block_path=/usr/local/include (see that file). Its presubmit has no plugins-off task on
+# a Mac; the Intel rows here take that flag with plugins off too, since htslib still builds
+# BoringSSL through its libcurl arm, which the flag is for.
 #
-# The two Intel rows run first and the two Apple Silicon rows once they are done: a free account
+# The three Intel rows run first and the three Apple Silicon rows once they are done: a free account
 # runs at most five macOS jobs at once, and GitHub drops a job that waits about 45 minutes for a
 # runner. That limit is the account's, shared with every other macOS run on this fork: a run of
 # this branch at the same time as one of the other ci-probe/macos-1.25 branches makes rows of both
@@ -34,24 +37,24 @@
 # The last job, on Linux, lists every row's result, naming any row that never got a runner, so a
 # row that GitHub could not place still reads as that and not as a failure.
 #
-# It sits on a branch of its own, made from the fork's main with this one file added, so it needs
-# nothing from the other probes and shares no file or branch with them. It runs only on a push to
+# It sits on a branch of its own, its parent's with this one file changed, so it shares no file or
+# branch with the other probes. It runs only on a push to
 # that branch, uses no secret, and its token can only read (the last job also reads this run's
 # list of jobs). Its concurrency group is its own: a push here never cancels, and never waits on,
 # a run of the other macOS probe branches. No workflow from main runs on such a push.
-name: macOS probe on Bazel 9.3.3 and 8.0.0, registry main ece87fc8 (bcftools 1.25, DEBUG fix)
+name: macOS probe, plugins off, on Bazel 8.0.0, 9.3.3 and 10.0.0rc4, registry main ece87fc8 (bcftools 1.25 a405d9da)
 
 on:
   push:
     branches:
-      - ci-probe/macos-1.25-on-main-ece87fc8-apple-debug
+      - ci-probe/macos-1.25-on-main-ece87fc8-apple-debug-plugins-off
 
 permissions:
   contents: read
 
 concurrency:
   # A name of its own, never that of the other macOS probe branches' groups.
-  group: macos-probe-on-main-ece87fc8-apple-debug-${{ github.ref }}
+  group: macos-probe-on-main-ece87fc8-apple-debug-plugins-off-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -100,14 +103,16 @@ jobs:
       # macOS slots; rows held back here start as earlier ones finish.
       max-parallel: 5
       matrix:
-        # htslib's and samtools' rows ran at the same pins on ci-probe/macos-1.25-on-main-ece87fc8; all
-        # passed but htslib's Intel 8.0.0 row, which failed to build on Homebrew's OpenSSL headers.
+        # bcftools alone: the flag is its own. Its defaults rows passed at the same pins on the
+        # parent branches.
         module: [bcftools]
         runner: [macos-15-intel]
-        # The newest release when this was written, and the modules' declared floor. 10.0.0rc4 runs on
-        # ci-probe/macos-1.25-on-main-ece87fc8-bazel10-apple-debug.
-        bazel: ["9.3.3", "8.0.0"]
-        arm: [defaults]
+        # The modules' declared floor, the newest release when this was written, and Bazel 10's
+        # newest release candidate (releases.bazel.build lists rc1 to rc4 under 10.0.0, and no
+        # final release).
+        bazel: ["8.0.0", "9.3.3", "10.0.0rc4"]
+        # bcftools' plugins_off task: --@bcftools//:bcftools-plugins=false.
+        arm: [flags-off]
     defaults: &macos-defaults
       run:
         # macOS's /bin/bash is 3.2: every script here keeps to it and to the BSD tools.
@@ -123,6 +128,8 @@ jobs:
           # No C++17 flags: on Bazel 8.0.0 and later every C++ compile in these graphs (BoringSSL's,
           # through htslib's libcurl arm) already gets -std=c++17, and no presubmit passes them.
           # OFF_SKIPPED: how many of the module's tests are incompatible with every flag false.
+          # bcftools' six plugin smoke tests (fill-tags, fixploidy, missing2ref, plugin_list, setGT
+          # and split-vep) are incompatible with plugins off; the other eight run.
           OFF_SKIPPED=0
           case "$MODULE" in
             htslib)
@@ -136,7 +143,7 @@ jobs:
             bcftools)
               VERSION=1.25; PINS="$BCFTOOLS_REGISTRY_COMMIT"; TESTS=14
               FLAGS=""; TM_FLAGS=""
-              OFF="--@bcftools//:bcftools-plugins=false" ;;
+              OFF="--@bcftools//:bcftools-plugins=false"; OFF_SKIPPED=6 ;;
             *) echo "::error::unknown module $MODULE"; exit 1 ;;
           esac
           # The flags_off tasks set only the module's own flags; here the test module runs them too.
@@ -145,8 +152,9 @@ jobs:
           # On Intel the presubmits of samtools and bcftools run run_tests_macos_intel, which adds
           # one flag to run_tests and to the test module: Apple clang searches /usr/local/include,
           # where Intel Macs keep Homebrew, ahead of the paths Bazel 8 gives with -isystem.
-          # htslib's presubmit has no such task, so its rows take no flag.
-          if [ "$RUNS_ON" = macos-15-intel ] && [ "$ARM" = defaults ]; then
+          # htslib's presubmit has no such task, so its rows take no flag. A tool's flags-off row
+          # takes it too: its own flag off leaves htslib's libcurl arm, and BoringSSL, on.
+          if [ "$RUNS_ON" = macos-15-intel ]; then
             case "$MODULE" in
               samtools|bcftools)
                 FLAGS="$FLAGS --sandbox_block_path=/usr/local/include"
@@ -284,7 +292,7 @@ jobs:
           # a test that became incompatible on macOS would otherwise drop out with the job green.
           # htslib's 22 are the module's own; samtools' 24 its 17, upstream's test.pl and six
           # regression runs; bcftools' 14 its 13 and upstream's test.pl. With every flag false,
-          # htslib runs all 22 too.
+          # htslib runs all 22 too, and bcftools 8, its six plugin smoke tests skipped.
           RUN=$((TESTS - SKIPPED))
           if [ "$SKIPPED" = 0 ]; then WANT="Executed $TESTS out of $TESTS tests: $TESTS tests pass."
           else WANT="Executed $RUN out of $TESTS tests: $RUN tests pass and $SKIPPED were skipped."; fi
@@ -404,8 +412,8 @@ jobs:
       matrix:
         module: [bcftools]
         runner: [macos-latest]
-        bazel: ["9.3.3", "8.0.0"]
-        arm: [defaults]
+        bazel: ["8.0.0", "9.3.3", "10.0.0rc4"]
+        arm: [flags-off]
     defaults: *macos-defaults
     env: *macos-env
     steps: *macos-steps
