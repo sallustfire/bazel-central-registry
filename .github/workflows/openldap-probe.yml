@@ -90,7 +90,7 @@ jobs:
           cat "$W/root.txt"
           echo "- @openldap//...: exit $rc; $(grep -E '^Executed' "$W/root.txt" | tail -1)" >> "$GITHUB_STEP_SUMMARY"
           if [ "$rc" != 0 ]; then
-            echo "::error title=@openldap//... exit $rc::$(grep -vE '^(INFO|Loading|Analyzing|\[)' "$W/root.txt" | tail -n 80 | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"
+            echo "::error title=@openldap//... exit $rc::$(grep -E '(fatal )?error [A-Z]*[0-9]+|LNK[0-9]+|^ERROR|FAILED|unresolved' "$W/root.txt" | grep -v '^  *SET ' | head -n 60 | cut -c1-400 | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"
             exit 1
           fi
           OB="$($BZL info output_base | tr -d '\r')"
@@ -110,6 +110,6 @@ jobs:
           cat "$W/testmod.txt"
           echo "- bcr_test //...: exit $rc; $(grep -E '^Executed' "$W/testmod.txt" | tail -1)" >> "$GITHUB_STEP_SUMMARY"
           if [ "$rc" != 0 ]; then
-            echo "::error title=bcr_test exit $rc::$(grep -vE '^(INFO|Loading|Analyzing|\[)' "$W/testmod.txt" | tail -n 80 | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"
+            echo "::error title=bcr_test exit $rc::$(grep -E '(fatal )?error [A-Z]*[0-9]+|LNK[0-9]+|^ERROR|FAILED|unresolved' "$W/testmod.txt" | grep -v '^  *SET ' | head -n 60 | cut -c1-400 | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"
             exit 1
           fi
