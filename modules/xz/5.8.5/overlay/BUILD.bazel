@@ -357,8 +357,8 @@ autoconf(
             requires = ["ac_cv_c_bigendian"],
         ),
     ] + select({
-        # configure adds -Werror, as some compilers only warn on an unknown attribute.
-        "@rules_cc//cc/compiler:clang-cl": [],
+        # configure adds -Werror, as some compilers only warn on an unknown attribute. cl.exe has
+        # no such attribute; clang-cl has, and upstream's CMake defines the macro there.
         "@rules_cc//cc/compiler:msvc-cl": [],
         "//conditions:default": [
             checks.AC_TRY_COMPILE(
