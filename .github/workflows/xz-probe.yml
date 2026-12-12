@@ -1,3 +1,15 @@
+# This branch, ci-probe/xz-5.8.5-head-mingw-floor, runs only "source" and MinGW-w64 rows no earlier run
+# of the fork has:
+# - "mingw_gcc": MinGW-w64 on the floor Bazel 7.4.0, with Bazel's own MinGW-w64 GCC toolchain (MSYS2's
+#   GCC), because the hermetic toolchain can't load on any Bazel 7 (the job's comment says why);
+# - "mingw" on Bazel 8.4.0: the hermetic toolchain on the lowest Bazel that loads it. Measured on Linux
+#   with llvm 0.8.27: 8.0.0 and 8.1.0 stop at its MODULE.bazel (repo_name = None), 8.2.1 has no
+#   repository_ctx.repo_metadata, 8.3.0 needs --experimental_cc_static_library, 8.4.0 builds.
+# Run 48993885780 (ci-probe/xz-5.8.5-head-3, 7abfdb4f) passed every other row at this same pin, the
+# "mingw" job on 9.3.3 and 10.0.0rc4 among them, except the nice-to-have Intel Mac on 9.3.3. So "probe"
+# and "users" are switched off here (if: false) and "mingw" holds the one new row. To run everything
+# again, put the rows back and take the two "if: false" lines out.
+#
 # A CI probe, not a module draft. It checks xz 5.8.5 as the fork's xz-5.8.5-r2 branch has it (the
 # commit pinned below) on every row the module is to pass, each on the declared floor 7.4.0, Bazel
 # 9.3.3 and Bazel 10's newest release candidate 10.0.0rc4, in one run at one commit:
@@ -22,11 +34,15 @@
 #   the entry's own test module, bcr_test/, each from a freshly laid out tree; bcr_test/ again with
 #   layering_check on macOS and Linux.
 # - "mingw": the same for MinGW-w64 (x86_64-w64-windows-gnu) with the llvm module's hermetic clang
-#   and lld, on 9.3.3 and 10.0.0rc4. No 7.4.0 row: the llvm module needs Bazel 7.7.0 or later, and
-#   on 7.7.3 it still fails to load (the libexpat probe). The floor has MinGW only with MinGW-w64 GCC
-#   under Wine, off GitHub. It checks that the hermetic clang ran every compile, compares the header
+#   and lld, on 9.3.3 and 10.0.0rc4 (on this branch, 8.4.0 alone). No 7.4.0 row: no llvm module version
+#   loads on any Bazel 7 (the "mingw_gcc" job's comment says why). It checks that the hermetic clang ran every compile, compares the header
 #   with the one upstream's configure writes for x86_64-w64-mingw32, and reads back each program's
 #   manifest, which the module gives GNU toolchains as a hand-made resource section.
+# - "mingw_gcc": the same on the floor Bazel 7.4.0 with Bazel's own MinGW-w64 GCC toolchain (MSYS2's
+#   GCC, which mingw_gcc.sh installs, wired by toolchain.sh's mingw-gcc kind, its folder first on
+#   PATH): the floor's graph checked exactly, a check that MSYS2's GCC ran every compile
+#   (gcc_compiles.py), one that rules_cc_autoconf's checks see that folder on PATH (autoconf_path.py),
+#   the header read by that GCC, the programs, their manifests, all_tests and bcr_test/.
 # - "users": each registry module whose newest version depends on xz, at that version, built
 #   against xz 5.8.5 on Bazel 9.3.3: those of its targets that reach @xz//:lzma, with its
 #   presubmit's flags. Each first loads the targets (bazel build --nobuild), not bazel mod graph,
@@ -41,7 +57,7 @@
 # commit and change nothing since it but the probe's own files (probe/xz/ and this workflow). It
 # runs only on a push to a branch named ci-probe/xz-5.8.5-head*, uses no secret, and its token can
 # only read. Its one action from outside is GitHub's own upload-artifact, pinned by commit.
-name: xz 5.8.5 probe (MSVC, clang-cl, MinGW LLVM, macOS, Linux Arm and x86_64, users; Bazel 7.4.0, 9.3.3, 10.0.0rc4)
+name: xz 5.8.5 probe, MinGW-w64 floor (MinGW-w64 GCC on Bazel 7.4.0, hermetic LLVM on 8.4.0)
 
 on:
   push:
@@ -134,6 +150,8 @@ jobs:
 
   probe:
     name: ${{ matrix.os }}${{ matrix.clang_cl && ' clang-cl' || '' }}, Bazel ${{ matrix.bazel }}${{ matrix.rules_cc && format(' with rules_cc {0}', matrix.rules_cc) || '' }}${{ matrix.gnu_ld && ', GNU ld' || '' }}
+    # Off on this branch: its rows ran at this pin in run 48993885780 (see the header).
+    if: false
     needs: source
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
@@ -590,9 +608,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # No Bazel 7 rows: the llvm module asks for 7.7.0 or later, and on 7.7.3 it still fails to
-        # load (the libexpat probe). The floor 7.4.0 has MinGW only with GCC under Wine, off GitHub.
-        bazel: ["9.3.3", "10.0.0rc4"]
+        # On this branch 8.4.0 alone, the lowest Bazel that loads the llvm module (the header). 9.3.3
+        # and 10.0.0rc4 passed at this pin in run 48993885780. No Bazel 7 row: the llvm module asks
+        # for 7.7.0 or later, but no Bazel 7 has repository_ctx.repo_metadata, which every llvm
+        # version calls; the floor 7.4.0 has MinGW in the "mingw_gcc" job instead.
+        bazel: ["8.4.0"]
     defaults:
       run:
         shell: bash
@@ -811,8 +831,286 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  # MinGW-w64 on the floor Bazel, with Bazel's own MinGW-w64 GCC toolchain. The hermetic toolchain of
+  # the "mingw" job can't run there: every llvm module version in the registry, 0.6.0 to 0.8.27,
+  # calls repository_ctx.repo_metadata in its toolchain extension, which no Bazel 7 release has
+  # (7.7.3: "'repository_ctx' value has no field or method 'repo_metadata'"), and 0.8.27's own
+  # MODULE.bazel stops 7.4.0 sooner ("parameter 'repo_name' got value of type 'NoneType'"). So this
+  # row takes the toolchain Bazel 7 itself defines for MinGW-w64, compiler "mingw-gcc", with MSYS2's
+  # GCC (mingw_gcc.sh, through toolchain.sh's mingw-gcc kind). It goes through the same select()
+  # arms as the hermetic clang, which is neither msvc-cl nor clang-cl and is on
+  # @platforms//os:windows, with the floor's own graph (nothing lifts rules_cc, rules_cc_autoconf or
+  # platforms). The toolchain comes from bazel_tools' own cc_configure, not rules_cc's: rules_cc
+  # 0.2.9 on 7.4.0 has its own copy, whose toolchain asks for rules_cc's compiler constraint instead.
+  # It is not the hermetic toolchain: GCC and GNU ld, not clang and lld, and MSYS2's mingw-w64
+  # headers and C runtime. The header is compared with configure's MinGW-w64 header as in the
+  # "mingw" job, read by this GCC's preprocessor; that header came from MinGW-w64 GCC 13 with win32
+  # threads, so HAVE_VISIBILITY and HAVE_CLOCK_GETTIME are expected as configure's own tests give
+  # them with this GCC.
+  mingw_gcc:
+    name: windows MinGW-w64 GCC (Bazel's own toolchain), Bazel ${{ matrix.bazel }}
+    needs: source
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # The floor, and the graph Bazel resolves there for a fresh consumer ("Record the toolchain").
+        include:
+          - { bazel: "7.4.0", rules_cc: "0.2.9", bazel_skylib: "1.8.2", platforms: "1.0.0" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      KIND: mingw-gcc
+      PLATFORMS_VERSION: ${{ matrix.platforms }}
+      GRAPH_WANT: xz@5.8.5 rules_cc@${{ matrix.rules_cc }} bazel_skylib@${{ matrix.bazel_skylib }} platforms@${{ matrix.platforms }} rules_cc_autoconf@0.28.0 package_metadata@0.0.5
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 12 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$XZ_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$XZ_MODULE_BRANCH: $MOD (pinned: $XZ_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$XZ_REGISTRY_COMMIT" ] || { echo "::error::$XZ_MODULE_BRANCH is at $MOD, not the pinned $XZ_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$XZ_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $XZ_REGISTRY_COMMIT (within 12 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$XZ_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/xz/|\.github/workflows/xz-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/xz "$W/probe"
+          cp -r modules/xz/5.8.5 "$W/entry"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$XZ_REGISTRY_COMMIT" >> "$GITHUB_ENV"
+          find "$W/entry" -type f | sort
+
+      # Bazel's MinGW toolchain finds its GCC from BAZEL_SH (<MSYS2 root>/mingw64/bin), so here MSYS2's
+      # bash is required, not only preferred.
+      - name: Record the runner, bash and Bazel; install MSYS2's MinGW-w64 GCC
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          [ -x /c/msys64/usr/bin/bash.exe ] || { echo "::error::no MSYS2 at C:\\msys64: Bazel's MinGW toolchain needs it"; exit 1; }
+          SH='C:\msys64\usr\bin\bash.exe'
+          echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+          export BAZEL_SH="$SH"
+          echo "BAZEL_SH: $SH"
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+          {
+            echo "### xz 5.8.5, MinGW-w64 GCC (Bazel's own toolchain), Bazel $BL"
+            echo "- Registry commit: \`$XZ_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          bash "$W/probe/mingw_gcc.sh" install
+          echo "GCC=C:/msys64/mingw64/bin/gcc.exe" >> "$GITHUB_ENV"
+          # MSYS2's GCC compiles only with C:\msys64\mingw64\bin on PATH, where the DLLs of its cc1.exe,
+          # as.exe, ld.exe and collect2.exe are (mingw_gcc.sh says why). Bazel's toolchain sets PATH
+          # for its own compiles and links, and for nothing else: the header step runs this GCC by
+          # itself, and rules_cc_autoconf's checks run it inside Bazel with Bazel's default action
+          # PATH (MSYS2's and Windows' folders, then the Bazel server's PATH) in place of the
+          # toolchain's. So the folder goes first on PATH for every later step, and so for each Bazel
+          # server they start, as in MSYS2's MinGW-w64 shell. Each of those servers starts after
+          # this line, under $BZL's own output root.
+          echo 'C:\msys64\mingw64\bin' >> "$GITHUB_PATH"
+
+      - name: Fetch GitHub's release tarball and check it
+        id: archive
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o xz-5.8.5.tar.gz "$XZ_TARBALL_URL"
+          GOT="$(sha256sum xz-5.8.5.tar.gz | cut -d' ' -f1 | tr -d '\r')"
+          GOT="${GOT#\\}"
+          echo "sha256: $GOT"
+          [[ "$GOT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::sha256sum gave no sha256 digest"; exit 1; }
+          [ "$GOT" = "$XZ_TARBALL_SHA256" ] || { echo "::error::xz-5.8.5.tar.gz has sha256 $GOT, not $XZ_TARBALL_SHA256"; exit 1; }
+
+      # The graph must be the floor's exactly: the toolchain comes from bazel_tools and lifts nothing,
+      # and the platforms bazel_dep that mingw_gcc.sh adds names the version Bazel resolves anyway.
+      - name: Write a fresh consumer with Bazel's MinGW-w64 GCC toolchain, check its graph
+        run: |
+          mkdir -p "$W/consumer"
+          cd "$W/consumer"
+          {
+            echo 'module(name = "xz_mingw_gcc_probe_consumer")'
+            echo
+            echo 'bazel_dep(name = "xz", version = "5.8.5")'
+          } > MODULE.bazel
+          : > BUILD.bazel
+          bash "$W/probe/toolchain.sh" mingw-gcc consumer .
+          cat MODULE.bazel .bazelrc probe_platform/BUILD.bazel
+          $BZL mod graph > "$W/graph.txt"
+          grep -oE '(xz|rules_cc|rules_cc_autoconf|platforms|bazel_skylib|package_metadata)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+          rc=0
+          # shellcheck disable=SC2086 # GRAPH_WANT is a list of name@version words.
+          python3 -I "$W/probe/graph_check.py" "$W/graph.txt" $GRAPH_WANT 2>&1 | tr -d '\r' | tee "$W/graph-check.txt" || rc=$?
+          echo "- Graph ($GRAPH_WANT): $(sed -n '$p' "$W/graph-check.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: The presubmit's verify_targets (@xz//:lzma), and the header
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          $BZL build --incompatible_disallow_empty_glob @xz//:lzma @xz//:config_h 2>&1 | tee "$W/presubmit.txt" || rc=$?
+          echo "- presubmit verify_targets (@xz//:lzma): exit $rc" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] || exit $rc
+          H="$($BZL cquery --output=files @xz//:config_h 2>/dev/null | tr -d '\r')"
+          tr -d '\r' < "$H" > "$W/config.h.rendered"
+          cat "$W/config.h.rendered"
+
+      - name: Check xz's registry files came from the pinned commit
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock "$PIN_REGISTRY/" xz/5.8.5
+
+      # Every compile of liblzma and the programs, and the assembled resource section, in the target
+      # and the exec configuration, which on a Windows runner is Windows too, must be MSYS2's GCC: a
+      # Bazel that quietly fell back to cl.exe, or a GCC from elsewhere, fails here.
+      - name: Check MSYS2's GCC ran every compile (gcc_compiles.py)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          set -o pipefail
+          $BZL aquery --include_param_files --output=jsonproto \
+            'mnemonic("CppCompile", deps(@xz//:lzma + @xz//:xz + @xz//:xzdec + @xz//:lzmadec + @xz//:lzmainfo))' > "$W/aquery.json"
+          python3 -I "$W/probe/gcc_compiles.py" "$W/aquery.json" --require xz | tr -d '\r' | tee "$W/compiles.txt"
+          "$GCC" --version 2>&1 | tr -d '\r' | sed -n 1p > "$W/gcc-version.txt"
+          echo "- Compiler: $(cat "$W/gcc-version.txt"); $(sed -n '$p' "$W/compiles.txt")" >> "$GITHUB_STEP_SUMMARY"
+
+      # rules_cc_autoconf's checks (CcAutoconfCheck) run GCC with Bazel's default action PATH, not the
+      # toolchain's, so they find GCC's DLLs only if C:\msys64\mingw64\bin was on PATH when the Bazel
+      # server started (the install step puts it there). A check whose compile can't start reads as
+      # "no", which would turn up later as a header difference that isn't xz's. This reads the PATH
+      # each check action gets.
+      - name: Check rules_cc_autoconf's checks see MSYS2's GCC folder on PATH (autoconf_path.py)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL aquery --output=jsonproto 'mnemonic("CcAutoconfCheck", deps(@xz//:config_h))' > "$W/aquery-autoconf.json"
+          rc=0
+          python3 -I "$W/probe/autoconf_path.py" "$W/aquery-autoconf.json" 2>&1 | tr -d '\r' | tee "$W/autoconf-path.txt" || rc=$?
+          echo "- rules_cc_autoconf's checks: $(sed -n '$p' "$W/autoconf-path.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      # As in the "mingw" job, read by this GCC's preprocessor, after two of configure's own tests
+      # run with this GCC, as configure would run them. gnulib's visibility test is compiled to an
+      # object: GCC says "visibility attribute not supported in this configuration" only when it
+      # writes code, so -fsyntax-only would pass where configure's compile fails. AC_CHECK_FUNCS'
+      # link test for clock_gettime: the reference came from GCC with win32 threads, which links no
+      # winpthreads, and MSYS2's GCC links winpthreads, which has clock_gettime, into every program.
+      # On Windows xz and liblzma read HAVE_CLOCK_GETTIME only on paths for MYTHREAD_POSIX or
+      # SIGTSTP, which that build doesn't take. GCC runs here outside Bazel, so it needs
+      # C:\msys64\mingw64\bin first on PATH (the install step's GITHUB_PATH line), and a positive
+      # control first: a GCC that can't compile at all would make both tests say "no", and only fail
+      # at config_diff.py.
+      - name: Header against configure's MinGW-w64 header
+        run: |
+          cd "$W"
+          echo "gcc on PATH: $(command -v gcc || echo none)"
+          printf 'int main(void) { return 0; }\n' > control.c
+          "$GCC" -Werror -c -o control.o control.c || { echo "::error::MSYS2's GCC cannot compile an empty program here"; exit 1; }
+          sed -n 's/^#define HAVE_VISIBILITY //p' probe/config.h.mingw-x86_64-stock | grep -x 0 >/dev/null \
+            || { echo "::error::the reference header does not define HAVE_VISIBILITY 0"; exit 1; }
+          grep -x '/\* #undef HAVE_CLOCK_GETTIME \*/' probe/config.h.mingw-x86_64-stock >/dev/null \
+            || { echo "::error::the reference header does not leave HAVE_CLOCK_GETTIME undefined"; exit 1; }
+          if "$GCC" -fvisibility=hidden -Werror -c -o visibility_probe.o probe/visibility_probe.c; then
+            VIS=1
+          else
+            VIS=0
+          fi
+          if "$GCC" -o clock_gettime_probe.exe probe/clock_gettime_probe.c; then
+            CG=1
+            CGLINE='#define HAVE_CLOCK_GETTIME 1'
+          else
+            CG=undefined
+            CGLINE='/* #undef HAVE_CLOCK_GETTIME */'
+          fi
+          echo "gnulib's visibility test with MSYS2's GCC: HAVE_VISIBILITY $VIS"
+          echo "configure's clock_gettime link test with MSYS2's GCC: HAVE_CLOCK_GETTIME $CG"
+          sed -e "s/^#define HAVE_VISIBILITY 0\$/#define HAVE_VISIBILITY $VIS/" \
+            -e "s|^/\* #undef HAVE_CLOCK_GETTIME \*/\$|$CGLINE|" probe/config.h.mingw-x86_64-stock > reference.h
+          diff probe/config.h.mingw-x86_64-stock reference.h || true
+          rc=0
+          python3 -I probe/config_diff.py config.h.rendered reference.h --cc "$GCC" 2>&1 | tr -d '\r' | tee header.txt || rc=$?
+          echo "- Header vs configure's MinGW-w64 header (HAVE_VISIBILITY $VIS, HAVE_CLOCK_GETTIME $CG by this GCC's tests): $(sed -n '$p' header.txt)" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: The programs, built and run once
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL build @xz//:xz @xz//:xzdec @xz//:lzmadec @xz//:lzmainfo
+          X="$($BZL cquery --output=files @xz//:xz 2>/dev/null | tr -d '\r')"
+          D="$($BZL cquery --output=files @xz//:xzdec 2>/dev/null | tr -d '\r')"
+          I="$($BZL cquery --output=files @xz//:lzmainfo 2>/dev/null | tr -d '\r')"
+          L="$($BZL cquery --output=files @xz//:lzmadec 2>/dev/null | tr -d '\r')"
+          printf 'xz probe round trip\n' > "$W/in.txt"
+          "$X" --version
+          "$X" -c "$W/in.txt" > "$W/in.txt.xz"
+          "$D" "$W/in.txt.xz" > "$W/out.txt"
+          cmp "$W/out.txt" "$W/in.txt"
+          "$X" -c --format=lzma "$W/in.txt" > "$W/in.txt.lzma"
+          "$L" "$W/in.txt.lzma" > "$W/out-lzma.txt"
+          cmp "$W/out-lzma.txt" "$W/in.txt"
+          "$I" "$W/in.txt.lzma"
+          echo "- programs: $("$X" --version | tr -d '\r' | sed -n 1p); xzdec and lzmadec round trips equal" >> "$GITHUB_STEP_SUMMARY"
+          echo "PROGRAMS=$X $D $L $I" >> "$GITHUB_ENV"
+
+      # The module gives GNU toolchains the manifest through w32_application_manifest.S, a resource
+      # section made by hand, which GNU ld links here.
+      - name: The manifest each program carries
+        working-directory: ${{ env.W }}/consumer
+        run: bash "$W/probe/manifests.sh"
+
+      - name: The presubmit's bcr_test_module (:all_tests, xz as the root module)
+        if: ${{ !cancelled() && steps.archive.outcome == 'success' }}
+        run: |
+          cd "$W"
+          bash "$W/probe/layout.sh" xz-5.8.5.tar.gz entry root
+          bash "$W/probe/toolchain.sh" mingw-gcc root root
+          cd root
+          rc=0
+          $BZL test --incompatible_disallow_empty_glob --enable_runfiles --nocache_test_results --test_output=errors all_tests 2>&1 | tee "$W/all_tests.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/all_tests.txt" | grep -cE '^//tests:test_[a-z0-9_]+ +PASSED' || true)
+          echo "- all_tests: exit $rc; $n of 18 upstream C tests passed" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" != 0 ] || [ "$n" != 18 ]; then echo "::error::all_tests: exit $rc, $n of 18 passed"; exit 1; fi
+
+      - name: The entry's bcr_test module, bazel test //...
+        if: ${{ !cancelled() && steps.archive.outcome == 'success' }}
+        run: |
+          cd "$W"
+          bash "$W/probe/layout.sh" xz-5.8.5.tar.gz entry bcrtree
+          bash "$W/probe/toolchain.sh" mingw-gcc dep bcrtree
+          bash "$W/probe/toolchain.sh" mingw-gcc test bcrtree/bcr_test
+          cd bcrtree/bcr_test
+          cat MODULE.bazel
+          rc=0
+          $BZL test --enable_runfiles --nocache_test_results --test_output=all //... 2>&1 | tee "$W/bcr-test.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/bcr-test.txt" | grep -cE '^//:(round_trip_test|threaded_round_trip_test) +PASSED' || true)
+          echo "- bcr_test, bazel test //...: exit $rc; $n of 2 passed" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" != 0 ] || [ "$n" != 2 ]; then echo "::error::bcr_test: exit $rc, $n of 2 passed"; exit 1; fi
+
+      - name: Keep the listings and the checks' output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xz-probe-mingw-gcc-${{ matrix.bazel }}
+          path: |
+            ${{ env.W }}/*.json
+            ${{ env.W }}/*.txt
+            ${{ env.W }}/config.h.rendered
+          if-no-files-found: warn
+          retention-days: 30
+
   users:
     name: user ${{ matrix.name }}, Bazel ${{ matrix.bazel }}
+    # Off on this branch: its rows ran at this pin in run 48993885780 (see the header).
+    if: false
     needs: source
     runs-on: ubuntu-24.04
     timeout-minutes: 240
