@@ -1,10 +1,25 @@
-# Run 5: this branch, ci-probe/libexpat-2.11.0-linux, runs only what no earlier run of the fork has
-# at this pin: Linux x86_64 on the floor 7.4.0, 9.3.3 and Bazel 10's candidate 10.0.0rc4, Linux Arm
-# on 9.3.3, and the "users" job, which builds the registry's five libexpat users against it. Run
-# 48943471070 (ci-probe/libexpat-2.11.0-xmlwf-run2, 9a9057e5) passed every other row at this same
-# pin: Windows cl.exe, MinGW, macOS arm64 and Intel, Linux Arm on 7.4.0 and 10.0.0rc4. So the
-# "mingw" job is switched off here (if: false) and the probe matrix holds the four new rows alone.
-# To run everything again, put the rows back and take the "if: false" line out.
+# Run 6: this branch, ci-probe/libexpat-2.11.0-mingw-floor-r2, runs only MinGW-w64 rows no earlier
+# run of the fork has:
+# - "mingw_gcc": MinGW-w64 on the floor Bazel 7.4.0, with Bazel's own MinGW-w64 GCC toolchain (MSYS2's
+#   GCC), because the hermetic toolchain can't load on any Bazel 7 (the job's comment says why);
+# - "mingw" on Bazel 8.5.0: the hermetic toolchain on the lowest Bazel where it loads, builds and
+#   passes bazel mod graph. Measured on Linux with llvm 0.8.27: 8.0.0 and 8.1.0 stop at its
+#   MODULE.bazel (repo_name = None), 8.2.1 has no repository_ctx.repo_metadata, 8.3.0 needs
+#   --experimental_cc_static_library, and 8.4.0 and 8.4.2 build but fail bazel mod graph:
+#   windows_support 0.4.1, which llvm 0.8.20 and later depend on, reads module_ctx.facts in its
+#   msvc_runtime extension, and no Bazel before 8.5.0 has module_ctx.facts. A build evaluates only
+#   the module extensions it needs; bazel mod graph evaluates every one in the graph, whatever
+#   --lockfile_mode says. The lz4, libyaml and snappy probes' 8.4.0 rows stopped at their graph
+#   check with "'module_ctx' value has no field or method 'facts'" (runs 49013647347, 49013654386
+#   and 49013661949).
+# Run 6's first commit (a8d0fbb5 on ci-probe/libexpat-2.11.0-mingw-floor, run 49016152939) passed
+# "mingw_gcc" and stopped the 8.4.0 "mingw" row at its first graph check with the same error. This
+# commit remakes it with the "mingw" row on 8.5.0 and these comments to match.
+# Run 48943471070 (ci-probe/libexpat-2.11.0-xmlwf-run2, 9a9057e5) passed the "mingw" job on 9.3.3 and
+# 10.0.0rc4 at this same pin, and run 49000874266 (ci-probe/libexpat-2.11.0-linux, b97f41f5) ran the
+# "probe" rows on Linux and the "users" job, so "probe" and "users" are switched off here (if: false)
+# and "mingw" holds the one new row. To run everything again, put the rows back and take the two
+# "if: false" lines out.
 #
 # A CI probe, not a module draft. It checks libexpat 2.11.0 as the fork's libexpat-2.11.0 branch has
 # it (the commit pinned below, with the floors lowered to rules_cc_autoconf 0.26.0, rules_cc 0.0.10
@@ -53,6 +68,13 @@
 # checked against a stock ./configure --host=x86_64-w64-mingw32 and against CMake's MinGW header.
 # Its bcr_test gets the same toolchain lines, which the registry's own runs don't need.
 #
+# The "mingw_gcc" job runs the same on the floor Bazel with Bazel's own MinGW-w64 GCC toolchain
+# (MSYS2's GCC, which mingw_gcc.sh installs and wires into the consumer and bcr_test, its folder
+# first on PATH), with the floor's graph checked exactly, a check that MSYS2's GCC ran every compile
+# (gcc_compiles.py), flags.py's mingw-gcc kind, and a check that rules_cc_autoconf's checks see
+# that folder on PATH (autoconf_path.py). Its header is only shown against the hermetic
+# toolchain's, and it plants nothing. Its comment says why it exists and what it does not show.
+#
 # Both branches are fetched from the fork by name: this one (its head must be this run's commit),
 # and libexpat-2.11.0, whose head must be the pinned commit. This branch must sit on the pinned
 # commit and change nothing since it but the probe's own files (probe/libexpat/ and this workflow).
@@ -62,7 +84,7 @@
 # The branch runs only on a push to a branch named ci-probe/libexpat-2.11.0*, uses no secret, and
 # its token can only read. Its one action from outside is GitHub's own upload-artifact, pinned by
 # commit, which keeps each row's action listing and the checks' output as a run artifact.
-name: libexpat 2.11.0 probe, run 5 (Linux x86_64 and Arm, users; Bazel 7.4.0, 9.3.3, 10.0.0rc4)
+name: libexpat 2.11.0 probe, run 6 (MinGW-w64 GCC on Bazel 7.4.0, hermetic LLVM on 8.5.0)
 
 on:
   push:
@@ -102,6 +124,8 @@ env:
 jobs:
   probe:
     name: ${{ matrix.os }}, Bazel ${{ matrix.bazel }}, ${{ matrix.mode }}
+    # Run 6: off. Its rows ran at this pin in run 49000874266 (run 5).
+    if: false
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
@@ -444,17 +468,17 @@ jobs:
 
   mingw:
     name: windows MinGW-w64 (hermetic LLVM), Bazel ${{ matrix.bazel }}
-    # Run 5: off. It passed at this pin in run 48943471070.
-    if: false
     runs-on: windows-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        # No Bazel 7 runs here: the llvm module asks for 7.7.0 or later, and on 7.7.3 it still
-        # fails to load ("'repository_ctx' value has no field or method 'repo_metadata'", tried on
-        # Linux), so the floor 7.4.0 has run MinGW only with GCC under Wine, off GitHub.
-        bazel: ["9.3.3", "10.0.0rc4"]
+        # Run 6: 8.5.0 alone, the lowest Bazel on which the llvm module passes this job's graph
+        # check (above; 8.4.0 loads it but fails bazel mod graph). 9.3.3 and
+        # 10.0.0rc4 passed at this pin in run 48943471070. No Bazel 7 row: the llvm module asks for
+        # 7.7.0 or later, but no Bazel 7 has repository_ctx.repo_metadata, which every llvm version
+        # calls; the floor 7.4.0 has MinGW in the "mingw_gcc" job instead.
+        bazel: ["8.5.0"]
     defaults:
       run:
         shell: bash
@@ -675,6 +699,251 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  # Run 6. MinGW-w64 on the floor Bazel, with Bazel's own MinGW-w64 GCC toolchain. The hermetic
+  # toolchain of the "mingw" job can't run there: every llvm module version in the registry, 0.6.0 to
+  # 0.8.27, calls repository_ctx.repo_metadata in its toolchain extension, which no Bazel 7 release
+  # has (7.7.3: "'repository_ctx' value has no field or method 'repo_metadata'"), and 0.8.27's own
+  # MODULE.bazel stops 7.4.0 sooner ("parameter 'repo_name' got value of type 'NoneType'"). So this
+  # row takes the toolchain Bazel 7 itself defines for MinGW-w64, compiler "mingw-gcc", with MSYS2's
+  # GCC (mingw_gcc.sh). It goes through the same select() arms as the hermetic clang, which is
+  # neither msvc-cl nor clang-cl and is on @platforms//os:windows, with the floor's own graph
+  # (nothing lifts rules_cc, rules_cc_autoconf or platforms). The toolchain comes from bazel_tools'
+  # own cc_configure, not rules_cc's: rules_cc 0.2.4 on 7.4.0 has its own copy, whose toolchain asks
+  # for rules_cc's compiler constraint instead. It is not the hermetic toolchain: GCC and GNU ld, not
+  # clang and lld, and MSYS2's mingw-w64 headers and C runtime.
+  mingw_gcc:
+    name: windows MinGW-w64 GCC (Bazel's own toolchain), Bazel ${{ matrix.bazel }}
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # The floor, and the graph Bazel resolves there for a fresh consumer (the probe job's table).
+        include:
+          - { bazel: "7.4.0", rules_cc: "0.2.4", platforms: "1.0.0" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      KIND: mingw-gcc
+      PLATFORMS_VERSION: ${{ matrix.platforms }}
+      GRAPH_WANT: rules_cc_autoconf@0.26.0 rules_cc@${{ matrix.rules_cc }} platforms@${{ matrix.platforms }} package_metadata@0.0.5
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 8 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBEXPAT_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$LIBEXPAT_MODULE_BRANCH: $MOD (pinned: $LIBEXPAT_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$LIBEXPAT_REGISTRY_COMMIT" ] || { echo "::error::$LIBEXPAT_MODULE_BRANCH is at $MOD, not the pinned $LIBEXPAT_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$LIBEXPAT_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $LIBEXPAT_REGISTRY_COMMIT (within 8 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$LIBEXPAT_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/libexpat/|\.github/workflows/libexpat-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          echo "probe commits on the pin: $(git rev-list --count "$LIBEXPAT_REGISTRY_COMMIT..$THIS")"
+          git -c core.autocrlf=false checkout -q "$THIS"
+          W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/libexpat "$W/probe"
+          cp -r modules/libexpat/2.11.0 "$W/entry"
+          echo "W=$W" >> "$GITHUB_ENV"
+          ls -a "$W/entry/overlay" "$W/entry/patches"
+
+      # Bazel's MinGW toolchain finds its GCC from BAZEL_SH (<MSYS2 root>/mingw64/bin), so here MSYS2's
+      # bash is required, not only preferred.
+      - name: Record the runner, bash and Bazel; install MSYS2's MinGW-w64 GCC
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          [ -x /c/msys64/usr/bin/bash.exe ] || { echo "::error::no MSYS2 at C:\\msys64: Bazel's MinGW toolchain needs it"; exit 1; }
+          SH='C:\msys64\usr\bin\bash.exe'
+          echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+          export BAZEL_SH="$SH"
+          echo "BAZEL_SH: $SH"
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          bazelisk version 2>/dev/null | grep -E "Bazelisk version|Build label" || true
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+          {
+            echo "### libexpat 2.11.0, MinGW-w64 GCC (Bazel's own toolchain), Bazel $BL"
+            echo "- Registry commit: \`$LIBEXPAT_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          bash "$W/probe/mingw_gcc.sh" install
+          # MSYS2's GCC compiles only with C:\msys64\mingw64\bin on PATH, where the DLLs of its cc1.exe,
+          # as.exe, ld.exe and collect2.exe are (mingw_gcc.sh says why). Bazel's toolchain sets PATH
+          # for its own compiles and links, and for nothing else: rules_cc_autoconf's checks, which
+          # render expat_config.h, run this GCC inside Bazel with Bazel's default action PATH
+          # (MSYS2's and Windows' folders, then the Bazel server's PATH) in place of the toolchain's,
+          # and a check whose compile can't start reads as "no". So the folder goes first on PATH for
+          # every later step, and so for each Bazel server they start, as in MSYS2's MinGW-w64 shell.
+          # Each of those servers starts after this line, under $BZL's own output root.
+          echo 'C:\msys64\mingw64\bin' >> "$GITHUB_PATH"
+
+      - name: Fetch the release tarball and check it
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o expat-2.11.0.tar.gz "$LIBEXPAT_TARBALL_URL"
+          GOT="$(sha256sum expat-2.11.0.tar.gz | cut -d' ' -f1 | tr -d '\r')"
+          GOT="${GOT#\\}"
+          echo "sha256: $GOT"
+          [[ "$GOT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::sha256sum gave no sha256 digest"; exit 1; }
+          [ "$GOT" = "$LIBEXPAT_TARBALL_SHA256" ] || { echo "::error::expat-2.11.0.tar.gz has sha256 $GOT, not $LIBEXPAT_TARBALL_SHA256"; exit 1; }
+
+      # The graph must be the floor's exactly: the toolchain comes from bazel_tools and lifts nothing,
+      # and the platforms bazel_dep that mingw_gcc.sh adds names the version Bazel resolves anyway.
+      # base.bazelrc, the lines before the toolchain's, is kept for the test module below.
+      - name: Write a fresh consumer with Bazel's MinGW-w64 GCC toolchain, check its graph
+        run: |
+          mkdir -p "$W/consumer"
+          cd "$W/consumer"
+          {
+            echo 'module(name = "libexpat_mingw_gcc_probe_consumer")'
+            echo
+            echo 'bazel_dep(name = "libexpat", version = "2.11.0")'
+            echo 'bazel_dep(name = "rules_cc", version = "0.0.10")'
+          } > MODULE.bazel
+          cp "$W/probe/consumer/BUILD.bazel" "$W/probe/consumer/smoke.c" "$W/probe/consumer/smoke_cc.cc" .
+          {
+            echo "common --registry=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LIBEXPAT_REGISTRY_COMMIT"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "build --verbose_failures"
+          } > "$W/base.bazelrc"
+          cp "$W/base.bazelrc" .bazelrc
+          bash "$W/probe/mingw_gcc.sh" wire . "$PLATFORMS_VERSION"
+          cat MODULE.bazel .bazelrc probe_platform/BUILD.bazel
+          $BZL mod graph > "$W/graph.txt"
+          grep -oE '(libexpat|rules_cc|rules_cc_autoconf|platforms|bazel_skylib|package_metadata)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+          rc=0
+          # shellcheck disable=SC2086 # GRAPH_WANT is a list of name@version words.
+          python3 -I "$W/probe/graph_check.py" "$W/graph.txt" libexpat@2.11.0 $GRAPH_WANT 2>&1 | tr -d '\r' | tee "$W/graph-check.txt" || rc=$?
+          echo "- Graph: $(sed -n '$p' "$W/graph-check.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Presubmit verify_targets (build @libexpat and its xmlwf, test @libexpat//...)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL build @libexpat @libexpat//xmlwf
+          rc=0
+          $BZL test --test_output=errors @libexpat//... 2>&1 | tee "$W/test.txt" || rc=$?
+          TL=bazel-testlogs
+          LOGS=("$TL"/external/libexpat*/tests/runtests/test.log)
+          [ -f "${LOGS[0]}" ] || { echo "::error::no test log of runtests under $TL/external"; exit 1; }
+          GOT="$(tr -d '\r' < "${LOGS[0]}" | grep -E '^[0-9]+%: Checks: ' || true)"
+          echo "runtests (${LOGS[0]}): ${GOT:-no Checks line}"
+          echo "- @libexpat//...: exit $rc; ${GOT:-no Checks line}" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] || exit 1
+          [ "$GOT" = "$LIBEXPAT_CHECKS" ] || { echo "::error::runtests says '$GOT', not '$LIBEXPAT_CHECKS'"; exit 1; }
+          XL=("$TL"/external/libexpat*/xmlwf/xmlwf_test/test.log)
+          [ -f "${XL[0]}" ] || { echo "::error::no test log of xmlwf_test under $TL/external"; exit 1; }
+          tr -d '\r' < "${XL[0]}"
+          X="$(tr -d '\r' < "$W/test.txt" | grep -cE '^@libexpat//xmlwf:xmlwf_test +(\(cached\) )?PASSED' || true)"
+          echo "- xmlwf_test: $([ "$X" = 1 ] && echo passed || echo NOT PASSED)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$X" = 1 ] || { echo "::error::@libexpat//xmlwf:xmlwf_test did not pass"; exit 1; }
+
+      - name: Check libexpat's registry files came from the pinned commit
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LIBEXPAT_REGISTRY_COMMIT/" libexpat/2.11.0
+
+      - name: The consumer's own tests (C and C++ through @libexpat)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          $BZL test --test_output=all //... 2>&1 | tee "$W/consumer.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/consumer.txt" | grep -cE '^//:smoke(_cc)? +(\(cached\) )?PASSED' || true)
+          echo "- consumer: exit $rc; $n of 2 passed" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] && [ "$n" = 2 ]
+
+      # The module's test module, as in the "mingw" job, with the toolchain from mingw_gcc.sh.
+      - name: The module's test module, bcr_test (test //... in the vendored module)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL vendor --vendor_dir="$W/vendor" --repo=@libexpat
+          SRC=("$W"/vendor/libexpat[~+])
+          [ -d "${SRC[0]}" ] || { echo "::error::no libexpat repository under $W/vendor"; ls -a "$W/vendor"; exit 1; }
+          echo "vendored: ${SRC[0]}"
+          cp -r "${SRC[0]}" "$W/libexpat_src"
+          T="$W/libexpat_src/bcr_test"
+          test -f "$T/MODULE.bazel" || { echo "::error::the vendored module has no bcr_test/MODULE.bazel"; exit 1; }
+          cp "$W/base.bazelrc" "$T/.bazelrc"
+          bash "$W/probe/mingw_gcc.sh" wire "$T" "$PLATFORMS_VERSION"
+          cat "$T/MODULE.bazel" "$T/.bazelrc"
+          cd "$T"
+          $BZL mod graph > "$W/bcr_test-graph.txt"
+          rc=0
+          # shellcheck disable=SC2086 # GRAPH_WANT is a list of name@version words.
+          python3 -I "$W/probe/graph_check.py" "$W/bcr_test-graph.txt" $GRAPH_WANT 2>&1 | tr -d '\r' | tee "$W/bcr_test-graph-check.txt" || rc=$?
+          [ "$rc" = 0 ] || exit 1
+          $BZL test --test_output=all //... 2>&1 | tee "$W/bcr_test.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/bcr_test.txt" | grep -cE '^//:smoke(_cc)?_test +(\(cached\) )?PASSED' || true)
+          echo "- bcr_test: exit $rc; $n of 2 passed" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] && [ "$n" = 2 ]
+
+      # Every compile, the library's, its tests', xmlwf's and rules_cc_autoconf's tools', in the target
+      # and the exec configuration, must be MSYS2's GCC: a Bazel that quietly fell back to cl.exe, or a
+      # GCC from elsewhere, fails here. Then flags.py on the same listing.
+      - name: MSYS2's GCC and the overlay's MinGW settings on every compile (gcc_compiles.py, flags.py)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL aquery --features=-compiler_param_file --include_param_files --output=jsonproto \
+            "mnemonic('CppCompile', deps(@libexpat//:libexpat) + deps(@libexpat//tests:runtests) + deps(@libexpat//xmlwf:xmlwf))" > "$W/aquery.json"
+          rc=0
+          python3 -I "$W/probe/gcc_compiles.py" "$W/aquery.json" --require libexpat 2>&1 | tr -d '\r' | tee "$W/gcc-compiles.txt" || rc=$?
+          echo "- Compiler: $(sed -n '$p' "$W/gcc-compiles.txt")" >> "$GITHUB_STEP_SUMMARY"
+          python3 -I "$W/probe/flags.py" "$W/aquery.json" mingw-gcc 2>&1 | tr -d '\r' | tee "$W/flags.txt" || rc=$?
+          echo "- Settings: $(sed -n '$p' "$W/flags.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      # rules_cc_autoconf's checks (CcAutoconfCheck) run GCC with Bazel's default action PATH, not the
+      # toolchain's, so they find GCC's DLLs only if C:\msys64\mingw64\bin was on PATH when the Bazel
+      # server started (the install step puts it there). A check whose compile can't start reads as
+      # "no": expat_config.h would quietly lose features, and the header below is report only. This
+      # reads the PATH each check action gets.
+      - name: Check rules_cc_autoconf's checks see MSYS2's GCC folder on PATH (autoconf_path.py)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL aquery --output=jsonproto 'mnemonic("CcAutoconfCheck", deps(@libexpat//:expat_config_h))' > "$W/aquery-autoconf.json"
+          rc=0
+          python3 -I "$W/probe/autoconf_path.py" "$W/aquery-autoconf.json" 2>&1 | tr -d '\r' | tee "$W/autoconf-path.txt" || rc=$?
+          echo "- rules_cc_autoconf's checks: $(sed -n '$p' "$W/autoconf-path.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      # Report only. The header's probes ran with MSYS2's GCC and headers, so this is shown against
+      # the hermetic toolchain's rendering from Linux (expat_config.h.mingw-llvm), not checked: a
+      # difference is the compiler's or the headers', and runtests above is what holds the library.
+      - name: Header against the hermetic toolchain's rendering (report only)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL build @libexpat//:expat_config_h
+          H="$($BZL cquery --output=files @libexpat//:expat_config_h 2>/dev/null | tr -d '\r')"
+          tr -d '\r' < "$H" > "$W/expat_config.h.rendered"
+          cat "$W/expat_config.h.rendered"
+          tr -d '\r' < "$W/probe/expat_config.h.mingw-llvm" > "$W/expat_config.h.llvm"
+          if diff -u "$W/expat_config.h.llvm" "$W/expat_config.h.rendered" > "$W/expat_config.h.diff"; then R="identical"; else R="different: $(grep -cE '^[-+]#' "$W/expat_config.h.diff" || true) line(s), in the artifact"; fi
+          cat "$W/expat_config.h.diff"
+          echo "- Header vs the hermetic toolchain's Linux rendering (report only): $R" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the action listings and the checks' output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libexpat-probe-mingw-gcc-${{ matrix.bazel }}
+          path: |
+            ${{ env.W }}/aquery.json
+            ${{ env.W }}/aquery-autoconf.json
+            ${{ env.W }}/*.txt
+            ${{ env.W }}/expat_config.h.*
+          if-no-files-found: warn
+          retention-days: 30
+
   # The registry's five libexpat users, each at its newest version in the pinned registry, built
   # against libexpat 2.11.0 with the targets, test module and flags of its own presubmit, on Bazel
   # 9.3.3, which every one of their presubmits runs. Each asks for 2.7.1 or 2.7.1.bcr.1. A "dep" row
@@ -686,6 +955,8 @@ jobs:
   # again against the public registry alone, and stays red either way (users.sh).
   users:
     name: user ${{ matrix.user }} ${{ matrix.version }} (${{ matrix.kind }}${{ matrix.module_path && format(' {0}', matrix.module_path) || '' }}), Bazel ${{ matrix.bazel }}
+    # Run 6: off. It ran at this pin in run 49000874266 (run 5).
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     strategy:
