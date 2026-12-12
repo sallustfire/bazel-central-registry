@@ -1,3 +1,10 @@
+# Run 3: this branch, ci-probe/libyaml-0.2.7-linux, runs only the two Linux x86_64 rows that no
+# earlier run of the fork has: the floor Bazel 7.2.1 and Bazel 10's candidate 10.0.0rc4, each with
+# every step of the "probe" job. Run 48956597712 (ci-probe/libyaml-0.2.7, 5fc27333) passed every
+# other row at this same pin, Linux x86_64 on 9.3.3 with GNU ld among them, so the "mingw", "users"
+# and "lint" jobs are switched off here (if: false) and the probe matrix holds the two new rows
+# alone. To run everything again, put the rows back and take the three "if: false" lines out.
+#
 # A CI probe, not a module draft. It checks libyaml 0.2.7 as the fork's libyaml-0.2.7 branch has it
 # (the commit pinned below: the library with its static switch, upstream's three tests, the final
 # presubmit with its bcr_test module) where this machine-less draft hasn't run yet:
@@ -52,7 +59,7 @@
 # The branch runs only on a push to a branch named ci-probe/libyaml-0.2.7*, uses no secret, and its
 # token can only read. Its one action from outside is GitHub's own upload-artifact, pinned by commit,
 # which keeps each row's action listing and the checks' output as a run artifact.
-name: libyaml 0.2.7 probe (MSVC, MinGW LLVM, macOS, Linux Arm, GNU ld, users; Bazel 7.2.1, 9.3.3, 10.0.0rc4)
+name: libyaml 0.2.7 probe, run 3 (Linux x86_64; Bazel 7.2.1, 10.0.0rc4)
 
 on:
   push:
@@ -98,23 +105,11 @@ jobs:
       matrix:
         include:
           # Bazel 10's newest release candidate when this was written (releases.bazel.build serves
-          # 10.0.0 rc1 to rc4).
-          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "7.2.1", mode: fastbuild }
-          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "7.2.1", mode: opt }
-          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "9.3.3", mode: fastbuild }
-          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "9.3.3", mode: opt }
-          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "10.0.0rc4", mode: fastbuild, plants: true }
-          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "10.0.0rc4", mode: opt }
-          - { os: macos_arm64, runner: macos-latest, arch: arm64, bazel: "7.2.1", mode: fastbuild }
-          - { os: macos_arm64, runner: macos-latest, arch: arm64, bazel: "9.3.3", mode: fastbuild }
-          - { os: macos_arm64, runner: macos-latest, arch: arm64, bazel: "10.0.0rc4", mode: fastbuild }
-          # Intel is nice to have: if it fails for the runner's sake, the row is recorded and dropped.
-          - { os: macos, runner: macos-15-intel, arch: x86_64, bazel: "9.3.3", mode: fastbuild }
-          - { os: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "7.2.1", mode: fastbuild }
-          - { os: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "9.3.3", mode: fastbuild }
-          - { os: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "10.0.0rc4", mode: fastbuild }
-          # The module's one GNU ld build (the playbook's decision 1), beside the usual steps.
-          - { os: linux_x86_64, runner: ubuntu-24.04, arch: x86_64, bazel: "9.3.3", mode: fastbuild, gnu_ld: true }
+          # 10.0.0 rc1 to rc4). Run 3: Linux x86_64 on the floor and the candidate, the two rows the
+          # fork's CI lacks. The rows of run 48956597712 (Windows cl.exe, macOS arm64 and Intel,
+          # Linux Arm, and Linux x86_64 on 9.3.3 with GNU ld) are left out: they passed at this pin.
+          - { os: linux_x86_64, runner: ubuntu-24.04, arch: x86_64, bazel: "7.2.1", mode: fastbuild }
+          - { os: linux_x86_64, runner: ubuntu-24.04, arch: x86_64, bazel: "10.0.0rc4", mode: fastbuild }
     defaults:
       run:
         shell: bash
@@ -388,6 +383,8 @@ jobs:
 
   mingw:
     name: windows MinGW-w64 (hermetic LLVM), Bazel ${{ matrix.bazel }}
+    # Run 3: off. It passed at this pin in run 48956597712.
+    if: false
     runs-on: windows-latest
     timeout-minutes: 120
     strategy:
@@ -551,6 +548,8 @@ jobs:
 
   users:
     name: user ${{ matrix.user }} ${{ matrix.version }}, ${{ matrix.os }}, Bazel ${{ matrix.bazel }}
+    # Run 3: off. It passed at this pin in run 48956597712.
+    if: false
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     strategy:
@@ -700,6 +699,8 @@ jobs:
 
   lint:
     name: buildifier on the module's files (report only)
+    # Run 3: off. It passed at this pin in run 48956597712.
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
