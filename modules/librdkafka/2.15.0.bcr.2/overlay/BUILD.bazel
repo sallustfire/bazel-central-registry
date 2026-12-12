@@ -361,9 +361,16 @@ cc_test(
     deps = [":rdkafka_test_lib"],
 )
 
+# On CI, upstream's harness only warns when a statistics interval lands
+# outside its window, since shared machines can't promise the test enough CPU.
+# Bazel doesn't pass the CI variable into tests, so set it here, for this test
+# alone. It still fails if the timer stops firing.
 cc_test(
     name = "0025_timers_test",
     srcs = ["tests/test.c"],
-    env = {"TESTS": "0025"},
+    env = {
+        "CI": "true",
+        "TESTS": "0025",
+    },
     deps = [":rdkafka_test_lib"],
 )
