@@ -1,0 +1,14 @@
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# tests/Makefile.am's TESTS, in its order. Each is one C file against the public library, and needs
+# no data, no network and no flag. Each undefines NDEBUG before assert.h, so they check in opt too.
+[cc_test(
+    name = t,
+    size = "small",
+    srcs = [t + ".c"],
+    deps = ["//:yaml"],
+) for t in [
+    "test-version",
+    "test-reader",
+    "test-nesting",
+]]

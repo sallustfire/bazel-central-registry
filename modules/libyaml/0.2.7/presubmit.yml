@@ -19,3 +19,5 @@ tasks:
     build_targets:
       - "@libyaml"
       - "@libyaml//:yaml"
+    test_targets:
+      - "@libyaml//..."

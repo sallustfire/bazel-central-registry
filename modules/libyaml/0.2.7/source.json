@@ -5,6 +5,7 @@
     "overlay": {
         "BUILD.bazel": "sha256-0FPKPIk537AV1yhl1ov7QuixGxZYOLKloE11ONCrr/s=",
         "MODULE.bazel": "sha256-Misvp8ML/+TqOEWTOcKeoCWl+KigYUOUekamKMx8tWU=",
-        "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0="
+        "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
+        "tests/BUILD.bazel": "sha256-3n7y2ueEhyasXXsBHLCJ5IceqqtnRjJGEhsOi3Ci9Sk="
     }
 }
