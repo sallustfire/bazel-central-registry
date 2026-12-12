@@ -1343,27 +1343,24 @@ autoconf(
         ),
         # AC_CHECK_FUNC(_snprintf) caches snprintf as found, and so does the vsnprintf/_vsnprintf
         # pair. What's still missing becomes lber's own ber_pvt_ function.
-        # These five take GNU's program alone: the default list adds an MSVC-only probe that finds
-        # the UCRT's header-inline printf family, which configure's link test does not.
+        # _snprintf and _vsnprintf take GNU's program alone, which does not find the UCRT's
+        # header-inline copies: a found _snprintf would define snprintf to it, and _snprintf does
+        # not null-terminate a truncated result.
+        # The other three take the default list, whose MSVC-only program finds the UCRT's
+        # header-inline vsnprintf, vprintf and snprintf. GNU's program alone misses them, and the
+        # UCRT's stdio.h #errors on the ber_pvt_ macro that follows.
         checks.AC_CHECK_FUNC(
             "_snprintf",
             code = utils.AC_LANG_FUNC_LINK_TRY("_snprintf"),
         ),
-        checks.AC_CHECK_FUNC(
-            "vsnprintf",
-            code = utils.AC_LANG_FUNC_LINK_TRY("vsnprintf"),
-        ),
+        checks.AC_CHECK_FUNC("vsnprintf"),
         checks.AC_CHECK_FUNC(
             "_vsnprintf",
             code = utils.AC_LANG_FUNC_LINK_TRY("_vsnprintf"),
         ),
-        checks.AC_CHECK_FUNC(
-            "vprintf",
-            code = utils.AC_LANG_FUNC_LINK_TRY("vprintf"),
-        ),
+        checks.AC_CHECK_FUNC("vprintf"),
         checks.AC_CHECK_FUNC(
             "snprintf",
-            code = utils.AC_LANG_FUNC_LINK_TRY("snprintf"),
             requires = [
                 "ac_cv_func_vprintf",
                 "!ac_cv_func__snprintf",

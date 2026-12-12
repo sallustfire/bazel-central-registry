@@ -65,6 +65,14 @@ jobs:
             echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
           fi
           command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          # diag <log>: each ERROR with the 25 lines after it (a failing action's own output), then
+          # every cl/link diagnostic; capped below the ~64 KB annotation limit.
+          cat > "$W/diag.sh" <<'DIAG'
+          diag() {
+            { grep -E -A 25 '^ERROR' "$1"; echo '----'; grep -E '(fatal )?error [A-Z]*[0-9]+|LNK[0-9]+|FAILED|unresolved' "$1"; } \
+              | grep -v '^  *SET ' | head -n 170 | cut -c1-300 | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}'
+          }
+          DIAG
           {
             echo "common --registry=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA"
             echo "common --registry=https://bcr.bazel.build"
@@ -85,14 +93,21 @@ jobs:
           cp "$W/bazelrc" .bazelrc
           $BZL mod graph > "$W/graph.txt" 2>&1 || { echo "::error title=mod graph::$(tail -n 30 "$W/graph.txt" | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; }
           grep -oE '(openldap|openssl|tre|rules_cc|rules_cc_autoconf|platforms|bazel_skylib|package_metadata)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+          . "$W/diag.sh"
           rc=0
           { $BZL build -- @openldap//... && $BZL test -- @openldap//...; } > "$W/root.txt" 2>&1 || rc=$?
           cat "$W/root.txt"
           echo "- @openldap//...: exit $rc; $(grep -E '^Executed' "$W/root.txt" | tail -1)" >> "$GITHUB_STEP_SUMMARY"
           if [ "$rc" != 0 ]; then
-            echo "::error title=@openldap//... exit $rc::$(grep -E '(fatal )?error [A-Z]*[0-9]+|LNK[0-9]+|^ERROR|FAILED|unresolved' "$W/root.txt" | grep -v '^  *SET ' | head -n 60 | cut -c1-400 | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"
+            echo "::error title=@openldap//... exit $rc::$(diag "$W/root.txt")"
             exit 1
           fi
+          BIN="$($BZL info bazel-bin | tr -d '\r')"
+          [ "$RUNNER_OS" = Windows ] && BIN="$(cygpath -m "$BIN")"
+          P="$(ls "$BIN"/external/openldap[~+]/include/portable.h | head -1)"
+          echo "printf probes in $P:"
+          grep -E 'snprintf|vprintf' "$P" | tee "$W/printf.txt"
+          echo "- portable.h printf lines: $(grep -E '^#define' "$W/printf.txt" | tr '\n' ';')" >> "$GITHUB_STEP_SUMMARY"
           OB="$($BZL info output_base | tr -d '\r')"
           [ "$RUNNER_OS" = Windows ] && OB="$(cygpath -m "$OB")"
           EXT="$(ls -d "$OB"/external/openldap[~+] | head -1)"
@@ -105,11 +120,12 @@ jobs:
         run: |
           cp "$W/bazelrc" .bazelrc
           rm -f MODULE.bazel.lock
+          . "$W/diag.sh"
           rc=0
           $BZL test -- //... > "$W/testmod.txt" 2>&1 || rc=$?
           cat "$W/testmod.txt"
           echo "- bcr_test //...: exit $rc; $(grep -E '^Executed' "$W/testmod.txt" | tail -1)" >> "$GITHUB_STEP_SUMMARY"
           if [ "$rc" != 0 ]; then
-            echo "::error title=bcr_test exit $rc::$(grep -E '(fatal )?error [A-Z]*[0-9]+|LNK[0-9]+|^ERROR|FAILED|unresolved' "$W/testmod.txt" | grep -v '^  *SET ' | head -n 60 | cut -c1-400 | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"
+            echo "::error title=bcr_test exit $rc::$(diag "$W/testmod.txt")"
             exit 1
           fi
