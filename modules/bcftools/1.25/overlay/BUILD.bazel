@@ -422,6 +422,15 @@ headers_only(
     visibility = ["//:__subpackages__"],
 )
 
+# apple_support's C toolchain, which builds C on macOS under Bazel 9 and later once the graph has
+# rules_cc 0.2.25 or later (Bazel 10's own dependencies bring it), defines DEBUG in fastbuild and dbg
+# builds. HMM.h names an enum member DEBUG, which that define turns into 1, so each file that includes
+# it fails to compile; hclust.c and plugins/trio-dnm3.c read DEBUG as their own debugging switch. Each
+# target that compiles one of them undefines it after the toolchain's flags, as htslib's library does
+# for thread_pool.c. Optimization, debug info and NDEBUG still follow the build mode; upstream's build
+# never defines DEBUG.
+_UNDEFINE_DEBUG = ["-UDEBUG"]
+
 # The other program sources that plugins/*.mk compile into a plugin, one library each, so a plugin
 # links the objects it calls. Each takes HTSlib's headers without its library, as the .so plugins do:
 # a plugin takes HTSlib, and whatever else of the program these call, from the program at run time.
@@ -435,6 +444,7 @@ _SO_PLUGINS_ONLY = select({
 cc_library(
     name = "HMM",
     srcs = ["HMM.c"],
+    copts = _UNDEFINE_DEBUG,
     implementation_deps = [":headers"],
     linkstatic = True,
     target_compatible_with = _SO_PLUGINS_ONLY,
@@ -584,6 +594,7 @@ cc_library(
     name = "libbcftools",
     # libbcftools.a takes OBJS (Makefile:201), PLUGIN_OBJS included on this arm (Makefile:169).
     srcs = _OBJS + ["vcfplugin.c"],
+    copts = _UNDEFINE_DEBUG,
     local_defines = ["_XOPEN_SOURCE=600"],
     target_compatible_with = select({
         ":plugins_on_windows": [],
@@ -610,6 +621,7 @@ cc_binary(
         ":plugins_on": ["vcfplugin.c"],
         "//conditions:default": [],
     }),
+    copts = _UNDEFINE_DEBUG,
     linkopts = select({
         "@rules_cc//cc/compiler:clang-cl": [],
         "@rules_cc//cc/compiler:msvc-cl": [],

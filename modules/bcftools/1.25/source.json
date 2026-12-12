@@ -8,7 +8,7 @@
     "patch_strip": 1,
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
-        "BUILD.bazel": "sha256-RE3+sneOJnnnI2GreRH/VQVgw5F5aidusT1K8Zwflvo=",
+        "BUILD.bazel": "sha256-9en24NKVToameLrbw2pcIyDCKck1nIp/u8aBaTXVFWY=",
         "LICENSE.edlib": "sha256-k9UKQsItzPeXqJM1Pl7sWmkadnptEX6eBG1Elss4ADo=",
         "LICENSE.klib": "sha256-yskU1CRNUBt82SWk1zigdR09ZaIxPIfOd+H2YNb6TW0=",
         "LICENSE.uthash": "sha256-83b8Qqc5N3wrUrPg+xWfTibnT+oQvV1aWCx1tEyQxD0=",
@@ -21,7 +21,7 @@
         "bcr_test/fill-tags.expected.vcf": "sha256-MoCrh/cu0zYFVEChskdIECk3GxMLmO4lIQljdq81VsQ=",
         "bcr_test/plugin-l.expected": "sha256-Q3aBYqocTmH12IQ55vrKO0KBdYdWY/39uUEXHLbGzpA=",
         "headers_only.bzl": "sha256-n200qMMnjjDyqfGKNW00iDBHqXmUvZz8GJ9G410GRIA=",
-        "plugins/BUILD.bazel": "sha256-/3b2h+Ej637t+Lrv7VdOhfx5dLYxBb/nfN1ezLdxhYo=",
+        "plugins/BUILD.bazel": "sha256-GOG/3T0hiY+cLkbWnjgtzwFhFHqwKd9vPwUGdC9rN9s=",
         "plugins/LICENSE.bankers": "sha256-otuvoRCRHgdtuJtD4WzEMEHkQsDRg3AsOk7tDhN/tpQ=",
         "plugins/plugins.bzl": "sha256-6B2Ghr8N7Zy3cLV0ZOZCDBwIQkWEVumK8EiUTjl3kVs=",
         "test/BUILD.bazel": "sha256-sS3efSvoNI254zt+MIT8B84YMHosxq6qOncEeVcnD+0=",

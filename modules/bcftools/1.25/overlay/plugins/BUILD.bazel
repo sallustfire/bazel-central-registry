@@ -47,6 +47,10 @@ _DLL_COMPATIBLE = ["@platforms//os:windows"] + select({
     "//conditions:default": [],
 })
 
+# As the root package's: against apple_support's DEBUG define. color-chrs.c includes HMM.h, and
+# trio-dnm3.c defines DEBUG itself, which a define from the toolchain makes a redefinition.
+_UNDEFINE_DEBUG = ["-UDEBUG"]
+
 _LINKOPTS = select({
     # So a dylib may leave symbols for the program to resolve, as upstream's macOS rule does.
     "@platforms//os:macos": ["-Wl,-undefined,dynamic_lookup"],
@@ -163,6 +167,7 @@ cc_binary(
         "color-chrs.c",
         "//:version.c",
     ],
+    copts = _UNDEFINE_DEBUG,
     linkopts = _LINKOPTS,
     linkshared = True,
     target_compatible_with = _COMPATIBLE,
@@ -643,6 +648,7 @@ cc_binary(
         "trio-dnm3.c",
         "//:version.c",
     ],
+    copts = _UNDEFINE_DEBUG,
     linkopts = _LINKOPTS,
     linkshared = True,
     target_compatible_with = _COMPATIBLE,
@@ -876,6 +882,7 @@ cc_binary(
         "color-chrs.c",
         "//:version.c",
     ],
+    copts = _UNDEFINE_DEBUG,
     linkopts = ["-Wl,--export-all-symbols"],
     linkshared = True,
     local_defines = ["_XOPEN_SOURCE=600"],
@@ -1409,6 +1416,7 @@ cc_binary(
         "trio-dnm3.c",
         "//:version.c",
     ],
+    copts = _UNDEFINE_DEBUG,
     linkopts = ["-Wl,--export-all-symbols"],
     linkshared = True,
     local_defines = ["_XOPEN_SOURCE=600"],
