@@ -1,0 +1,115 @@
+# A CI probe, not part of the module. It runs openldap@2.6.16's presubmit tasks where this machine
+# can't: Microsoft's cl.exe (the registry's "windows" platform) and macOS, Apple Silicon and Intel.
+# The registry under test is this commit itself, read over HTTPS ahead of the public registry.
+name: openldap 2.6.16 probe (MSVC, macOS; Bazel 7.4.0, 9.3.3)
+
+on:
+  push:
+    branches:
+      - "ci-probe/openldap-2.6.16*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openldap-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Git Bash must pass Bazel labels such as //... through unchanged.
+  MSYS_NO_PATHCONV: "1"
+  MSYS2_ARG_CONV_EXCL: "*"
+
+jobs:
+  probe:
+    name: ${{ matrix.os }}, Bazel ${{ matrix.bazel }}, tls=${{ matrix.tls }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows, runner: windows-latest, bazel: "7.4.0", tls: openssl }
+          - { os: windows, runner: windows-latest, bazel: "9.3.3", tls: openssl }
+          - { os: windows, runner: windows-latest, bazel: "9.3.3", tls: "no" }
+          - { os: macos_arm64, runner: macos-latest, bazel: "7.4.0", tls: openssl }
+          - { os: macos_arm64, runner: macos-latest, bazel: "9.3.3", tls: openssl }
+          - { os: macos_arm64, runner: macos-latest, bazel: "9.3.3", tls: "no" }
+          - { os: macos, runner: macos-15-intel, bazel: "9.3.3", tls: openssl }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      TLS: ${{ matrix.tls }}
+    steps:
+      - name: Set up
+        run: |
+          W="$RUNNER_TEMP/w"
+          [ "$RUNNER_OS" = Windows ] && W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W/consumer"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          if [ "$RUNNER_OS" = Windows ]; then
+            VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+            VS="$("$VSWHERE" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | tr -d '\r')"
+            test -n "$VS" || { echo "::error::No Visual Studio with the C++ x64 tools found"; exit 1; }
+            echo "BAZEL_VC=$VS\\VC" >> "$GITHUB_ENV"
+            echo "Visual Studio: $VS"
+            # A short output root (Windows path limits).
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+          else
+            sw_vers; uname -m; cc --version | sed -n 1p
+            want=arm64; [ "${{ matrix.os }}" = macos ] && want=x86_64
+            [ "$(uname -m)" = "$want" ] || { echo "::error::expected a $want Mac, got $(uname -m)"; exit 1; }
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
+          fi
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          {
+            echo "common --registry=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=off"
+            echo "build --@openldap//:tls=$TLS"
+            echo "build --verbose_failures"
+            echo "test --test_output=errors"
+          } > "$W/bazelrc"
+          {
+            echo "### openldap 2.6.16, ${{ matrix.os }}, Bazel $USE_BAZEL_VERSION, tls=$TLS"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Presubmit run_tests (build and test @openldap//...)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          printf 'module(name = "openldap_probe_consumer")\n\nbazel_dep(name = "openldap", version = "2.6.16")\n' > MODULE.bazel
+          cp "$W/bazelrc" .bazelrc
+          $BZL mod graph > "$W/graph.txt" 2>&1 || { echo "::error title=mod graph::$(tail -n 30 "$W/graph.txt" | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; }
+          grep -oE '(openldap|openssl|tre|rules_cc|rules_cc_autoconf|platforms|bazel_skylib|package_metadata)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+          rc=0
+          { $BZL build -- @openldap//... && $BZL test -- @openldap//...; } > "$W/root.txt" 2>&1 || rc=$?
+          cat "$W/root.txt"
+          echo "- @openldap//...: exit $rc; $(grep -E '^Executed' "$W/root.txt" | tail -1)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" != 0 ]; then
+            echo "::error title=@openldap//... exit $rc::$(grep -vE '^(INFO|Loading|Analyzing|\[)' "$W/root.txt" | tail -n 80 | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"
+            exit 1
+          fi
+          OB="$($BZL info output_base | tr -d '\r')"
+          [ "$RUNNER_OS" = Windows ] && OB="$(cygpath -m "$OB")"
+          EXT="$(ls -d "$OB"/external/openldap[~+] | head -1)"
+          test -d "$EXT/bcr_test" || { echo "::error::no bcr_test under $EXT"; exit 1; }
+          cp -r "$EXT" "$W/module"
+          $BZL shutdown
+
+      - name: Presubmit bcr_test_module (test //... in bcr_test)
+        working-directory: ${{ env.W }}/module/bcr_test
+        run: |
+          cp "$W/bazelrc" .bazelrc
+          rm -f MODULE.bazel.lock
+          rc=0
+          $BZL test -- //... > "$W/testmod.txt" 2>&1 || rc=$?
+          cat "$W/testmod.txt"
+          echo "- bcr_test //...: exit $rc; $(grep -E '^Executed' "$W/testmod.txt" | tail -1)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" != 0 ]; then
+            echo "::error title=bcr_test exit $rc::$(grep -vE '^(INFO|Loading|Analyzing|\[)' "$W/testmod.txt" | tail -n 80 | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"
+            exit 1
+          fi
