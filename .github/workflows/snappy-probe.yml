@@ -1,0 +1,1148 @@
+# A CI probe, not a module draft. It checks snappy 1.3.1 as the fork's snappy-1.3.1 branch has it
+# (the commit pinned below) where the draft hasn't run yet: Microsoft's cl.exe, clang-cl, MinGW-w64
+# with a hermetic LLVM, macOS, Linux Arm, a GNU ld link, Bazel 10's newest release candidate beside
+# the released Bazels, and the registry's snappy users, which can't be fetched where the draft was
+# written.
+#
+# - "source": GitHub's tag archive, downloaded once, must have the SHA-256 that source.json's
+#   integrity names; then the draft's own hash gate runs on that archive. Every other job waits on it.
+# - "probe", one row per platform, Bazel and compilation mode: a fresh consumer resolves the graph;
+#   builds the presubmit's targets; runs its own four tests (the C++ and C APIs through each label,
+#   <snappy.h>, and a config check that refuses at compile time any config.h or
+#   snappy-stubs-public.h value other than the module's selects promise for this platform and
+#   compiler); layering_check (macOS, Linux); then snappy as the root module, from the archive with
+#   the entry's overlay and patches laid in as the registry serves it: bazel test //..., which also
+#   builds snappy_benchmark; then the entry's own bcr_test module, as its presubmit runs it (also
+#   with layering_check on macOS and Linux). Windows runs the unit test with --enable_runfiles, and
+#   shows what it does without. The Arm rows disassemble the compiled snappy.cc for NEON (tbl on
+#   both; crc32cw on macOS only), and the same check on the registry's snappy 1.2.2.bcr.3 must fail.
+#   The Linux x86_64 row links the tests with GNU ld from static archives. One MSVC row plants a
+#   fault in each Windows setting, one at a time (plants.sh).
+# - "mingw": the same for MinGW-w64 with the llvm module's clang, with plants on its 10.0.0rc4 row.
+# - "users": each direct user of snappy in the registry, at its registry version, built against
+#   snappy 1.3.1: those of its targets that reach snappy, mostly a few of its presubmit's, with its
+#   presubmit's flags (riegeli also at upstream's fix). Each first loads the targets (bazel build
+#   --nobuild), not bazel mod graph, which evaluates every module extension in the graph. A load or
+#   build that fails is done again, the same targets and tests, against the registry's own snappy.
+#
+# Every job fetches both branches from the fork by name: this one (its head must be this run's
+# commit) and snappy-1.3.1, whose head must be the pinned commit. This branch must sit on the pinned
+# commit and change nothing since it but the probe's own files (probe/snappy/ and this workflow).
+# It runs only on a push to a branch named ci-probe/snappy-1.3.1*, uses no secret, and its token can
+# only read. Its one action from outside is GitHub's own upload-artifact, pinned by commit.
+name: snappy 1.3.1 probe (MSVC, clang-cl, MinGW LLVM, macOS, Linux Arm, GNU ld, users; Bazel 7.2.1, 9.3.3, 10.0.0rc4)
+
+on:
+  push:
+    branches:
+      - "ci-probe/snappy-1.3.1*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: snappy-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The registry tree under test: the fork's snappy-1.3.1 branch head, pinned. To re-pin, change this
+  # commit alone (and, if the floors moved, the graph table in "Record the toolchain"); the fork's
+  # snappy-1.3.1 must be at the new commit, and this branch on it, before a push.
+  SNAPPY_MODULE_BRANCH: snappy-1.3.1
+  SNAPPY_REGISTRY_COMMIT: a584df2389096247a26e572d3b5bbc00cad734d4
+  # The registry's main that the draft branches from (the hash gate's scope check).
+  SNAPPY_BASE_COMMIT: e92a8f1b42ee49d8fd236cfd13505dba868fe5ad
+  SNAPPY_ARCHIVE_URL: https://github.com/google/snappy/archive/refs/tags/1.3.1.tar.gz
+  # source.json's integrity, sha256-iT9wigv0tVKdVV/87jkOlA6TL8+QJh9oJgRHWnbNAkc=, in hex.
+  SNAPPY_ARCHIVE_SHA256: 893f708a0bf4b5529d555ffcee390e940e932fcf90261f682604475a76cd0247
+  # The MinGW toolchain module and its version, as llvm_mingw_toolchain.bazel asks for it.
+  LLVM_MODULE: llvm@0.8.27
+  # Bazelisk for the Linux rows, whose Arm image brings none: always this release, checked by SHA-256.
+  BAZELISK_VERSION: v1.28.1
+  BAZELISK_SHA256_LINUX_ARM64: 8ded44b58a0d9425a4178af26cf17693feac3b87bdcfef0a2a0898fcd1afc9f2
+  BAZELISK_SHA256_LINUX_AMD64: 22e7d3a188699982f661cf4687137ee52d1f24fec1ec893d91a6c4d791a75de8
+  # Git Bash must pass Bazel labels such as //... through unchanged.
+  MSYS_NO_PATHCONV: "1"
+  MSYS2_ARG_CONV_EXCL: "*"
+
+jobs:
+  source:
+    name: GitHub's tag archive against source.json, then the hash gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 12 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$SNAPPY_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$SNAPPY_MODULE_BRANCH: $MOD (pinned: $SNAPPY_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$SNAPPY_REGISTRY_COMMIT" ] || { echo "::error::$SNAPPY_MODULE_BRANCH is at $MOD, not the pinned $SNAPPY_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$SNAPPY_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $SNAPPY_REGISTRY_COMMIT (within 12 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$SNAPPY_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/snappy/|\.github/workflows/snappy-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          git merge-base --is-ancestor "$SNAPPY_BASE_COMMIT" "$SNAPPY_REGISTRY_COMMIT" || { echo "::error::the pin does not sit on the base $SNAPPY_BASE_COMMIT (within 12 commits)"; exit 1; }
+          W="$RUNNER_TEMP/w"; mkdir -p "$W"
+          git show "$THIS:probe/snappy/hashgate.py" > "$W/hashgate.py"
+          # The hash gate reads the pinned commit itself, from a clean checkout of it.
+          git -c core.autocrlf=false checkout -q "$SNAPPY_REGISTRY_COMMIT"
+          echo "W=$W" >> "$GITHUB_ENV"
+
+      - name: Download GitHub's tag archive once and compare it to source.json
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o snappy-1.3.1.tar.gz "$SNAPPY_ARCHIVE_URL"
+          GOT="$(sha256sum snappy-1.3.1.tar.gz | cut -d' ' -f1)"
+          SRI="$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["integrity"])' "$RUNNER_TEMP/src/modules/snappy/1.3.1/source.json")"
+          WANT="$(python3 -I -c 'import base64, sys; a, _, b = sys.argv[1].partition("-"); assert a == "sha256", a; print(base64.b64decode(b).hex())' "$SRI")"
+          echo "archive: $(wc -c < snappy-1.3.1.tar.gz) bytes, sha256 $GOT"
+          echo "source.json: $SRI = $WANT; the workflow's: $SNAPPY_ARCHIVE_SHA256"
+          {
+            echo "### snappy 1.3.1: GitHub's tag archive"
+            echo "- Registry commit: \`$SNAPPY_REGISTRY_COMMIT\`"
+            echo "- Downloaded sha256 \`$GOT\`; source.json names \`$WANT\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$WANT" = "$SNAPPY_ARCHIVE_SHA256" ] || { echo "::error::source.json's integrity is not the workflow's"; exit 1; }
+          [ "$GOT" = "$WANT" ] || { echo "::error::GitHub's archive has sha256 $GOT, source.json names $WANT"; exit 1; }
+
+      - name: The draft's hash gate, on GitHub's archive
+        run: |
+          rc=0
+          python3 -I "$W/hashgate.py" "$RUNNER_TEMP/src" snappy 1.3.1 "$SNAPPY_BASE_COMMIT" "$W/snappy-1.3.1.tar.gz" HEAD 2>&1 | tee "$W/hashgate.txt" || rc=$?
+          echo "- Hash gate: $(sed -n '$p' "$W/hashgate.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+  probe:
+    name: ${{ matrix.os }}${{ matrix.clang_cl && ' clang-cl' || '' }}, Bazel ${{ matrix.bazel }}, ${{ matrix.mode }}${{ matrix.gnu_ld && ', GNU ld' || '' }}
+    needs: source
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Bazel 10's newest release candidate when this was written: 10.0.0rc4.
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "7.2.1", mode: fastbuild }
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "7.2.1", mode: opt }
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "9.3.3", mode: fastbuild }
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "9.3.3", mode: opt }
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "10.0.0rc4", mode: fastbuild, plants: true }
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "10.0.0rc4", mode: opt }
+          # clang-cl through Bazel's own clang-cl toolchain and the runner's LLVM.
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "9.3.3", mode: fastbuild, clang_cl: true }
+          - { os: macos_arm64, runner: macos-latest, arch: arm64, bazel: "7.2.1", mode: fastbuild, neon: true }
+          - { os: macos_arm64, runner: macos-latest, arch: arm64, bazel: "9.3.3", mode: fastbuild, neon: true }
+          - { os: macos_arm64, runner: macos-latest, arch: arm64, bazel: "10.0.0rc4", mode: fastbuild, neon: true }
+          # Intel is nice to have: if it fails for the runner's sake, the row is recorded and dropped.
+          - { os: macos, runner: macos-15-intel, arch: x86_64, bazel: "9.3.3", mode: fastbuild }
+          - { os: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "7.2.1", mode: fastbuild, neon: true }
+          - { os: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "9.3.3", mode: fastbuild, neon: true }
+          - { os: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "10.0.0rc4", mode: fastbuild, neon: true }
+          # The module's one GNU ld build (the playbook's decision 1), beside the usual steps.
+          - { os: linux_x86_64, runner: ubuntu-24.04, arch: x86_64, bazel: "9.3.3", mode: fastbuild, gnu_ld: true }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      MODE: ${{ matrix.mode }}
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 12 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$SNAPPY_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$SNAPPY_MODULE_BRANCH: $MOD (pinned: $SNAPPY_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$SNAPPY_REGISTRY_COMMIT" ] || { echo "::error::$SNAPPY_MODULE_BRANCH is at $MOD, not the pinned $SNAPPY_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$SNAPPY_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $SNAPPY_REGISTRY_COMMIT (within 12 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$SNAPPY_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/snappy/|\.github/workflows/snappy-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          W="$RUNNER_TEMP/w"
+          [ "$RUNNER_OS" = Windows ] && W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/snappy "$W/probe"
+          cp -r modules/snappy/1.3.1 "$W/entry"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SNAPPY_REGISTRY_COMMIT" >> "$GITHUB_ENV"
+          find "$W/entry" -type f | sort
+
+      - name: Record the toolchain
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          if [ "$RUNNER_OS" = Windows ]; then
+            VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+            VS="$("$VSWHERE" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | tr -d '\r')"
+            test -n "$VS" || { echo "::error::No Visual Studio with the C++ x64 tools found"; exit 1; }
+            echo "BAZEL_VC=$VS\\VC" >> "$GITHUB_ENV"
+            if [ -x /c/msys64/usr/bin/bash.exe ]; then SH='C:\msys64\usr\bin\bash.exe'; else SH='C:\Program Files\Git\usr\bin\bash.exe'; fi
+            echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+            echo "Visual Studio: $VS"
+            # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+            if [ "${{ matrix.clang_cl }}" = true ]; then
+              # Bazel's clang-cl toolchain takes clang-cl.exe, lld-link.exe and llvm-lib.exe from BAZEL_LLVM.
+              LLVM='C:\Program Files\LLVM'
+              test -x "/c/Program Files/LLVM/bin/clang-cl.exe" || { echo "::error::no LLVM with clang-cl.exe on this image"; exit 1; }
+              "/c/Program Files/LLVM/bin/clang-cl.exe" --version | sed -n 1p
+              echo "BAZEL_LLVM=$LLVM" >> "$GITHUB_ENV"
+              echo "KIND=clang-cl" >> "$GITHUB_ENV"
+            else
+              echo "KIND=msvc" >> "$GITHUB_ENV"
+            fi
+          elif [ "$RUNNER_OS" = macOS ]; then
+            sw_vers; uname -m; xcode-select -p; cc --version | sed -n 1p
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
+            echo "KIND=apple" >> "$GITHUB_ENV"
+          else
+            sed -n 's/^PRETTY_NAME=//p' /etc/os-release; uname -m; cc --version | sed -n 1p; ldd --version 2>&1 | sed -n 1p
+            ld.bfd --version 2>&1 | sed -n 1p || true
+            # The Arm image brings no Bazelisk: this release, checked, ahead of any on PATH.
+            case "$(uname -m)" in
+              aarch64) A=linux-arm64; SUM="$BAZELISK_SHA256_LINUX_ARM64" ;;
+              x86_64) A=linux-amd64; SUM="$BAZELISK_SHA256_LINUX_AMD64" ;;
+              *) echo "::error::unknown machine $(uname -m)"; exit 1 ;;
+            esac
+            mkdir -p "$W/bin"
+            curl -fsSL --retry 3 -o "$W/bin/bazelisk" \
+              "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-$A"
+            GOT="$(sha256sum "$W/bin/bazelisk" | cut -d' ' -f1)"
+            [ "$GOT" = "$SUM" ] || { echo "::error::bazelisk-$A has SHA-256 $GOT, expected $SUM"; exit 1; }
+            chmod +x "$W/bin/bazelisk"
+            export PATH="$W/bin:$PATH"
+            echo "$W/bin" >> "$GITHUB_PATH"
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
+            echo "KIND=gnu" >> "$GITHUB_ENV"
+          fi
+          # A label that ever gave another kind of machine would pass every other step.
+          [ "$(uname -m)" = "${{ matrix.arch }}" ] || { echo "::error::expected a ${{ matrix.arch }} machine, got $(uname -m)"; exit 1; }
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          # What a fresh consumer's graph must resolve (bazel_dep snappy 1.3.1 and rules_cc 0.0.10, the
+          # module's own floor), as measured on Linux for the draft: what each Bazel lifts the floors
+          # (rules_cc 0.0.10, bazel_skylib 1.6.0, platforms 0.0.9) to.
+          case "$BL" in
+            7.2.1) RCC=0.0.10; SKY=1.7.1; PLAT=0.0.10 ;;
+            9.3.3) RCC=0.2.17; SKY=1.8.2; PLAT=1.0.0 ;;
+            10.0.0rc4) RCC=0.2.25; SKY=1.9.0; PLAT=1.0.0 ;;
+            *) echo "::error::no expected graph for Bazel $BL"; exit 1 ;;
+          esac
+          echo "GRAPH_WANT=snappy@1.3.1 rules_cc@$RCC bazel_skylib@$SKY platforms@$PLAT package_metadata@0.0.5" >> "$GITHUB_ENV"
+          {
+            echo "### snappy 1.3.1, ${{ matrix.os }}${{ matrix.clang_cl && ' clang-cl' || '' }}, Bazel $BL, $MODE"
+            echo "- Registry commit: \`$SNAPPY_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fetch GitHub's tag archive and check it
+        id: archive
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o snappy-1.3.1.tar.gz "$SNAPPY_ARCHIVE_URL"
+          # Git Bash on the Windows runner has coreutils' sha256sum, macOS has shasum. Compare the
+          # digest itself, so that neither a missing tool nor an odd output can pass.
+          if command -v sha256sum >/dev/null 2>&1; then SUM="sha256sum"
+          elif command -v shasum >/dev/null 2>&1; then SUM="shasum -a 256"
+          else echo "::error::Neither sha256sum nor shasum is on PATH"; exit 1; fi
+          GOT="$($SUM snappy-1.3.1.tar.gz | cut -d' ' -f1 | tr -d '\r')"
+          GOT="${GOT#\\}"
+          echo "sha256 by $SUM: $GOT"
+          [[ "$GOT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::$SUM gave no sha256 digest"; exit 1; }
+          [ "$GOT" = "$SNAPPY_ARCHIVE_SHA256" ] || { echo "::error::snappy-1.3.1.tar.gz has sha256 $GOT, not $SNAPPY_ARCHIVE_SHA256"; exit 1; }
+
+      # clang-cl: Bazel's own toolchain for it, chosen by a platform that carries its compiler
+      # constraint (@bazel_tools//tools/cpp:clang-cl, an alias of rules_cc's on Bazel 9), from the
+      # local_config_cc repository that rules_cc's extension makes. That platform names @platforms,
+      # so this consumer alone also depends on platforms, at the module's own floor (0.0.9), which
+      # lifts nothing: every Bazel here resolves a newer one.
+      - name: Write a fresh consumer of the module, check its graph
+        run: |
+          mkdir -p "$W/consumer"
+          cd "$W/consumer"
+          {
+            echo 'module(name = "snappy_probe_consumer")'
+            echo
+            echo 'bazel_dep(name = "snappy", version = "1.3.1")'
+            echo 'bazel_dep(name = "rules_cc", version = "0.0.10")'
+            if [ "$KIND" = clang-cl ]; then
+              echo 'bazel_dep(name = "platforms", version = "0.0.9")'
+              echo
+              echo 'cc_configure = use_extension("@rules_cc//cc:extensions.bzl", "cc_configure_extension")'
+              echo 'use_repo(cc_configure, "local_config_cc")'
+            fi
+          } > MODULE.bazel
+          cp "$W"/probe/consumer/* .
+          {
+            echo "common --registry=$PIN_REGISTRY"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "build --verbose_failures"
+            echo "build --compilation_mode=$MODE"
+          } > .bazelrc
+          if [ "$KIND" = clang-cl ]; then
+            {
+              echo
+              echo 'platform(name = "x64_windows-clang-cl", constraint_values = ["@platforms//cpu:x86_64", "@platforms//os:windows", "@bazel_tools//tools/cpp:clang-cl"])'
+            } >> BUILD.bazel
+            {
+              echo "common --extra_toolchains=@local_config_cc//:cc-toolchain-x64_windows-clang-cl"
+              echo "common --extra_execution_platforms=//:x64_windows-clang-cl"
+              echo "common --platforms=//:x64_windows-clang-cl"
+            } >> .bazelrc
+          fi
+          $BZL mod graph > "$W/graph.txt"
+          grep -oE '(snappy|rules_cc|platforms|bazel_skylib|package_metadata)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+          rc=0
+          # shellcheck disable=SC2086 # GRAPH_WANT is a list of name@version words.
+          python3 -I "$W/probe/graph_check.py" "$W/graph.txt" $GRAPH_WANT 2>&1 | tr -d '\r' | tee "$W/graph-check.txt" || rc=$?
+          echo "- Graph ($GRAPH_WANT): $(sed -n '$p' "$W/graph-check.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      # The pinned presubmit's verify_targets task builds these two labels on every platform.
+      - name: The presubmit's build targets
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          for t in '"@snappy"' '"@snappy//:snappy-c"'; do
+            grep -F -- "- $t" "$W/entry/presubmit.yml" > /dev/null || { echo "::error::probe: $t is not in the pinned presubmit"; exit 2; }
+          done
+          rc=0
+          $BZL build @snappy @snappy//:snappy-c 2>&1 | tee "$W/presubmit.txt" || rc=$?
+          echo "- presubmit build_targets (@snappy, @snappy//:snappy-c): exit $rc" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Check snappy's registry files came from the pinned commit
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock "$PIN_REGISTRY/" snappy/1.3.1
+
+      - name: The consumer's own tests (both APIs through each label, <snappy.h>, the config check)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          $BZL test --test_output=all //... 2>&1 | tee "$W/consumer.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/consumer.txt" | grep -cE '^//:(quote|quote_full_label|angle|config_check) +(\(cached\) )?PASSED' || true)
+          echo "- consumer: exit $rc; $n of 4 passed; $(tr -d '\r' < "$W/consumer.txt" | grep -oE '^config: .*' | sed -n 1p)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] && [ "$n" = 4 ] || exit 1
+          # Which compiler ran, from config_check: always_inline=0 only under cl.exe (_MSC_VER without
+          # __clang__). clang-cl defines both, so it shows 1. If the clang-cl platform fell back to the
+          # MSVC toolchain, the row would otherwise pass as clang-cl.
+          CFG="$(tr -d '\r' < "$W/consumer.txt" | grep -oE '^config: .*' | sed -n 1p || true)"
+          case "$KIND" in clang-cl) WANT=always_inline=1 ;; msvc) WANT=always_inline=0 ;; *) WANT= ;; esac
+          if [ -n "$WANT" ]; then
+            case " $CFG " in
+              *" $WANT "*) echo "- compiler: $KIND, as config_check's $WANT shows" >> "$GITHUB_STEP_SUMMARY" ;;
+              *) echo "::error::$KIND row, but config_check's line lacks $WANT: ${CFG:-no config line}"; exit 1 ;;
+            esac
+          fi
+
+      # Apple's clang on macOS, clang on Linux (CC=clang); cl.exe and clang-cl through Bazel's
+      # Windows toolchains have no such check. Whether the toolchain applied it is read from the
+      # compiles themselves, and a consumer that reaches snappy.h only through @snappy//:snappy-c
+      # must be refused. The tests must run here, not come from the cache: a "(cached) PASSED"
+      # doesn't count.
+      - name: layering_check on the consumer (macOS, Linux)
+        if: runner.os != 'Windows'
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            command -v clang > /dev/null || { echo "::error::no clang on this image for layering_check"; exit 1; }
+            export CC=clang
+          fi
+          L=(--features=layering_check)
+          rc=0
+          # --nocache_test_results: on macOS the toolchain is the same as in the step before, so the
+          # binaries come out the same and Bazel would report the earlier results as cached.
+          $BZL test "${L[@]}" --nocache_test_results --test_output=errors //... 2>&1 | tee "$W/layering.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/layering.txt" | grep -cE '^//:(quote|quote_full_label|angle|config_check) +PASSED' || true)
+          # deps(//...), not @snappy//:all: the module's tests need its dev dependencies, which a
+          # consumer doesn't resolve.
+          $BZL aquery "${L[@]}" --output=text "mnemonic('CppCompile', deps(//...))" > "$W/layering-aquery.txt"
+          m=$(grep -c 'fmodules-strict-decluse' "$W/layering-aquery.txt" || true)
+          prc=0
+          $BZL build "${L[@]}" //:planted_layering > "$W/layering-planted.txt" 2>&1 || prc=$?
+          if grep -E "does not depend on a module exporting '[^']*snappy\.h'" "$W/layering-planted.txt" > /dev/null; then P="refused"; else P="NOT refused"; fi
+          echo "- layering_check${CC:+ (CC=$CC)}: exit $rc, $n of 4 passed; the flag in $m compile(s); snappy.h through @snappy//:snappy-c alone $P (build exit $prc)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" != 0 ] || [ "$n" != 4 ]; then exit 1; fi
+          [ "$m" -gt 0 ] || { echo "::error::layering_check was not applied to any compile"; exit 1; }
+          if [ "$prc" = 0 ] || [ "$P" != refused ]; then
+            echo "::error::the planted consumer was not refused: build exit $prc"; tail -20 "$W/layering-planted.txt"; exit 1
+          fi
+
+      # Snappy as the root module, as the registry serves its source: GitHub's archive with the
+      # entry's overlay and patches laid in (modtree.py checks each hash), plus the probe's
+      # //probe_check package. bazel test //... runs upstream's unit test and builds and runs
+      # snappy_benchmark (dev dependencies resolve only with snappy as the root); --keep_going, so that
+      # a benchmark that can't be fetched or built still lets the unit test run. googletest 1.17
+      # needs C++17, which cl.exe and clang-cl don't default to and which the archive's .bazelrc asks
+      # for only in GCC's spelling, so the Windows rows add /std:c++17 and say whether it was needed.
+      # The unit test reads testdata/ relative to its working directory, which on Windows is the
+      # runfiles tree only with --enable_runfiles; it also runs once without, to show what happens.
+      - name: Snappy as the root module, bazel test //...
+        run: |
+          cd "$W"
+          python3 -I "$W/probe/modtree.py" snappy-1.3.1.tar.gz entry root | tee "$W/modtree.txt"
+          mkdir root/probe_check
+          cp probe/probe_check/BUILD.bazel probe/consumer/config_check.cc root/probe_check/
+          cd root
+          cat .bazelrc
+          {
+            echo
+            echo "# Added by the CI probe."
+            echo "common --registry=$PIN_REGISTRY"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=off"
+            echo "build --verbose_failures"
+            echo "build --compilation_mode=$MODE"
+          } >> .bazelrc
+          if [ "$KIND" = clang-cl ]; then
+            {
+              echo
+              echo 'cc_configure = use_extension("@rules_cc//cc:extensions.bzl", "cc_configure_extension")'
+              echo 'use_repo(cc_configure, "local_config_cc")'
+            } >> MODULE.bazel
+            {
+              echo
+              echo 'platform(name = "x64_windows-clang-cl", constraint_values = ["@platforms//cpu:x86_64", "@platforms//os:windows", "@bazel_tools//tools/cpp:clang-cl"])'
+            } >> probe_check/BUILD.bazel
+            {
+              echo "common --extra_toolchains=@local_config_cc//:cc-toolchain-x64_windows-clang-cl"
+              echo "common --extra_execution_platforms=//probe_check:x64_windows-clang-cl"
+              echo "common --platforms=//probe_check:x64_windows-clang-cl"
+            } >> .bazelrc
+          fi
+          T=()
+          if [ "$RUNNER_OS" = Windows ]; then
+            # Without /std:c++17 first: the unit test alone, to show whether googletest refuses.
+            src=0
+            $BZL build //:snappy_unittest > "$W/root-nostd.txt" 2>&1 || src=$?
+            NOSTD="$(tr -d '\r' < "$W/root-nostd.txt" | grep -oE '(error C[0-9]+|fatal error C[0-9]+|error): [^|]*' | sed -n 1p | cut -c1-200 || true)"
+            echo "- root, without /std:c++17: build of //:snappy_unittest exit $src ${NOSTD:+($NOSTD)}" >> "$GITHUB_STEP_SUMMARY"
+            echo "build --cxxopt=/std:c++17 --host_cxxopt=/std:c++17" >> .bazelrc
+            T=(--enable_runfiles)
+          fi
+          rc=0
+          $BZL test --keep_going ${T[@]+"${T[@]}"} --test_output=errors //... 2>&1 | tee "$W/root.txt" || rc=$?
+          U="$(tr -d '\r' < "$W/root.txt" | grep -oE '^//:snappy_unittest +(\(cached\) )?[A-Z ]+' | tr -s ' ' | sed -n 1p || true)"
+          BM="$(tr -d '\r' < "$W/root.txt" | grep -oE '^//:snappy_benchmark +(\(cached\) )?[A-Z ]+' | tr -s ' ' | sed -n 1p || true)"
+          C="$(tr -d '\r' < "$W/root.txt" | grep -oE '^//probe_check:config_check +(\(cached\) )?[A-Z ]+' | tr -s ' ' | sed -n 1p || true)"
+          echo "- root, bazel test ${T[*]:-} //...: exit $rc; ${U:-unit test: no status}; ${BM:-benchmark: no status}; ${C:-config check: no status}" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$RUNNER_OS" = Windows ]; then
+            nrc=0
+            $BZL test --noenable_runfiles --test_output=errors //:snappy_unittest > "$W/root-norunfiles.txt" 2>&1 || nrc=$?
+            NR="$(tr -d '\r' < "$W/root-norunfiles.txt" | grep -iE 'testdata|check failed|no such file|cannot open|could not open' | sed -n 1p | cut -c1-200 | tr '|' '/' || true)"
+            echo "- root, unit test without --enable_runfiles (information): exit $nrc ${NR:+($NR)}" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          case "$U" in *PASSED*) ;; *) echo "::error::snappy_unittest did not pass: $U"; exit 1 ;; esac
+          case "$C" in *PASSED*) ;; *) echo "::error::the root config check did not pass: $C"; exit 1 ;; esac
+          case "$BM" in *PASSED*) ;; *) echo "::warning::snappy_benchmark: ${BM:-no status} (see root.txt)" ;; esac
+
+      # NEON (the module's aarch64 select): the compiled snappy.cc must hold NEON's tbl, and crc32cw on
+      # macOS only. The same check on the registry's snappy 1.2.2.bcr.3, which sets no NEON, must fail,
+      # or the check proves nothing. Both in fastbuild, from a fresh consumer each.
+      - name: NEON in the compiled snappy.cc, against today's registry module (Arm rows)
+        if: matrix.neon
+        run: |
+          [ "$RUNNER_OS" = macOS ] && CRC=yes || CRC=no
+          obj() {
+            ( cd "$1" && $BZL build -c fastbuild @snappy//:snappy > "$1.build.txt" 2>&1 ) || { echo "::error::probe: $2 didn't build"; tail -20 "$1.build.txt"; return 2; }
+            local bin
+            bin="$(cd "$1" && $BZL info -c fastbuild bazel-bin 2>/dev/null)"
+            find "$bin/external" \( -path '*/_objs/snappy/snappy.o' -o -path '*/_objs/snappy/snappy.pic.o' \) -type f > "$1.objs.txt"
+            [ "$(wc -l < "$1.objs.txt" | tr -d ' ')" = 1 ] || { echo "::error::probe: $2: not one snappy.cc object: $(tr '\n' ' ' < "$1.objs.txt")"; return 2; }
+            OBJ="$(sed -n 1p "$1.objs.txt")"
+          }
+          mkdir -p "$W/neon-old"
+          printf 'module(name = "snappy_probe_old")\n\nbazel_dep(name = "snappy", version = "1.2.2.bcr.3")\n' > "$W/neon-old/MODULE.bazel"
+          touch "$W/neon-old/BUILD.bazel"
+          printf 'common --registry=https://bcr.bazel.build\ncommon --lockfile_mode=off\n' > "$W/neon-old/.bazelrc"
+          obj "$W/consumer" "snappy 1.3.1" || exit 2
+          rc=0; bash "$W/probe/neon_check.sh" "$OBJ" "$CRC" "snappy 1.3.1" | tee "$W/neon.txt" || rc=$?
+          obj "$W/neon-old" "snappy 1.2.2.bcr.3" || exit 2
+          orc=0; bash "$W/probe/neon_check.sh" "$OBJ" "$CRC" "snappy 1.2.2.bcr.3" | tee "$W/neon-old.txt" || orc=$?
+          echo "- NEON: $(sed -n '$p' "$W/neon.txt"); control: $(sed -n '$p' "$W/neon-old.txt")" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] || { echo "::error::snappy 1.3.1's snappy.cc fails the NEON check"; exit 1; }
+          [ "$orc" = 1 ] || { echo "::error::probe: the NEON check didn't fail on 1.2.2.bcr.3 (exit $orc), so it proves nothing"; exit 2; }
+
+      # The playbook's one GNU ld build per module. The auto-configured toolchain links with lld or
+      # gold where the image has them, and with start-end-lib, which GNU ld lacks; so the linker is
+      # named last on the command line, start-end-lib is off, and nothing links shared. Then
+      # libsnappy.a is an archive on the link line, after libsnappy-c.a, where GNU ld is sensitive to
+      # order. Each test binary must show no other linker's mark and no snappy in its dynamic section.
+      - name: The consumer's tests and the unit test linked by GNU ld from static archives (Linux x86_64)
+        if: matrix.gnu_ld
+        run: |
+          F=(--linkopt=-fuse-ld=bfd --features=-supports_start_end_lib --dynamic_mode=off)
+          bad=0; a=0; s=0; n=0; nb=0
+          for d in consumer root; do
+            cd "$W/$d"
+            if [ "$d" = consumer ]; then TT=(//...); else TT=(//:snappy_unittest); fi
+            rc=0
+            $BZL test "${F[@]}" --test_output=errors "${TT[@]}" 2>&1 | tee "$W/gnu-ld-$d.txt" || rc=$?
+            k=$(tr -d '\r' < "$W/gnu-ld-$d.txt" | grep -cE '^//:(quote|quote_full_label|angle|config_check|snappy_unittest) +(\(cached\) )?PASSED' || true)
+            n=$((n + k))
+            [ "$rc" = 0 ] || { echo "::error::GNU ld ($d): exit $rc"; exit 1; }
+            # The query names only these targets: //... of the root would load snappy_benchmark too.
+            Q="kind('cc_test', ${TT[0]}) except attr(tags, 'manual', ${TT[0]})"
+            $BZL aquery "${F[@]}" --output=jsonproto "mnemonic('CppLink', $Q)" > "$W/gnu-ld-$d-aquery.json"
+            read -r a1 s1 < <(python3 -I -c '
+          import json, sys
+          acts = json.load(open(sys.argv[1])).get("actions", [])
+          ld = [[x for x in a.get("arguments", []) if x.startswith("-fuse-ld=")] for a in acts]
+          print(sum(1 for x in ld if x and x[-1] == "-fuse-ld=bfd"),
+                sum(1 for a in acts if any(x.endswith("/libsnappy.a") for x in a.get("arguments", []))))
+          ' "$W/gnu-ld-$d-aquery.json")
+            a=$((a + a1)); s=$((s + s1))
+            ER="$($BZL info "${F[@]}" execution_root 2>/dev/null)"
+            $BZL cquery "${F[@]}" --output=files "$Q" 2>/dev/null > "$W/gnu-ld-$d-bins.txt"
+            while read -r b; do
+              [ -n "$b" ] || continue
+              nb=$((nb + 1))
+              f="$ER/$b"
+              c="$(readelf -p .comment "$f" | grep -oE 'Linker: .*' || true)"
+              g="$(readelf -S -W "$f" | grep -c 'gnu.gold-version' || true)"
+              dn="$(readelf -d "$f" | grep -E 'NEEDED.*snappy' || true)"
+              echo "$b: ${c:-no Linker comment}; gold note: $g; snappy NEEDED: ${dn:-none}" | tee -a "$W/gnu-ld.txt"
+              if [ -n "$c" ] || [ "$g" != 0 ] || [ -n "$dn" ]; then bad=1; fi
+            done < "$W/gnu-ld-$d-bins.txt"
+          done
+          # Four of the five link libsnappy.a; the config check reads headers alone.
+          echo "- GNU ld, static archives: $n of 5 passed; $a of $nb link(s) name -fuse-ld=bfd last, $s name libsnappy.a; $([ $bad = 0 ] && echo 'every binary GNU ld, static' || echo 'a binary NOT linked as asked')" >> "$GITHUB_STEP_SUMMARY"
+          [ "$n" = 5 ] || { echo "::error::GNU ld: $n of 5 tests passed"; exit 1; }
+          if [ "$bad" != 0 ] || [ "$nb" != 5 ] || [ "$a" != 5 ] || [ "$s" != 4 ]; then
+            echo "::error::probe: GNU ld was not what linked: $nb binaries, $a bfd links, $s with libsnappy.a, bad=$bad"; exit 2
+          fi
+
+      - name: Faults planted in the module's Windows settings, one at a time
+        if: matrix.plants
+        run: bash "$W/probe/plants.sh" "$W/root" "$KIND"
+
+      # The entry's own test module, bcr_test/ in its overlay, as the presubmit's run_test_module
+      # task runs it: bazel test //... in bcr_test, where snappy is a dependency through
+      # local_path_override(path = ".."). It is laid out afresh (modtree.py), so that nothing the root
+      # step added to the tree is in it; the row's toolchain lines go into bcr_test's own
+      # MODULE.bazel and .bazelrc only. On Linux it runs once more with layering_check, as the
+      # presubmit's run_test_module_layering_check task does on ubuntu2404 (CC=clang); on macOS too,
+      # beyond the presubmit, as the consumer's layering step already does there. Both test
+      # targets must pass, run here and not from the cache. It needs only the checked archive and the
+      # entry, so it runs last, and whenever the archive step passed: no other step's failure skips
+      # it, and its failure skips no other step.
+      - name: The entry's bcr_test module, bazel test //...
+        if: ${{ !cancelled() && steps.archive.outcome == 'success' }}
+        run: |
+          cd "$W"
+          python3 -I "$W/probe/modtree.py" snappy-1.3.1.tar.gz entry bcrtree | tee "$W/bcrtree-modtree.txt" | tail -1
+          cd bcrtree/bcr_test
+          cat MODULE.bazel
+          {
+            echo "common --registry=$PIN_REGISTRY"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=off"
+            echo "build --verbose_failures"
+            echo "build --compilation_mode=$MODE"
+          } > .bazelrc
+          if [ "$KIND" = clang-cl ]; then
+            {
+              echo
+              echo 'bazel_dep(name = "platforms", version = "0.0.9")'
+              echo 'cc_configure = use_extension("@rules_cc//cc:extensions.bzl", "cc_configure_extension")'
+              echo 'use_repo(cc_configure, "local_config_cc")'
+            } >> MODULE.bazel
+            {
+              echo
+              echo 'platform(name = "x64_windows-clang-cl", constraint_values = ["@platforms//cpu:x86_64", "@platforms//os:windows", "@bazel_tools//tools/cpp:clang-cl"])'
+            } >> BUILD.bazel
+            {
+              echo "common --extra_toolchains=@local_config_cc//:cc-toolchain-x64_windows-clang-cl"
+              echo "common --extra_execution_platforms=//:x64_windows-clang-cl"
+              echo "common --platforms=//:x64_windows-clang-cl"
+            } >> .bazelrc
+          fi
+          rc=0
+          $BZL test --nocache_test_results --test_output=all //... 2>&1 | tee "$W/bcr-test.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/bcr-test.txt" | grep -cE '^//:(snappy_test|snappy_c_test) +PASSED' || true)
+          echo "- bcr_test, bazel test //...: exit $rc; $n of 2 passed" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" != 0 ] || [ "$n" != 2 ]; then echo "::error::bcr_test: exit $rc, $n of 2 passed"; exit 1; fi
+          [ "$RUNNER_OS" != Windows ] || exit 0
+          if [ "$RUNNER_OS" = Linux ]; then export CC=clang; fi
+          L=(--features=layering_check)
+          lrc=0
+          $BZL test "${L[@]}" --nocache_test_results --test_output=errors //... 2>&1 | tee "$W/bcr-test-layering.txt" || lrc=$?
+          ln=$(tr -d '\r' < "$W/bcr-test-layering.txt" | grep -cE '^//:(snappy_test|snappy_c_test) +PASSED' || true)
+          $BZL aquery "${L[@]}" --output=text "mnemonic('CppCompile', deps(//...))" > "$W/bcr-test-layering-aquery.txt" || { echo "::error::probe: aquery of bcr_test failed"; exit 2; }
+          m=$(grep -c 'fmodules-strict-decluse' "$W/bcr-test-layering-aquery.txt" || true)
+          echo "- bcr_test with layering_check${CC:+ (CC=$CC)}: exit $lrc, $ln of 2 passed; the flag in $m compile(s)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$lrc" != 0 ] || [ "$ln" != 2 ]; then echo "::error::bcr_test with layering_check: exit $lrc, $ln of 2 passed"; exit 1; fi
+          [ "$m" -gt 0 ] || { echo "::error::layering_check was not applied to any bcr_test compile"; exit 1; }
+
+      # The listings and the checks' output, kept whatever happened, so a failure can be read later.
+      - name: Keep the listings and the checks' output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: snappy-probe-${{ matrix.os }}${{ matrix.clang_cl && '-clang-cl' || '' }}-${{ matrix.bazel }}-${{ matrix.mode }}
+          path: |
+            ${{ env.W }}/*.json
+            ${{ env.W }}/*.txt
+            ${{ env.W }}/plants-*
+          if-no-files-found: warn
+          retention-days: 30
+
+  mingw:
+    name: windows MinGW-w64 (hermetic LLVM), Bazel ${{ matrix.bazel }}
+    needs: source
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # No Bazel 7 rows: the llvm module asks for 7.7.0 or later, and on 7.7.3 it still fails to
+        # load (the libexpat probe). The floor 7.2.1 has MinGW only with GCC under Wine, off GitHub.
+        include:
+          - { bazel: "9.3.3" }
+          - { bazel: "10.0.0rc4", plants: true }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      KIND: mingw
+      # The llvm module lifts rules_cc, platforms and package_metadata, so they are only shown.
+      GRAPH_WANT: snappy@1.3.1 rules_cc@ bazel_skylib@ platforms@ package_metadata@
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 12 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$SNAPPY_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$SNAPPY_MODULE_BRANCH: $MOD (pinned: $SNAPPY_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$SNAPPY_REGISTRY_COMMIT" ] || { echo "::error::$SNAPPY_MODULE_BRANCH is at $MOD, not the pinned $SNAPPY_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$SNAPPY_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $SNAPPY_REGISTRY_COMMIT (within 12 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$SNAPPY_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/snappy/|\.github/workflows/snappy-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/snappy "$W/probe"
+          cp -r modules/snappy/1.3.1 "$W/entry"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SNAPPY_REGISTRY_COMMIT" >> "$GITHUB_ENV"
+          find "$W/entry" -type f | sort
+
+      # Bazel's shell actions need bash on Windows; the registry's Windows workers use MSYS2's. It is
+      # a shell only: no compiler is taken from MSYS2, Visual Studio or PATH.
+      - name: Record the runner, bash and Bazel
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          if [ -x /c/msys64/usr/bin/bash.exe ]; then SH='C:\msys64\usr\bin\bash.exe'; else SH='C:\Program Files\Git\usr\bin\bash.exe'; fi
+          echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+          echo "BAZEL_SH: $SH"
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+          {
+            echo "### snappy 1.3.1, MinGW-w64 with $LLVM_MODULE, Bazel $BL"
+            echo "- Registry commit: \`$SNAPPY_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fetch GitHub's tag archive and check it
+        id: archive
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o snappy-1.3.1.tar.gz "$SNAPPY_ARCHIVE_URL"
+          GOT="$(sha256sum snappy-1.3.1.tar.gz | cut -d' ' -f1 | tr -d '\r')"
+          GOT="${GOT#\\}"
+          echo "sha256: $GOT"
+          [[ "$GOT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::sha256sum gave no sha256 digest"; exit 1; }
+          [ "$GOT" = "$SNAPPY_ARCHIVE_SHA256" ] || { echo "::error::snappy-1.3.1.tar.gz has sha256 $GOT, not $SNAPPY_ARCHIVE_SHA256"; exit 1; }
+
+      # The platform is the llvm module's x86_64 Windows platform, whose ABI is GNU (MinGW-w64). With
+      # Bazel's host C++ toolchain detection off, no compiler of the runner's can stand in for the
+      # hermetic one. The runner runs what it builds, so the same platform is an execution platform too.
+      - name: Write a fresh consumer with the hermetic MinGW toolchain, check its graph
+        run: |
+          mkdir -p "$W/consumer"
+          cd "$W/consumer"
+          {
+            echo 'module(name = "snappy_mingw_probe_consumer")'
+            echo
+            echo 'bazel_dep(name = "snappy", version = "1.3.1")'
+            echo 'bazel_dep(name = "rules_cc", version = "0.0.10")'
+            echo
+            cat "$W/probe/llvm_mingw_toolchain.bazel"
+          } > MODULE.bazel
+          cp "$W"/probe/consumer/* .
+          {
+            echo "common --registry=$PIN_REGISTRY"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1"
+            echo "common --platforms=@llvm//platforms:windows_x86_64"
+            echo "common --extra_execution_platforms=@llvm//platforms:windows_x86_64"
+            echo "build --verbose_failures"
+          } > .bazelrc
+          cat MODULE.bazel .bazelrc
+          $BZL mod graph > "$W/graph.txt"
+          grep -oE '(snappy|llvm|rules_cc|platforms|bazel_skylib|package_metadata)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+          rc=0
+          # shellcheck disable=SC2086 # GRAPH_WANT is a list of name@version words.
+          python3 -I "$W/probe/graph_check.py" "$W/graph.txt" "$LLVM_MODULE" $GRAPH_WANT 2>&1 | tr -d '\r' | tee "$W/graph-check.txt" || rc=$?
+          echo "- Graph: $(sed -n '$p' "$W/graph-check.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: The presubmit's build targets
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          $BZL build @snappy @snappy//:snappy-c 2>&1 | tee "$W/presubmit.txt" || rc=$?
+          echo "- presubmit build_targets (@snappy, @snappy//:snappy-c): exit $rc" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Check snappy's registry files came from the pinned commit
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock "$PIN_REGISTRY/" snappy/1.3.1
+
+      - name: The consumer's own tests (both APIs through each label, <snappy.h>, the config check)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          $BZL test --test_output=all //... 2>&1 | tee "$W/consumer.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/consumer.txt" | grep -cE '^//:(quote|quote_full_label|angle|config_check) +(\(cached\) )?PASSED' || true)
+          echo "- consumer: exit $rc; $n of 4 passed; $(tr -d '\r' < "$W/consumer.txt" | grep -oE '^config: .*' | sed -n 1p)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] && [ "$n" = 4 ]
+
+      # As in the probe job, with the hermetic toolchain's lines added to the tree's MODULE.bazel (after
+      # modtree.py has checked it) and its platform flags.
+      - name: Snappy as the root module, bazel test //...
+        run: |
+          cd "$W"
+          python3 -I "$W/probe/modtree.py" snappy-1.3.1.tar.gz entry root | tee "$W/modtree.txt"
+          mkdir root/probe_check
+          cp probe/probe_check/BUILD.bazel probe/consumer/config_check.cc root/probe_check/
+          cd root
+          { echo; cat "$W/probe/llvm_mingw_toolchain.bazel"; } >> MODULE.bazel
+          {
+            echo
+            echo "# Added by the CI probe."
+            echo "common --registry=$PIN_REGISTRY"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=off"
+            echo "common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1"
+            echo "common --platforms=@llvm//platforms:windows_x86_64"
+            echo "common --extra_execution_platforms=@llvm//platforms:windows_x86_64"
+            echo "build --verbose_failures"
+          } >> .bazelrc
+          rc=0
+          $BZL test --keep_going --enable_runfiles --test_output=errors //... 2>&1 | tee "$W/root.txt" || rc=$?
+          U="$(tr -d '\r' < "$W/root.txt" | grep -oE '^//:snappy_unittest +(\(cached\) )?[A-Z ]+' | tr -s ' ' | sed -n 1p || true)"
+          BM="$(tr -d '\r' < "$W/root.txt" | grep -oE '^//:snappy_benchmark +(\(cached\) )?[A-Z ]+' | tr -s ' ' | sed -n 1p || true)"
+          C="$(tr -d '\r' < "$W/root.txt" | grep -oE '^//probe_check:config_check +(\(cached\) )?[A-Z ]+' | tr -s ' ' | sed -n 1p || true)"
+          echo "- root, bazel test --enable_runfiles //...: exit $rc; ${U:-unit test: no status}; ${BM:-benchmark: no status}; ${C:-config check: no status}" >> "$GITHUB_STEP_SUMMARY"
+          case "$U" in *PASSED*) ;; *) echo "::error::snappy_unittest did not pass: $U"; exit 1 ;; esac
+          case "$C" in *PASSED*) ;; *) echo "::error::the root config check did not pass: $C"; exit 1 ;; esac
+          case "$BM" in *PASSED*) ;; *) echo "::warning::snappy_benchmark: ${BM:-no status} (see root.txt)" ;; esac
+
+      - name: Faults planted in the module's Windows settings, one at a time
+        if: matrix.plants
+        run: bash "$W/probe/plants.sh" "$W/root" "$KIND"
+
+      # As in the probe job: the entry's bcr_test module from a fresh tree, with the hermetic
+      # toolchain's lines in bcr_test's own MODULE.bazel and .bazelrc; last, and whenever the archive
+      # step passed.
+      - name: The entry's bcr_test module, bazel test //...
+        if: ${{ !cancelled() && steps.archive.outcome == 'success' }}
+        run: |
+          cd "$W"
+          python3 -I "$W/probe/modtree.py" snappy-1.3.1.tar.gz entry bcrtree | tee "$W/bcrtree-modtree.txt" | tail -1
+          cd bcrtree/bcr_test
+          { echo; cat "$W/probe/llvm_mingw_toolchain.bazel"; } >> MODULE.bazel
+          cat MODULE.bazel
+          {
+            echo "common --registry=$PIN_REGISTRY"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=off"
+            echo "common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1"
+            echo "common --platforms=@llvm//platforms:windows_x86_64"
+            echo "common --extra_execution_platforms=@llvm//platforms:windows_x86_64"
+            echo "build --verbose_failures"
+          } > .bazelrc
+          rc=0
+          $BZL test --nocache_test_results --test_output=all //... 2>&1 | tee "$W/bcr-test.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/bcr-test.txt" | grep -cE '^//:(snappy_test|snappy_c_test) +PASSED' || true)
+          echo "- bcr_test, bazel test //...: exit $rc; $n of 2 passed" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" != 0 ] || [ "$n" != 2 ]; then echo "::error::bcr_test: exit $rc, $n of 2 passed"; exit 1; fi
+
+      - name: Keep the listings and the checks' output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: snappy-probe-mingw-${{ matrix.bazel }}
+          path: |
+            ${{ env.W }}/*.txt
+            ${{ env.W }}/plants-*
+          if-no-files-found: warn
+          retention-days: 30
+
+  users:
+    name: user ${{ matrix.name }}, Bazel ${{ matrix.bazel }}
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each direct user's registry version, on a Bazel its presubmit runs, with its presubmit's
+        # flags and those of its targets that reach snappy: a few of its presubmit's targets, but for
+        # aos, whose presubmit names none of its logging targets, where its snappy code is. None could
+        # be fetched where the draft was written. riegeli's registry pin is expected to fail on 1.3.1's
+        # explicit CompressionOptions constructor; upstream fixed it in 0e157f7 (30 Nov 2026), which
+        # is expected to pass. ffmpeg's plain targets have every component off (its overlay's
+        # enable_* flags default to False); its with_defaults/ targets turn on the platform's
+        # defaults, which on Linux include the HAP decoder, and so link @snappy. The HAP row also
+        # turns on the encoder, the one part of ffmpeg that calls snappy's own code. The registry's
+        # ffmpeg can't build that encoder with any snappy: hapenc.c includes snappy-c.h, which only
+        # @snappy//:snappy-c carries, and ffmpeg depends on @snappy alone. So that row, and its
+        # control, apply ffmpeg-hap-snappy-c.patch (this probe's, not the registry's), which adds the
+        # missing dependency through single_version_override.
+        # aos, as a dependency, can't load: protobuf 35.1's crate extension has no lockfile, which
+        # rules_rust 0.71 refuses outside the root module, and aos's own fix is an override, which
+        # only its root sees. Its registry entry's test module (overlay/test/MODULE.bazel) applies
+        # the same patch to protobuf through single_version_override; root_patch has this row's two
+        # roots do what that test module does, with that very file from the pinned registry.
+        include:
+          - { name: aos, user: aos, version: "1.0.0", bazel: "9.3.3", expect: pass, root_patch: "protobuf 35.1 modules/aos/1.0.0/overlay/test/protobuf_crate_dev_dependency.patch", targets: "@aos//aos/events/logging:snappy_encoder", tests: "@aos//aos/events/logging:snappy_encoder_test", flags: "--cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
+          - { name: apache_arrow, user: apache_arrow, version: "25.0.1", bazel: "9.3.3", expect: pass, targets: "@apache_arrow//:apache_arrow @apache_arrow//:parquet", tests: "", flags: "" }
+          - { name: folly, user: folly, version: "2026.08.31.00", bazel: "9.3.3", expect: pass, targets: "@folly//folly/compression:compression", tests: "", flags: "--incompatible_autoload_externally=+@rules_cc --cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
+          - { name: rocksdb, user: rocksdb, version: "11.14.0", bazel: "9.3.3", expect: pass, targets: "@rocksdb//:rocksdb", tests: "@rocksdb//:util_compression_test", flags: "" }
+          - { name: ffmpeg, user: ffmpeg, version: "9.0.1.beta.bcr.6", bazel: "9.3.3", expect: pass, targets: "@ffmpeg//:with_defaults/ffmpeg", tests: "", flags: "" }
+          - { name: ffmpeg HAP encoder (probe patch), user: ffmpeg, version: "9.0.1.beta.bcr.6", bazel: "9.3.3", expect: pass, hap: true, patch: ffmpeg-hap-snappy-c.patch, targets: "@ffmpeg//:with_defaults/ffmpeg", tests: "", flags: "--@ffmpeg//:enable_hap_encoder=True" }
+          - { name: riegeli registry pin, user: riegeli, version: "0.0.0-20261117-64d553d", bazel: "9.3.3", expect: explicit, targets: "@riegeli//riegeli/snappy/...", tests: "", flags: "--cxxopt=-std=c++17 --host_cxxopt=-std=c++17" }
+          - { name: riegeli upstream 0e157f7, user: riegeli, version: "", commit: 0e157f7ca34dc06902ff9f9dc2749437f7d18db3, presubmit_of: "0.0.0-20261117-64d553d", bazel: "9.3.3", expect: pass, targets: "@riegeli//riegeli/snappy/...", tests: "", flags: "--cxxopt=-std=c++17 --host_cxxopt=-std=c++17" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      USER_MODULE: ${{ matrix.user }}
+      USER_VERSION: ${{ matrix.version }}
+      USER_COMMIT: ${{ matrix.commit }}
+      USER_PRESUBMIT_OF: ${{ matrix.presubmit_of }}
+      USER_TARGETS: ${{ matrix.targets }}
+      USER_TESTS: ${{ matrix.tests }}
+      USER_FLAGS: ${{ matrix.flags }}
+      USER_PATCH: ${{ matrix.patch }}
+      USER_ROOT_PATCH: ${{ matrix.root_patch }}
+      EXPECT: ${{ matrix.expect }}
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 12 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$SNAPPY_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$SNAPPY_REGISTRY_COMMIT" ] || { echo "::error::$SNAPPY_MODULE_BRANCH is at $MOD, not the pinned $SNAPPY_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$SNAPPY_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $SNAPPY_REGISTRY_COMMIT (within 12 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$SNAPPY_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/snappy/|\.github/workflows/snappy-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          # The user's own registry entry at the pin must be the one this row was written from.
+          E="modules/$USER_MODULE/${USER_PRESUBMIT_OF:-$USER_VERSION}"
+          python3 -I -c '
+          import re, sys
+          m = re.search(r"bazel_dep\(\s*name\s*=\s*\"snappy\",\s*version\s*=\s*\"([^\"]+)\"", open(sys.argv[1]).read())
+          print("%s asks for snappy %s" % (sys.argv[1], m and m.group(1)))
+          sys.exit(0 if m and m.group(1) in ("1.2.2.bcr.2", "1.2.2.bcr.3") else 2)
+          ' "$E/MODULE.bazel" || { echo "::error::probe: $E no longer asks for snappy 1.2.2.bcr.2 or .3"; exit 2; }
+          for t in $USER_TARGETS $USER_TESTS; do
+            # Said, not required: aos's presubmit names none of its logging targets, which hold its
+            # snappy code, so the probe builds those.
+            p="${t#@"$USER_MODULE"}"; p="${p%%:*}"
+            if grep -F -- "$p" "$E/presubmit.yml" > /dev/null; then echo "$t: under the presubmit's targets"; else echo "$t: not in the presubmit, chosen because it holds the user's snappy code"; fi
+          done
+          W="$RUNNER_TEMP/w"
+          mkdir -p "$W"
+          cp -r probe/snappy "$W/probe"
+          if [ -n "$USER_ROOT_PATCH" ]; then
+            # MODULE VERSION PATH: the override the user's registry test module applies. That test
+            # module must still name the module, the version and the patch file.
+            read -r RM RV RP <<< "$USER_ROOT_PATCH"
+            TM="$(dirname "$RP")/MODULE.bazel"
+            if [ ! -f "$RP" ] || [ ! -f "$TM" ]; then echo "::error::probe: $RP or $TM is not in the pinned registry"; exit 2; fi
+            for w in "module_name = \"$RM\"" "version = \"$RV\"" "\"//:$(basename "$RP")\"" "patch_strip = 1"; do
+              grep -F -- "$w" "$TM" > /dev/null || { echo "::error::probe: $TM no longer has $w"; exit 2; }
+            done
+            echo "$TM applies $(basename "$RP") to $RM $RV; so will this row's roots"
+            cp "$RP" "$W/probe/"
+          fi
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SNAPPY_REGISTRY_COMMIT" >> "$GITHUB_ENV"
+
+      - name: Record the toolchain and Bazel
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          uname -m; cc --version | sed -n 1p
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
+          {
+            echo "### ${{ matrix.name }} against snappy 1.3.1, Bazel $BL"
+            echo "- Registry commit: \`$SNAPPY_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # A root module with the user and snappy 1.3.1 (the draft), and one with the user alone (the
+      # control). The user asks for 1.2.2.bcr.x, so the draft's graph picks 1.3.1, as it will for
+      # anyone whose graph also holds a user of 1.3.1. The control reads the public registry alone:
+      # snappy as users have it today.
+      #
+      # The draft is loaded by building the row's targets and tests with --nobuild: Bazel resolves
+      # the modules, fetches what those targets need and analyzes them, and evaluates only the module
+      # extensions they use. Not `bazel mod graph`: on Bazel 9 every `bazel mod` command evaluates
+      # every module extension in the graph, so one that the build never uses can fail it. The first
+      # run stopped both riegeli rows that way: envoy_api, deep in riegeli's graph, imports a
+      # repository from googleapis' switched_rules extension, which the registry's overlay of the
+      # googleapis that the graph selects leaves empty. If the draft doesn't load, the control is
+      # loaded the same way. The two roots differ in snappy 1.3.1 and in the pinned registry, which
+      # only the draft reads, so a draft that fails while the control loads is a fault of 1.3.1 or
+      # of the pinned registry, and its errors say which. If both fail with the same errors
+      # (registry URLs, output bases, the roots' names and folders aside, and at least one), the
+      # failure is the user's own; else it can't be told. Either way the row stays red, and 1.3.1
+      # was not tested there.
+      - name: Write the user's root modules and load the draft's graph
+        run: |
+          ROOT_OVR=
+          if [ -n "$USER_ROOT_PATCH" ]; then
+            read -r RM RV RP <<< "$USER_ROOT_PATCH"
+            RP="$(basename "$RP")"
+            ROOT_OVR="single_version_override(module_name = \"$RM\", version = \"$RV\", patches = [\"//:$RP\"], patch_strip = 1)"
+          fi
+          for d in draft control; do
+            mkdir -p "$W/$d"
+            {
+              echo "module(name = \"snappy_user_$d\")"
+              echo
+              if [ -n "$USER_COMMIT" ]; then
+                echo "bazel_dep(name = \"$USER_MODULE\")"
+                echo "git_override(module_name = \"$USER_MODULE\", remote = \"https://github.com/google/$USER_MODULE.git\", commit = \"$USER_COMMIT\")"
+              else
+                echo "bazel_dep(name = \"$USER_MODULE\", version = \"$USER_VERSION\")"
+              fi
+              if [ -n "$USER_PATCH" ]; then
+                echo "single_version_override(module_name = \"$USER_MODULE\", patches = [\"//:$USER_PATCH\"], patch_strip = 1)"
+              fi
+              if [ -n "$ROOT_OVR" ]; then echo "$ROOT_OVR"; fi
+              # Last, so that every other line has the same number in both roots' files.
+              if [ "$d" = draft ]; then echo 'bazel_dep(name = "snappy", version = "1.3.1")'; fi
+            } > "$W/$d/MODULE.bazel"
+            if [ -n "$USER_PATCH" ]; then cp "$W/probe/$USER_PATCH" "$W/$d/"; fi
+            if [ -n "$ROOT_OVR" ]; then cp "$W/probe/$RP" "$W/$d/"; fi
+            touch "$W/$d/BUILD.bazel"
+          done
+          {
+            echo "common --registry=$PIN_REGISTRY"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "build --verbose_failures"
+          } > "$W/draft/.bazelrc"
+          {
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "build --verbose_failures"
+          } > "$W/control/.bazelrc"
+          cat "$W/draft/MODULE.bazel"
+          read -r -a T <<< "$USER_TARGETS"
+          read -r -a F <<< "$USER_FLAGS"
+          read -r -a X <<< "$USER_TESTS"
+          load() {
+            local r=0
+            (cd "$W/$1" && $BZL build --nobuild --keep_going ${F[@]+"${F[@]}"} "${T[@]}" ${X[@]+"${X[@]}"}) > "$W/load-$1.txt" 2>&1 || r=$?
+            return $r
+          }
+          # A load's error lines, with what differs between the two roots taken out.
+          errs() {
+            tr -d '\r' < "$W/load-$1.txt" | grep -E '^ERROR: ' \
+              | grep -vE 'Build did NOT complete|Results may be incomplete|command was interrupted' \
+              | sed -E -e "s#$PIN_REGISTRY/#<registry>/#g" -e 's#https://bcr\.bazel\.build/#<registry>/#g' \
+                  -e 's#/_bazel_[^/]+/[0-9a-f]+/#/<output_base>/#g' -e 's#/temp[0-9]+/#/temp/#g' \
+                  -e 's#snappy_user_(draft|control)#snappy_user_<root>#g' -e "s#$W/(draft|control)#<root>#g" \
+              | sort -u || true
+          }
+          rc=0; load draft || rc=$?
+          if [ "$rc" != 0 ]; then
+            tail -40 "$W/load-draft.txt"
+            crc=0; load control || crc=$?
+            echo "::group::control: the same load with the registry's snappy"; tail -40 "$W/load-control.txt"; echo "::endgroup::"
+            FIRST="$(errs draft | sed -n 1p | cut -c1-300)"
+            if [ "$crc" = 0 ]; then
+              # The two roots differ in snappy 1.3.1 and in the pinned registry, read first by the
+              # draft alone; its errors say which.
+              echo "- LOAD: fails with 1.3.1 and the pinned registry (exit $rc), loads with the public registry alone: snappy 1.3.1's fault, or the pinned registry's. ${FIRST}" >> "$GITHUB_STEP_SUMMARY"
+              echo "::error::$USER_MODULE loads with the registry's snappy and not with 1.3.1 from the pinned registry: ${FIRST}"
+              exit 1
+            fi
+            if [ -n "$(errs draft)" ] && [ "$(errs draft)" = "$(errs control)" ]; then
+              WHY="with the same errors, so the user's own failure"
+            else
+              WHY="with other errors, so it can't be told whose (see load-draft.txt and load-control.txt)"
+            fi
+            echo "- NOT TESTED: loads neither with 1.3.1 (exit $rc) nor with the registry's snappy (exit $crc), $WHY. ${FIRST}" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::$USER_MODULE doesn't load with the registry's snappy either, $WHY: 1.3.1 not tested on this row"
+            exit 1
+          fi
+          # The versions the draft resolved, read from the fetched modules (see module_version.py).
+          cd "$W/draft"
+          $BZL query @@snappy+//:snappy > /dev/null || { echo "::error::probe: no @@snappy+ in the draft's graph"; exit 1; }
+          OB="$($BZL info output_base 2>/dev/null | tr -d '\r')" || { echo "::error::probe: bazel info output_base failed"; exit 2; }
+          vrc=0
+          python3 -I "$W/probe/module_version.py" "$OB" snappy+ 1.3.1 2>&1 | tee "$W/versions.txt" || vrc=$?
+          python3 -I "$W/probe/module_version.py" "$OB" "$USER_MODULE+" ${USER_VERSION:+"$USER_VERSION"} 2>&1 | tee -a "$W/versions.txt" || vrc=$?
+          echo "- Load: the draft loads; $(tr '\n' ';' < "$W/versions.txt" | sed 's/;$//')" >> "$GITHUB_STEP_SUMMARY"
+          [ "$vrc" = 0 ] || { echo "::error::the draft did not resolve snappy 1.3.1 and $USER_MODULE ${USER_VERSION:-at $USER_COMMIT}"; exit 1; }
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock "$PIN_REGISTRY/" snappy/1.3.1
+
+      # EXPECT pass: the build (and the user's own tests, if any) must pass, and reach @snappy//:snappy.
+      # EXPECT explicit: the build must fail on CompressionOptions' explicit constructor, and the same
+      # build with the registry's snappy must pass. Any other failure counts against 1.3.1, or the
+      # pinned registry, only if the control passes. The control builds the same targets and tests with
+      # the same flags, and runs the same tests, so a test that fails for its own reasons fails there
+      # too.
+      # The explicit constructor, as GCC and clang word it (riegeli passes {level} where 1.3.1 takes
+      # CompressionOptions(int) explicit):
+      #   error: converting to 'snappy::CompressionOptions' from initializer list would use explicit
+      #     constructor 'constexpr snappy::CompressionOptions::CompressionOptions(int)'
+      #   note: candidate function not viable: cannot convert initializer list argument to
+      #     'CompressionOptions'
+      - name: Build the user's presubmit targets against snappy 1.3.1
+        working-directory: ${{ env.W }}/draft
+        run: |
+          read -r -a T <<< "$USER_TARGETS"
+          read -r -a F <<< "$USER_FLAGS"
+          read -r -a X <<< "$USER_TESTS"
+          rc=0
+          $BZL build --keep_going ${F[@]+"${F[@]}"} "${T[@]}" ${X[@]+"${X[@]}"} 2>&1 | tee "$W/build.txt" || rc=$?
+          trc=0
+          if [ "$rc" = 0 ] && [ "${#X[@]}" -gt 0 ]; then
+            $BZL test ${F[@]+"${F[@]}"} --test_output=errors --test_timeout=3600 "${X[@]}" 2>&1 | tee "$W/test.txt" || trc=$?
+            echo "- tests ${X[*]}: exit $trc; $(tr -d '\r' < "$W/test.txt" | grep -oE 'Executed [0-9]+ out of [0-9]+ tests?: .*' | sed -n 1p)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          EXPL_RE="(error: converting to '(const )?snappy::CompressionOptions' from initializer list would use explicit constructor|note: candidate function not viable: cannot convert initializer list argument to '(const )?(snappy::)?CompressionOptions')"
+          EXPL="$(tr -d '\r' < "$W/build.txt" | grep -oE "$EXPL_RE" | sort -u | sed -n 1,2p | cut -c1-200 | tr '\n' ';' | sed 's/;$//' || true)"
+          if [ "$rc" = 0 ] && [ "$trc" = 0 ]; then
+            # The draft's library is in what was built.
+            Q="somepath($(printf '%s + ' "${T[@]}" | sed 's/ + $//'), @snappy//:snappy)"
+            $BZL cquery ${F[@]+"${F[@]}"} "$Q" 2>/dev/null | tee "$W/somepath.txt"
+            grep -E '^@+snappy[~+]?//:snappy ' "$W/somepath.txt" > /dev/null || { echo "::error::$USER_TARGETS doesn't reach @snappy//:snappy"; exit 1; }
+            echo "- build ${T[*]}: passed, and it links @snappy//:snappy of 1.3.1" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$EXPECT" = explicit ]; then
+              echo "::error::expected the build to fail on the explicit constructor, and it passed"; exit 1
+            fi
+            exit 0
+          fi
+          # A failure counts against 1.3.1 or the pinned registry only if the same build, and the same
+          # tests, pass in the control. As in the load step, the two roots differ in snappy 1.3.1 and in
+          # the pinned registry, read first by the draft alone.
+          echo "::group::control: the same build and tests with the registry's snappy"
+          crc=0; ctrc=0
+          (cd "$W/control" && $BZL build --keep_going ${F[@]+"${F[@]}"} "${T[@]}" ${X[@]+"${X[@]}"}) > "$W/control.txt" 2>&1 || crc=$?
+          # Which snappy the control used: never 1.3.1, which the public registry doesn't have.
+          COB="$( (cd "$W/control"; $BZL info output_base 2>/dev/null) | tr -d '\r' || true)"
+          CV="$(python3 -I "$W/probe/module_version.py" "$COB" snappy+ 2>&1 | sed -n 1p || true)"
+          echo "control: ${CV:-snappy not fetched}"
+          case "$CV" in *@1.3.1) echo "::error::probe: the control resolved snappy 1.3.1, so it compares nothing"; exit 2 ;; esac
+          if [ "$crc" = 0 ] && [ "${#X[@]}" -gt 0 ]; then
+            (cd "$W/control" && $BZL test ${F[@]+"${F[@]}"} --test_output=errors --test_timeout=3600 "${X[@]}") > "$W/control-test.txt" 2>&1 || ctrc=$?
+            echo "- control tests ${X[*]}: exit $ctrc; $(tr -d '\r' < "$W/control-test.txt" | grep -oE 'Executed [0-9]+ out of [0-9]+ tests?: .*' | sed -n 1p)" >> "$GITHUB_STEP_SUMMARY"
+            tail -30 "$W/control-test.txt"
+          fi
+          tail -30 "$W/control.txt"
+          echo "::endgroup::"
+          # What failed with 1.3.1: the build, or (after a passing build) the user's own tests.
+          if [ "$rc" != 0 ]; then WHAT="build ${T[*]}${X[*]:+ ${X[*]}}: exit $rc"; else WHAT="build passed; tests ${X[*]}: exit $trc"; fi
+          if [ "$EXPECT" = explicit ]; then
+            echo "- $WHAT with 1.3.1: ${EXPL:-no explicit-constructor message}; with the registry's snappy: build exit $crc" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$rc" = 0 ]; then echo "::error::the build passed, but the tests failed: not the explicit constructor"; exit 1; fi
+            [ -n "$EXPL" ] || { echo "::error::the build failed, but not on the explicit constructor"; exit 1; }
+            [ "$crc" = 0 ] || { echo "::error::the control with the registry's snappy failed too (exit $crc)"; exit 1; }
+            exit 0
+          fi
+          if [ "$crc" = 0 ] && [ "$ctrc" = 0 ]; then
+            echo "- $WHAT with 1.3.1 and the pinned registry, and passes with the public registry alone: snappy 1.3.1's fault, or the pinned registry's. ${EXPL}" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::$USER_MODULE passes with the registry's snappy and fails with 1.3.1 from the pinned registry ($WHAT)"
+            exit 1
+          fi
+          # The control fails too, so nothing is learnt about 1.3.1: the row stays red.
+          echo "- NOT TESTED: $WHAT with 1.3.1; with the registry's snappy, build exit $crc, tests exit $ctrc; so nothing is shown about 1.3.1" >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::$USER_MODULE fails with the registry's snappy too (build exit $crc, tests exit $ctrc): 1.3.1 not tested on this row"
+          exit 1
+
+      # ffmpeg's HAP encoder (libavcodec/hapenc.c) compresses each frame's texture with snappy's C API
+      # (snappy_compress, from @snappy//:snappy-c), its default compressor. It falls back to storing a
+      # frame raw when snappy doesn't make it smaller, so each packet's section type must say snappy:
+      # 0xBB, snappy (0xB0) over DXT1 (0x0B), in the fourth byte of its 8-byte header. Two raw RGBA
+      # frames, 64x64, with every row the same, so snappy wins. The HAP decoder then reads the .mov
+      # back. It decompresses with ffmpeg's own snappy reader (libavcodec/snappy.c), not with this
+      # module's, so this checks that 1.3.1's output is valid snappy; it doesn't run 1.3.1's
+      # decompressor. The binary is the with_defaults/ one: rawvideo, mov, framemd5 and file are on
+      # in its Linux defaults, and the flag turns the HAP encoder on.
+      - name: Run ffmpeg's HAP encoder and decoder
+        if: matrix.hap
+        working-directory: ${{ env.W }}/draft
+        run: |
+          python3 -I -c 'import sys; sys.stdout.buffer.write(bytes(range(256)) * 128)' > "$W/in.rgba"
+          # shellcheck disable=SC2086 # USER_FLAGS is a list of Bazel flags.
+          $BZL run ${USER_FLAGS} @ffmpeg//:with_defaults/ffmpeg -- -hide_banner -loglevel error -f rawvideo -pix_fmt rgba -s 64x64 -r 1 \
+            -i "$W/in.rgba" -c:v hap -compressor snappy -f mov -y "$W/hap.mov"
+          # The packets as stored, to read each one's section type.
+          # shellcheck disable=SC2086 # USER_FLAGS is a list of Bazel flags.
+          $BZL run ${USER_FLAGS} @ffmpeg//:with_defaults/ffmpeg -- -hide_banner -loglevel error -i "$W/hap.mov" -c:v copy -f rawvideo -y "$W/hap.raw"
+          # shellcheck disable=SC2086 # USER_FLAGS is a list of Bazel flags.
+          $BZL run ${USER_FLAGS} @ffmpeg//:with_defaults/ffmpeg -- -hide_banner -loglevel error -i "$W/hap.mov" -f framemd5 -y "$W/hap.framemd5"
+          cat "$W/hap.framemd5"
+          rc=0
+          python3 -I -c '
+          import sys
+          b = open(sys.argv[1], "rb").read()
+          i, types = 0, []
+          while i + 8 <= len(b):
+              if b[i:i + 3] != b"\0\0\0":
+                  sys.exit("packet at %d: not an 8-byte HAP section header" % i)
+              types.append(b[i + 3])
+              i += 8 + int.from_bytes(b[i + 4:i + 8], "little")
+          print("HAP packets: %d, section types %s, %d of %d bytes read" % (len(types), " ".join("0x%02X" % t for t in types), i, len(b)))
+          sys.exit(0 if i == len(b) and types == [0xBB, 0xBB] else 1)
+          ' "$W/hap.raw" | tee "$W/hap-packets.txt" || rc=$?
+          n=$(grep -cvE '^#' "$W/hap.framemd5" || true)
+          echo "- HAP: $(wc -c < "$W/hap.mov" | tr -d ' ') bytes in the .mov; $(sed -n '$p' "$W/hap-packets.txt"); $n frame(s) decoded by ffmpeg's own snappy reader" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] || { echo "::error::the HAP packets are not two snappy-compressed DXT1 frames"; exit 1; }
+          [ "$n" = 2 ] || { echo "::error::decoded $n frames, not 2"; exit 1; }
+
+      - name: Keep the build's output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: snappy-probe-user-${{ matrix.user }}-${{ strategy.job-index }}
+          path: |
+            ${{ env.W }}/*.txt
+          if-no-files-found: warn
+          retention-days: 30
