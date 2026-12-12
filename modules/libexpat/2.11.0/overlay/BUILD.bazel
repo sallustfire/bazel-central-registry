@@ -302,5 +302,14 @@ cc_library(
         "lib/xmltok_impl.c",
         "lib/xmltok_ns.c",
     ],
-    visibility = ["//tests:__pkg__"],
+    visibility = [
+        "//tests:__pkg__",
+        "//xmlwf:__pkg__",
+    ],
+)
+
+# xmlwf_SOURCES (xmlwf/Makefile.am) compiles the library's lib/xcs.c into the program itself.
+exports_files(
+    ["lib/xcs.c"],
+    visibility = ["//xmlwf:__pkg__"],
 )

@@ -22,7 +22,10 @@ tasks:
     bazel: ${{ bazel }}
     build_targets:
       - "@libexpat"
+      # Upstream's xmlwf program.
+      - "@libexpat//xmlwf"
     test_targets:
+      # With xmlwf's smoke test, //xmlwf:xmlwf_test.
       - "@libexpat//..."
 bcr_test_module:
   module_path: bcr_test
