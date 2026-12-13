@@ -1,0 +1,47 @@
+diff --git a/MODULE.bazel b/MODULE.bazel
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -7,6 +7,7 @@
+ 
+ bazel_dep(name = "rules_cc", version = "0.2.4")
+ bazel_dep(name = "bazel_skylib", version = "1.8.2")
++bazel_dep(name = "package_metadata", version = "0.0.5")
+ 
+ bazel_dep(
+     name = "googletest",
+diff --git a/BUILD.bazel b/BUILD.bazel
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -29,10 +29,31 @@
+ load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+ load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+ load("@bazel_skylib//rules:write_file.bzl", "write_file")
++load("@package_metadata//licenses/rules:license.bzl", "license")
++load("@package_metadata//purl:purl.bzl", "purl")
++load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+ load("@rules_cc//cc:cc_library.bzl", "cc_library")
+ load("@rules_cc//cc:cc_test.bzl", "cc_test")
+ 
+-package(default_visibility = ["//visibility:public"])
++package(
++    default_package_metadata = [":package_metadata"],
++    default_visibility = ["//visibility:public"],
++)
++
++license(
++    name = "license",
++    kind = "@package_metadata//licenses/spdx:BSD-3-Clause",
++    text = "COPYING",
++)
++
++package_metadata(
++    name = "package_metadata",
++    attributes = [":license"],
++    purl = purl.bazel(
++        module_name(),
++        module_version(),
++    ),
++)
+ 
+ licenses(["notice"])
+ 

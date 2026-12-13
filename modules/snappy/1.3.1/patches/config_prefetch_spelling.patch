@@ -1,0 +1,12 @@
+diff --git a/BUILD.bazel b/BUILD.bazel
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -163,7 +163,7 @@
+ #  if !defined(HAVE_BUILTIN_CTZ) && __has_builtin(__builtin_ctzll)
+ #    define HAVE_BUILTIN_CTZ 1
+ #  endif
+-#  if !defined(HAVE_BUILTIN_PREFETCH) && __has_builtin(__builtin_prefetech)
++#  if !defined(HAVE_BUILTIN_PREFETCH) && __has_builtin(__builtin_prefetch)
+ #    define HAVE_BUILTIN_PREFETCH 1
+ #  endif
+ #elif defined(__GNUC__) && (__GNUC__ > 3 || __GNUC__ == 3 && __GNUC_MINOR__ >= 4)
