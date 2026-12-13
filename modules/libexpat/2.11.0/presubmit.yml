@@ -1,0 +1,46 @@
+matrix:
+  platform:
+    - debian12
+    - debian13
+    - ubuntu2204
+    - ubuntu2404
+    - macos_arm64
+    - windows
+  bazel:
+    - rolling
+    # Bazel 10's newest release candidate.
+    - 10.0.0rc4
+    - 9.x
+    - 8.x
+    # The declared floor.
+    - 7.4.0
+tasks:
+  # Upstream's own suite, tests/runtests, with no flags: it links a test-only copy of the library.
+  verify_targets:
+    name: Verify build targets
+    platform: ${{ platform }}
+    bazel: ${{ bazel }}
+    test_targets:
+      - "@libexpat//..."
+bcr_test_module:
+  module_path: bcr_test
+  matrix:
+    platform:
+      - debian12
+      - debian13
+      - ubuntu2204
+      - ubuntu2404
+      - macos_arm64
+      - windows
+    bazel:
+      - rolling
+      - 10.0.0rc4
+      - 9.x
+      - 8.x
+  tasks:
+    run_tests:
+      name: Run test module
+      platform: ${{ platform }}
+      bazel: ${{ bazel }}
+      test_targets:
+        - "//..."
