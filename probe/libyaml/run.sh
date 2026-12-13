@@ -88,8 +88,12 @@ case "$KIND" in
   mingw-gcc) tool=$(grep -ciE 'mingw64[/\\\\]bin[/\\\\]gcc' "$W/aquery.lf" || true); wcrt=0 ;;
   mingw-llvm) tool=$(grep -ciE 'llvm[^ ]*[/\\\\]bin[/\\\\]clang' "$W/aquery.lf" || true); wcrt=0 ;;
 esac
-check "library compiles $nc; toolchain $KIND seen in $tool lines; YAML_DECLARE_STATIC $nd; _CRT_SECURE_NO_WARNINGS $ncrt (want $wcrt)" \
-  "$([ "$nc" = 8 ] && [ "$tool" -gt 0 ] && [ "$nd" = "$nc" ] && [ "$ncrt" = "$wcrt" ]; echo $?)"
+# The first compile's defines, to show where each one comes from.
+DEFS="$(awk '/Mnemonic: CppCompile/{n++} n==1' "$W/aquery.lf" | grep -oE '[/-]D[A-Za-z_0-9=]+' | tr '\n' ' ')"
+echo "::notice::first library compile defines: $DEFS"
+echo "- first compile's defines: \`$DEFS\`" >> "$GITHUB_STEP_SUMMARY"
+check "library compiles $nc; toolchain $KIND seen in $tool lines; YAML_DECLARE_STATIC $nd; _CRT_SECURE_NO_WARNINGS $ncrt (want $wcrt, or twice that where the toolchain sets it too)" \
+  "$([ "$nc" = 8 ] && [ "$tool" -gt 0 ] && [ "$nd" = "$nc" ] && { [ "$ncrt" = "$wcrt" ] || [ "$ncrt" = $((2 * wcrt)) ]; }; echo $?)"
 
 # The bcr_test_module, from the fetched module tree, as presubmit runs it.
 OB="$("${BZL[@]}" info output_base 2>/dev/null | tr -d '\r')"
@@ -103,6 +107,7 @@ cd "$W/mod/bcr_test" || exit 1
 rc=$?
 tr -d '\r' < "$W/bcr_test.txt" | tail -10
 n=$(tr -d '\r' < "$W/bcr_test.txt" | grep -cE '^//:consumer_test +(\(cached\) )?PASSED' || true)
+[ "$rc" = 0 ] || echo "::error::bcr_test output: $(tr -d '\r' < "$W/bcr_test.txt" | grep -E 'ERROR|error|undefined|cannot|FAILED|fatal' | head -8 | cut -c1-300 | tr '\n' '|')"
 check "bcr_test //... exit $rc, consumer_test passed: $n of 1" "$([ "$rc" = 0 ] && [ "$n" = 1 ]; echo $?)"
 
 exit $fail
