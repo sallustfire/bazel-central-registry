@@ -1,0 +1,65 @@
+# A CI probe for libyaml 0.2.7 on Windows, not a module draft. Its parent commit must be the
+# module commit under test, and this commit may add only the probe's own files.
+name: libyaml 0.2.7 Windows probe (MSVC, MinGW-w64)
+
+on:
+  push:
+    branches:
+      - "ci-probe/libyaml-0.2.7-r2"
+
+permissions:
+  contents: read
+
+env:
+  EXPECT_PARENT: 8955b607ffd4ad9e8c07b75ae4bc82f7f33e1808
+
+jobs:
+  windows:
+    name: ${{ matrix.kind }}, Bazel ${{ matrix.bazel }}, ${{ matrix.mode }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { kind: msvc, bazel: "7.2.1", mode: fastbuild }
+          - { kind: msvc, bazel: "9.3.3", mode: fastbuild }
+          - { kind: msvc, bazel: "9.3.3", mode: opt }
+          - { kind: msvc, bazel: rolling, mode: fastbuild }
+          # Bazel's own MinGW-w64 GCC toolchain from bazel_tools, as proven at the floor.
+          - { kind: mingw-gcc, bazel: "7.2.1", mode: fastbuild }
+          # The llvm module needs Bazel 8.5.0 or later.
+          - { kind: mingw-llvm, bazel: "9.3.3", mode: fastbuild }
+          - { kind: mingw-llvm, bazel: "10.0.0rc4", mode: fastbuild }
+    defaults:
+      run:
+        shell: bash
+    env:
+      KIND: ${{ matrix.kind }}
+      MODE: ${{ matrix.mode }}
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+    steps:
+      - name: Keep LF line endings
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check the commit under test
+        run: |
+          PARENT="$(git rev-parse HEAD~1)"
+          [ "$PARENT" = "$EXPECT_PARENT" ] || { echo "::error::parent is $PARENT, not $EXPECT_PARENT"; exit 1; }
+          MORE="$(git diff --name-only HEAD~1 HEAD | grep -vE '^(probe/libyaml/|\.github/workflows/libyaml-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::the probe commit changes more than the probe: $MORE"; exit 1; }
+          echo "- Module commit: \`$PARENT\`, modules/libyaml tree \`$(git rev-parse HEAD~1:modules/libyaml)\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Use MSYS2's bash for Bazel
+        run: echo 'BAZEL_SH=C:\msys64\usr\bin\bash.exe' >> "$GITHUB_ENV"
+
+      - name: Install MSYS2's MinGW-w64 GCC
+        if: matrix.kind == 'mingw-gcc'
+        run: bash probe/libyaml/mingw_gcc.sh install
+
+      - name: Consumer, upstream programs, compile settings, bcr_test
+        run: bash probe/libyaml/run.sh
