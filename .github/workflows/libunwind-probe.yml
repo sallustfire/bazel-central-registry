@@ -18,6 +18,16 @@
 #   clang and layering_check (the playbook's decision 6). Rows: x86_64 and Arm on the floor 7.2.1,
 #   9.3.3 and Bazel 10's newest release candidate 10.0.0rc4; with xz 5.8.5 on its floor 7.4.0, 9.3.3
 #   and 10.0.0rc4 on x86_64 and 9.3.3 on Arm.
+# - More "probe" rows back the presubmit's own claims, which are 7.x, 8.x and rolling on debian11,
+#   ubuntu2004, ubuntu2204 and ubuntu2404: 8.x as 8.9.0, the newest Bazel 8 release on 2026-12-13,
+#   on x86_64 (ubuntu2404) and Arm; 7.x and rolling as the registry's CI resolves them on that day,
+#   7.7.3 and 11.0.0-pre.20261206.2, on x86_64 (ubuntu2404); and the older platforms, each on 7.2.1,
+#   8.9.0 and 9.3.3: ubuntu2204 on GitHub's ubuntu-22.04 image, and debian11 and ubuntu2004, which
+#   GitHub has no image of, in the release's official image (debian:11 and ubuntu:20.04, pinned by
+#   digest) as the job's container on ubuntu-24.04, so with that release's C library, GCC, clang and
+#   binutils but the host's kernel. There a first step installs what GitHub's images bring and these
+#   steps use (git, curl, Python, GCC, clang, binutils), as root, since a container has no sudo. All
+#   these rows are x86_64 but the one Arm row, so each must print the x86_64 test summary.
 # - The 9.3.3 x86_64 row without xz 5.8.5 also links the tests with GNU ld from static archives
 #   (the playbook's decision 1), and checks from each binary that GNU ld linked it.
 # - One "fault" row shows what the fix is for: the registry's libunwind 1.8.3 with xz 5.8.5 must
@@ -27,8 +37,9 @@
 #   libunwind 1.8.3.bcr.1 (a root module that adds bazel_dep on it), on Bazel 9.3.3 on Linux x86_64,
 #   with the targets of its presubmit that reach libunwind and its presubmit's flags: cpptrace
 #   1.0.4.bcr.1 (asks for 1.8.1), folly 2026.08.31.00 and jemalloc 5.4.0 (both ask for 1.8.3;
-#   jemalloc reaches libunwind only with its profiler set to libunwind). A row that fails runs again
-#   with the user's own libunwind, and stays red either way.
+#   jemalloc reaches libunwind only with its profiler set to libunwind), and each again on 8.9.0,
+#   since all three presubmits name 8.x. A row that fails runs again with the user's own libunwind,
+#   and stays red either way.
 #
 # Every job fetches both branches from the fork by name: this one (its head must be this run's
 # commit) and libunwind-1.8.3.bcr.1-r2, whose head must be the pinned commit; the xz rows also fetch
@@ -36,7 +47,7 @@
 # change nothing since it but this workflow. It runs only on a push to a branch named
 # ci-probe/libunwind-1.8.3.bcr.1-r2*, uses no secret, and its token can only read. Its one action
 # from outside is GitHub's own upload-artifact, pinned by commit.
-name: libunwind 1.8.3.bcr.1 probe at libunwind-1.8.3.bcr.1-r2 (Linux x86_64 and Arm; Bazel 7.2.1, 7.4.0, 9.3.3, 10.0.0rc4; xz 5.8.5; users)
+name: libunwind 1.8.3.bcr.1 probe at libunwind-1.8.3.bcr.1-r2 (Linux x86_64 and Arm, ubuntu2204, ubuntu2004, debian11; Bazel 7.2.1, 7.4.0, 7.7.3, 8.9.0, 9.3.3, 10.0.0rc4, rolling; xz 5.8.5; users)
 
 on:
   push:
@@ -69,6 +80,8 @@ jobs:
   probe:
     name: ${{ matrix.os }}, Bazel ${{ matrix.bazel }}, libunwind ${{ matrix.libunwind }}${{ matrix.xz && format(', xz {0}', matrix.xz) || '' }}${{ matrix.gnu_ld && ', GNU ld' || '' }}${{ matrix.expect == 'fault' && ' (fault)' || '' }}
     runs-on: ${{ matrix.runner }}
+    # Only the debian11 and ubuntu2004 rows have a container; an empty one runs on the runner.
+    container: ${{ matrix.container || '' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -90,6 +103,23 @@ jobs:
           - { os: linux_arm64, runner: ubuntu-24.04-arm, bazel: "9.3.3", libunwind: "1.8.3.bcr.1", xz: "5.8.5", expect: pass, gnu_ld: false, want: "" }
           # The fault the fix is for: the registry's libunwind 1.8.3 with xz 5.8.5.
           - { os: linux_x86_64, runner: ubuntu-24.04, bazel: "9.3.3", libunwind: "1.8.3", xz: "5.8.5", expect: fault, gnu_ld: false, want: "" }
+          # The presubmit's 8.x: 8.9.0, the newest Bazel 8 release on 2026-12-13.
+          - { os: linux_x86_64, runner: ubuntu-24.04, bazel: "8.9.0", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, want: "Executed 24 out of 27 tests: 24 tests pass and 3 were skipped." }
+          - { os: linux_arm64, runner: ubuntu-24.04-arm, bazel: "8.9.0", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, want: "" }
+          # The presubmit's 7.x and rolling as the registry's CI resolves them on 2026-12-13.
+          - { os: linux_x86_64, runner: ubuntu-24.04, bazel: "7.7.3", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, want: "Executed 24 out of 27 tests: 24 tests pass and 3 were skipped." }
+          - { os: linux_x86_64, runner: ubuntu-24.04, bazel: "11.0.0-pre.20261206.2", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, want: "Executed 24 out of 27 tests: 24 tests pass and 3 were skipped." }
+          # The presubmit's older platforms (all x86_64): ubuntu2204 on GitHub's image; debian11 and
+          # ubuntu2004, which GitHub has no image of, in the release's official image.
+          - { os: ubuntu2204, runner: ubuntu-22.04, bazel: "7.2.1", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, want: "Executed 24 out of 27 tests: 24 tests pass and 3 were skipped." }
+          - { os: ubuntu2204, runner: ubuntu-22.04, bazel: "8.9.0", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, want: "Executed 24 out of 27 tests: 24 tests pass and 3 were skipped." }
+          - { os: ubuntu2204, runner: ubuntu-22.04, bazel: "9.3.3", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, want: "Executed 24 out of 27 tests: 24 tests pass and 3 were skipped." }
+          - { os: debian11, runner: ubuntu-24.04, container: "debian:11@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9", bazel: "7.2.1", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, want: "Executed 24 out of 27 tests: 24 tests pass and 3 were skipped." }
+          - { os: debian11, runner: ubuntu-24.04, container: "debian:11@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9", bazel: "8.9.0", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, want: "Executed 24 out of 27 tests: 24 tests pass and 3 were skipped." }
+          - { os: debian11, runner: ubuntu-24.04, container: "debian:11@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9", bazel: "9.3.3", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, want: "Executed 24 out of 27 tests: 24 tests pass and 3 were skipped." }
+          - { os: ubuntu2004, runner: ubuntu-24.04, container: "ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214", bazel: "7.2.1", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, want: "Executed 24 out of 27 tests: 24 tests pass and 3 were skipped." }
+          - { os: ubuntu2004, runner: ubuntu-24.04, container: "ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214", bazel: "8.9.0", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, want: "Executed 24 out of 27 tests: 24 tests pass and 3 were skipped." }
+          - { os: ubuntu2004, runner: ubuntu-24.04, container: "ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214", bazel: "9.3.3", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, want: "Executed 24 out of 27 tests: 24 tests pass and 3 were skipped." }
     defaults:
       run:
         shell: bash
@@ -100,6 +130,17 @@ jobs:
       EXPECT: ${{ matrix.expect }}
       WANT: ${{ matrix.want }}
     steps:
+      - name: Prepare the container (debian11 and ubuntu2004 rows)
+        if: ${{ matrix.container }}
+        run: |
+          # The release's own packages for what GitHub's images bring and these steps use, installed
+          # as root: a container has no sudo.
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends ca-certificates curl git python3 gcc g++ clang binutils libc6-dev tar gzip xz-utils unzip zip file
+          echo "Container ${{ matrix.container }}: $(. /etc/os-release && echo "$PRETTY_NAME"), Debian base $(cat /etc/debian_version)"
+          echo "- Container: \`${{ matrix.container }}\`, $(. /etc/os-release && echo "$PRETTY_NAME")" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Fetch this branch and the module branches by name (plain git, no token)
         run: |
           git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
@@ -356,6 +397,10 @@ jobs:
           - { user: cpptrace, version: "1.0.4.bcr.1", bazel: "9.3.3", targets: "@cpptrace//:cpptrace", flags: "" }
           - { user: folly, version: "2026.08.31.00", bazel: "9.3.3", targets: "@folly//folly/portability:libunwind @folly//folly/debugging/symbolizer:stack_trace", flags: "--incompatible_autoload_externally=+@rules_cc --cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
           - { user: jemalloc, version: "5.4.0", bazel: "9.3.3", targets: "@jemalloc", flags: "--@jemalloc//settings/flags:enable_prof=libunwind" }
+          # Each again on 8.9.0, the newest Bazel 8 release on 2026-12-13: all three presubmits name 8.x.
+          - { user: cpptrace, version: "1.0.4.bcr.1", bazel: "8.9.0", targets: "@cpptrace//:cpptrace", flags: "" }
+          - { user: folly, version: "2026.08.31.00", bazel: "8.9.0", targets: "@folly//folly/portability:libunwind @folly//folly/debugging/symbolizer:stack_trace", flags: "--incompatible_autoload_externally=+@rules_cc --cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
+          - { user: jemalloc, version: "5.4.0", bazel: "8.9.0", targets: "@jemalloc", flags: "--@jemalloc//settings/flags:enable_prof=libunwind" }
     defaults:
       run:
         shell: bash
@@ -446,7 +491,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: libunwind-probe-user-${{ matrix.user }}
+          name: libunwind-probe-user-${{ matrix.user }}-${{ matrix.bazel }}
           path: ${{ env.W }}/*.txt
           if-no-files-found: warn
           retention-days: 30
