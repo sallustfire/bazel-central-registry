@@ -109,7 +109,7 @@ autoconf_package_info(
 _VERSION = module_version().split(".bcr.")[0].split(".")
 
 # Probes test the names they take through compile_defines with #if where configure's programs use
-# #ifdef: rules_cc_autoconf 0.39.0 passes a failed probe to compile_defines as `#define NAME 0`, where
+# #ifdef: rules_cc_autoconf passes a failed probe to compile_defines as `#define NAME 0`, where
 # autoconf leaves the name undefined. #if reads both as false, provided each such check defines a
 # number.
 _SOCKET_INCLUDES = [
