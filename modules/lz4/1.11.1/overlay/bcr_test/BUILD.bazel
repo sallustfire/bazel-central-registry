@@ -1,0 +1,11 @@
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+cc_test(
+    name = "round_trip_test",
+    srcs = ["round_trip_test.c"],
+    deps = [
+        "@lz4",
+        "@lz4//:lz4_frame",
+        "@lz4//:lz4_hc",
+    ],
+)

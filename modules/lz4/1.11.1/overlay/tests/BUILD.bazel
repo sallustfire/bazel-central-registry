@@ -1,0 +1,485 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//purl:purl.bzl", "purl")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+package(default_package_metadata = [":package_metadata"])
+
+# The same text as programs/COPYING. tests/README.md puts every file here under the GPL, and each
+# source names version 2 or later.
+license(
+    name = "license",
+    kind = "@package_metadata//licenses/spdx:GPL-2.0-or-later",
+    text = "data/COPYING",
+)
+
+package_metadata(
+    name = "package_metadata",
+    attributes = [":license"],
+    purl = purl.bazel(
+        module_name(),
+        module_version(),
+    ),
+    visibility = ["//visibility:public"],
+)
+
+# Upstream's synthetic data generator, which its tests use to make their inputs.
+cc_binary(
+    name = "datagen",
+    srcs = [
+        "tools/datagencli.c",
+        "tools/loremOut.c",
+        "tools/loremOut.h",
+    ],
+    deps = [
+        ":datagen_lib",
+        "//:lz4",
+        "//programs:lorem",
+        "//programs:util",
+    ],
+)
+
+# Its generator, which the unit tests and frameMT use too.
+cc_library(
+    name = "datagen_lib",
+    srcs = ["tools/datagen.c"],
+    hdrs = ["tools/datagen.h"],
+    strip_include_prefix = "tools",
+    deps = ["//programs:util"],
+)
+
+# Upstream's frame checker: decodes a frame and checks its block sizes and checksums.
+cc_binary(
+    name = "checkFrame",
+    srcs = ["tools/checkFrame.c"],
+    deps = [
+        "//:lz4",
+        "//:lz4_frame",
+        "//:lz4_xxhash_include",
+        "//programs:util",
+    ],
+)
+
+# Upstream's own tests, from tests/Makefile. Its fuzzers run for as long as they are given: "make
+# test" gives each 90 seconds and its MinGW CI 30. Here each gets 10, which still runs thousands of
+# rounds. The unit tests and the fuzzers pick a random seed and print it, as upstream's do, so a
+# failure can be replayed with -s<seed>.
+
+_UNITTEST_SRCS = [
+    "unit/lz4frame_helpers.c",
+    "unit/lz4frame_helpers.h",
+    "unit/unittest.c",
+    "unit/unittest.h",
+    "unit/unittest_lz4.c",
+    "unit/unittest_lz4frame.c",
+    "unit/unittest_lz4frameMT.c",
+    "unit/unittest_lz4hc.c",
+]
+
+_UNITTEST_DEPS = [
+    ":datagen_lib",
+    "//:lz4",
+    "//:lz4_hc",
+    "//:lz4_xxhash_include",
+    "//programs:timefn",
+]
+
+# Each unit test program links its own copy of the frame code, built as upstream builds it, and
+# compiles its sources with the same defines, which unittest_lz4frameMT.c reads to know what
+# LZ4F_getMaxNbWorkers() must say. So the switches leave these four alone.
+cc_test(
+    name = "unittest",
+    srcs = _UNITTEST_SRCS,
+    args = ["-r"],
+    deps = _UNITTEST_DEPS + ["//:lz4_frame_single_thread_for_tests"],
+)
+
+cc_test(
+    name = "unittest_mt",
+    srcs = _UNITTEST_SRCS,
+    args = ["-r"],
+    local_defines = ["LZ4F_MULTITHREAD=1"],
+    deps = _UNITTEST_DEPS + ["//:lz4_frame_threads_for_tests"],
+)
+
+# The same check on the copies that frameMT and frameMT-nomt link, which upstream doesn't run: the
+# comparison below can't tell a copy that lost its threads from one that kept them. The threaded
+# copy must report the cap of 128 workers, the other none.
+cc_test(
+    name = "frame_mt_workers_test",
+    srcs = _UNITTEST_SRCS,
+    args = ["getMaxNbWorkers"],
+    local_defines = [
+        "LZ4F_MULTITHREAD=1",
+        "LZ4F_NBWORKERS_MAX=128u",
+    ],
+    deps = _UNITTEST_DEPS + ["//:lz4_frame_threads_capped_for_tests"],
+)
+
+cc_test(
+    name = "frame_mt_nomt_workers_test",
+    srcs = _UNITTEST_SRCS,
+    args = ["getMaxNbWorkers"],
+    local_defines = ["LZ4F_NBWORKERS_MAX=128u"],
+    deps = _UNITTEST_DEPS + ["//:lz4_frame_single_thread_capped_for_tests"],
+)
+
+# frameMT and frameMT-nomt: the same frames, compressed with and without threads in the frame
+# code, each checked to decode, and digested. frame_mt_compare_test, with the command-line tests,
+# runs both and compares their digests.
+
+# frameMT
+cc_binary(
+    name = "frame_mt",
+    testonly = True,
+    srcs = ["fuzz/frameMT.c"],
+    local_defines = [
+        "LZ4F_MULTITHREAD=1",
+        "LZ4F_NBWORKERS_MAX=128u",
+    ],
+    deps = [
+        ":datagen_lib",
+        "//:lz4",
+        "//:lz4_frame_threads_capped_for_tests",
+        "//:lz4_hc",
+        "//:lz4_xxhash_include",
+        "//programs:timefn",
+    ],
+)
+
+# frameMT-nomt
+cc_binary(
+    name = "frame_mt_nomt",
+    testonly = True,
+    srcs = ["fuzz/frameMT.c"],
+    local_defines = ["LZ4F_NBWORKERS_MAX=128u"],
+    deps = [
+        ":datagen_lib",
+        "//:lz4",
+        "//:lz4_frame_single_thread_capped_for_tests",
+        "//:lz4_hc",
+        "//:lz4_xxhash_include",
+        "//programs:timefn",
+    ],
+)
+
+# The frame API as the module builds it, threaded or not as the switch says.
+cc_test(
+    name = "frametest",
+    srcs = ["fuzz/frametest.c"],
+    args = [
+        "-v",
+        "-T10s",
+    ],
+    deps = [
+        "//:lz4",
+        "//:lz4_frame",
+        "//:lz4_xxhash_include",
+        "//programs:util",
+    ],
+)
+
+cc_test(
+    name = "fuzzer",
+    srcs = ["fuzz/fuzzer.c"],
+    args = ["-T10s"],
+    deps = [
+        "//:lz4",
+        "//:lz4_hc",
+        "//:lz4_xxhash_include",
+        "//programs:util",
+    ],
+)
+
+# The benchmark, one round over a file of the tree, as "make test" runs it. Every function it
+# times is checked against the others' output.
+#
+# fullbench sizes its input with stat(), _stat64 under cl.exe. On Windows, Bazel 7 makes each
+# runfile a symbolic link; through it, fullbench opened its input but read its size as 0 and called
+# it empty. Why is unconfirmed: Microsoft documents a size of 0 for links only for _wstat. So the
+# test runs fullbench, its main() renamed, on a copy that fullbench_copy_input.c makes.
+cc_library(
+    name = "fullbench_lib",
+    testonly = True,
+    srcs = ["bench/fullbench.c"],
+    local_defines = ["main=lz4_fullbench_main"],
+    deps = [
+        "//:lz4",
+        "//:lz4_frame",
+        "//:lz4_hc",
+        "//:lz4_xxhash_include",
+        "//programs:util",
+    ],
+)
+
+cc_test(
+    name = "fullbench",
+    srcs = ["fullbench_copy_input.c"],
+    args = [
+        "--no-prompt",
+        "-i1",
+        "$(rootpath data/COPYING)",
+    ],
+    data = ["data/COPYING"],
+    deps = [":fullbench_lib"],
+)
+
+# Upstream's command-line tests: its shell scripts, run with the module's lz4 (also under the
+# names lz4cat, unlz4 and lz4c, by which it picks its mode), datagen and checkFrame. They need a
+# POSIX shell: CI runs them off Windows. The two huge-file scripts, which stream 10 GB, are left
+# out. The runner is written here, not shipped as a file of the overlay, which the registry would
+# fetch without its executable bit.
+write_file(
+    name = "cli_test_sh",
+    out = "cli_test.sh",
+    content = [
+        "#!/bin/sh",
+        "# Runs one of upstream's command-line tests (tests/cli/*.sh), or one command, as its Makefile does:",
+        "# from a writable folder that holds data/goldenSamples, with lz4 (also as lz4cat, unlz4 and lz4c,",
+        "# the names by which it picks its mode), datagen, checkFrame and any further programs on PATH.",
+        "#",
+        "#   cli_test.sh LZ4 DATAGEN CHECKFRAME GOLDEN_SAMPLE (SCRIPT | -c COMMAND) [PROGRAM...]",
+        "set -eu",
+        "",
+        "abs() {",
+        '    case "$1" in',
+        '    /*) echo "$1" ;;',
+        '    *) echo "$PWD/$1" ;;',
+        "    esac",
+        "}",
+        "",
+        'lz4=$(abs "$1")',
+        'datagen=$(abs "$2")',
+        'checkframe=$(abs "$3")',
+        'golden=$(dirname "$(abs "$4")")',
+        "shift 4",
+        'if [ "$1" = "-c" ]; then',
+        "    script=",
+        "    command=$2",
+        "    shift 2",
+        "else",
+        '    script=$(abs "$1")',
+        "    shift",
+        "fi",
+        "",
+        "bin=${TEST_TMPDIR:?}/bin",
+        "work=$TEST_TMPDIR/work",
+        'mkdir -p "$bin" "$work/data"',
+        "for name in lz4 lz4c lz4cat unlz4; do",
+        '    ln -s "$lz4" "$bin/$name"',
+        "done",
+        'ln -s "$datagen" "$bin/datagen"',
+        'ln -s "$checkframe" "$bin/checkFrame"',
+        'for program in "$@"; do',
+        '    ln -s "$(abs "$program")" "$bin/$(basename "$program")"',
+        "done",
+        'ln -s "$golden" "$work/data/goldenSamples"',
+        "",
+        'cd "$work"',
+        "PATH=$bin:$PATH",
+        "export PATH",
+        'if [ -n "$script" ]; then',
+        '    exec sh "$script"',
+        "fi",
+        'exec sh -c "$command"',
+    ],
+    is_executable = True,
+)
+
+_CLI_TEST_DATA = [
+    "data/goldenSamples/dictID.bin",
+    "data/goldenSamples/skip.bin",
+    ":checkFrame",
+    ":datagen",
+    "//programs:lz4",
+]
+
+_CLI_TEST_ARGS = [
+    "$(rootpath //programs:lz4)",
+    "$(rootpath :datagen)",
+    "$(rootpath :checkFrame)",
+    "$(rootpath data/goldenSamples/dictID.bin)",
+]
+
+sh_test(
+    name = "cli_basic_test",
+    size = "medium",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + ["$(rootpath cli/test-lz4-basic.sh)"],
+    data = _CLI_TEST_DATA + ["cli/test-lz4-basic.sh"],
+)
+
+sh_test(
+    name = "cli_blocksize_test",
+    size = "medium",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + ["$(rootpath cli/test-lz4-blocksize.sh)"],
+    data = _CLI_TEST_DATA + ["cli/test-lz4-blocksize.sh"],
+)
+
+sh_test(
+    name = "cli_contentSize_test",
+    size = "medium",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + ["$(rootpath cli/test-lz4-contentSize.sh)"],
+    data = _CLI_TEST_DATA + ["cli/test-lz4-contentSize.sh"],
+)
+
+sh_test(
+    name = "cli_decompress_test",
+    size = "medium",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + ["$(rootpath cli/test-lz4-decompress.sh)"],
+    data = _CLI_TEST_DATA + ["cli/test-lz4-decompress.sh"],
+)
+
+sh_test(
+    name = "cli_dict_test",
+    size = "medium",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + ["$(rootpath cli/test-lz4-dict.sh)"],
+    data = _CLI_TEST_DATA + ["cli/test-lz4-dict.sh"],
+)
+
+sh_test(
+    name = "cli_frame_concatenation_test",
+    size = "medium",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + ["$(rootpath cli/test-lz4-frame-concatenation.sh)"],
+    data = _CLI_TEST_DATA + ["cli/test-lz4-frame-concatenation.sh"],
+)
+
+sh_test(
+    name = "cli_list_test",
+    size = "medium",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + ["$(rootpath cli/test-lz4-list.sh)"],
+    data = _CLI_TEST_DATA + ["cli/test-lz4-list.sh"],
+)
+
+sh_test(
+    name = "cli_mozlz4_test",
+    size = "medium",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + ["$(rootpath cli/test-lz4-mozlz4.sh)"],
+    data = _CLI_TEST_DATA + ["cli/test-lz4-mozlz4.sh"],
+)
+
+sh_test(
+    name = "cli_multiple_test",
+    size = "medium",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + ["$(rootpath cli/test-lz4-multiple.sh)"],
+    data = _CLI_TEST_DATA + ["cli/test-lz4-multiple.sh"],
+)
+
+sh_test(
+    name = "cli_multiple_legacy_test",
+    size = "medium",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + ["$(rootpath cli/test-lz4-multiple-legacy.sh)"],
+    data = _CLI_TEST_DATA + ["cli/test-lz4-multiple-legacy.sh"],
+)
+
+sh_test(
+    name = "cli_multithread_test",
+    size = "medium",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + ["$(rootpath cli/test-lz4-multithread.sh)"],
+    data = _CLI_TEST_DATA + ["cli/test-lz4-multithread.sh"],
+)
+
+sh_test(
+    name = "cli_opt_parser_test",
+    size = "medium",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + ["$(rootpath cli/test-lz4-opt-parser.sh)"],
+    data = _CLI_TEST_DATA + ["cli/test-lz4-opt-parser.sh"],
+)
+
+sh_test(
+    name = "cli_options_test",
+    size = "medium",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + ["$(rootpath cli/test-lz4-options.sh)"],
+    data = _CLI_TEST_DATA + ["cli/test-lz4-options.sh"],
+)
+
+sh_test(
+    name = "cli_rm_test",
+    size = "medium",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + ["$(rootpath cli/test-lz4-rm.sh)"],
+    data = _CLI_TEST_DATA + ["cli/test-lz4-rm.sh"],
+)
+
+sh_test(
+    name = "cli_skippable_test",
+    size = "medium",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + ["$(rootpath cli/test-lz4-skippable.sh)"],
+    data = _CLI_TEST_DATA + ["cli/test-lz4-skippable.sh"],
+)
+
+sh_test(
+    name = "cli_sparse_test",
+    size = "medium",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + ["$(rootpath cli/test-lz4-sparse.sh)"],
+    data = _CLI_TEST_DATA + ["cli/test-lz4-sparse.sh"],
+)
+
+sh_test(
+    name = "cli_testmode_test",
+    size = "medium",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + ["$(rootpath cli/test-lz4-testmode.sh)"],
+    data = _CLI_TEST_DATA + ["cli/test-lz4-testmode.sh"],
+)
+
+# The Makefile's own two command-line tests: the program under its legacy name, and datagen
+# refusing a size it can't parse.
+sh_test(
+    name = "cli_lz4c_test",
+    size = "medium",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + [
+        "-c",
+        "'datagen -g256MB | lz4c -l -v | lz4c -t'",
+    ],
+    data = _CLI_TEST_DATA,
+)
+
+sh_test(
+    name = "cli_datagen_invalid_input_test",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + [
+        "-c",
+        "'datagen -g1234l && exit 1 || true'",
+    ],
+    data = _CLI_TEST_DATA,
+)
+
+# test-frameMT-quick: frameMT and frameMT-nomt must print the same digest. Built unoptimised, as
+# Bazel's default mode builds it, it takes two to three minutes on fast machines, and it once ran
+# past the medium size's five-minute timeout on an Intel Mac: so a long timeout, 15 minutes.
+sh_test(
+    name = "frame_mt_compare_test",
+    size = "medium",
+    timeout = "long",
+    srcs = [":cli_test_sh"],
+    args = _CLI_TEST_ARGS + [
+        "-c",
+        "'frame_mt -q > mt.digest && frame_mt_nomt -q > nomt.digest && cat mt.digest && cmp mt.digest nomt.digest'",
+        "$(rootpath :frame_mt)",
+        "$(rootpath :frame_mt_nomt)",
+    ],
+    data = _CLI_TEST_DATA + [
+        ":frame_mt",
+        ":frame_mt_nomt",
+    ],
+)
