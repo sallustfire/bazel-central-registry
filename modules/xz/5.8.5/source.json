@@ -1,0 +1,24 @@
+{
+    "url": "https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.gz",
+    "integrity": "sha256-c5O9QeusecmBdUfye1maVdtVdJePWQJFP1qeZmX+x4k=",
+    "strip_prefix": "xz-5.8.5",
+    "overlay": {
+        ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
+        "BUILD.bazel": "sha256-E02eaLGkGUWT/aYqAFMWdVjOW/YMRStmT8eoh+3qqsU=",
+        "MODULE.bazel": "sha256-RdLjC3uZ0iF4zjJEHay3cmIgUnDjMGlmesJ1hDLeSCY=",
+        "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
+        "bcr_test/BUILD.bazel": "sha256-qsj3Ino/IxVMMY3HKyhtD6jdFzzKwJaPPzwl1br1Sk8=",
+        "bcr_test/MODULE.bazel": "sha256-PqmdXrIgKNEsig2r5BP0UKTT3As0v8FXWFDHXWzR6mU=",
+        "bcr_test/round_trip_test.c": "sha256-8d/abn4+x5GTOh7A8wyaBsGDNrLpOYAqUNVWF3lPB9I=",
+        "lib/BUILD.bazel": "sha256-iSjoyERTO+ufobZLYXllmV9PV8fpEfXqgWLEcMrlv/w=",
+        "src/BUILD.bazel": "sha256-i4177NK+Og77VRg8y6AkzfmzqsUnnncMvaol2ow2YOE=",
+        "src/liblzma/BUILD.bazel": "sha256-TnrXhff4uFXBKdZa5Ec4kBE4XuCXZbOpiCHL5+mXBgw=",
+        "src/liblzma/LICENSE.cryptopp-sha256": "sha256-nYHDsE3XFNIJi0KUxXbZMyIZW/qlvtugXbgOxQMjdTA=",
+        "src/liblzma/api/BUILD.bazel": "sha256-N0gaLMfU4wNeQ3s5gIG9xdZG9xyNLEH5QVHI7rMrV6s=",
+        "src/lzmainfo/BUILD.bazel": "sha256-7ZS6IoKbDOhS6UaVSKJwxvSPdhPwU+NmqM8C6hVDnJ0=",
+        "src/xz/BUILD.bazel": "sha256-b57ycR9DrdVEhm5FNAkq2I0lWaDmRqWKa08S/Vjrj4E=",
+        "src/xzdec/BUILD.bazel": "sha256-leNoAaG9b5LW/aG0+vILxRNCxIS5k5lDhDi9NhCHHNI=",
+        "tests/BUILD.bazel": "sha256-I7LknlmM5FGA7QcQBMtaU6kvT2vtv0vsVZr79buzqrg=",
+        "tests/srcdir_launcher.c": "sha256-aTN1HEwovQw44hhZpoFUCyxH5+cuBFjTyHuZXjtygu0="
+    }
+}
