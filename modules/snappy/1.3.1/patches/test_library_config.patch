@@ -1,0 +1,15 @@
+diff --git a/BUILD.bazel b/BUILD.bazel
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -119,7 +119,10 @@
+         "snappy-test.h",
+         "snappy_test_data.h",
+     ],
+-    deps = [":snappy-stubs-internal"],
++    deps = [
++        ":config",
++        ":snappy-stubs-internal",
++    ],
+ )
+ 
+ cc_test(
