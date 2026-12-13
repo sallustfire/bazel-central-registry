@@ -10,9 +10,9 @@
 # The revision is the fork's librdkafka-2.15.0.bcr.2-r2 branch at commit 32a7611d, pinned below:
 # librdkafka@2.15.0.bcr.2 in one commit on the registry's main at 50bdde90. Its tree is the tree of
 # the earlier head 53be0f08 (ea766729 and the timer-test fix), byte for byte, so the entry this
-# probe reads is the one the earlier probe passed on macOS (run of cef62e0b). This probe commit sits
-# on 32a7611d and changes only this file; the first step checks both, and that the entry's tree is
-# the pinned one.
+# probe reads is the one the earlier probe passed on macOS (run of cef62e0b). This probe's commits
+# sit on 32a7611d and change nothing since it but this file; the first step checks both, and that
+# the entry's tree is the pinned one.
 #
 # Against the earlier probe (cef62e0b on ci-probe/librdkafka-2.15.0.bcr.2-2) these change:
 # - the pin: the probe commit's parent is the pinned head itself, not an earlier probe commit, and
@@ -43,7 +43,18 @@
 #
 # Each probe row is one platform on one Bazel: 7.2.1, the module's floor (bazel_compatibility
 # >=7.2.1), 9.3.3, the newest release, and 10.0.0rc4, Bazel 10's newest release candidate (the tags
-# of bazelbuild/bazel stopped there on 2026-12-13). The presubmit itself names 7.x, 8.x and rolling.
+# of bazelbuild/bazel stopped there on 2026-12-13). The presubmit itself names 7.x, 8.x and rolling
+# on debian11, ubuntu2004, ubuntu2204, ubuntu2404, macos and macos_arm64, so more rows back those:
+# - 8.x as 8.9.0, the newest Bazel 8 release on 2026-12-13, on each platform above that has its own
+#   row (macos_arm64, macos, ubuntu2404) and on Linux Arm;
+# - the older Linux platforms, each on 7.2.1, 8.9.0 and 9.3.3: ubuntu2204 on GitHub's ubuntu-22.04
+#   image; debian11 and ubuntu2004, which GitHub has no image of, in the release's official image
+#   (debian:11 and ubuntu:20.04, pinned by digest) as the job's container on ubuntu-24.04, so with
+#   that release's C library, GCC and binutils but the host's kernel; a first step installs what
+#   GitHub's images bring and these steps use (git, curl, Python, Ruby, GCC, patch), as root, since
+#   a container has no sudo;
+# - 7.x and rolling as the registry's CI resolves them on 2026-12-13, 7.7.3 and
+#   11.0.0-pre.20261206.2, on ubuntu2404.
 #
 # Each row also reads the timer test's own log in both tasks: the test must see that it runs on CI
 # (the fix), and the summary records whether every statistics interval landed in its window or how
@@ -56,7 +67,7 @@
 # It runs only on a push to a branch named ci-probe/librdkafka-2.15.0.bcr.2-r2*, uses no secret, and
 # its token can only read (the last job also reads this run's list of jobs). No workflow from the
 # registry's main runs on such a push.
-name: librdkafka 2.15.0.bcr.2 probe at librdkafka-2.15.0.bcr.2-r2 (macOS, Linux x86_64 and Arm; Bazel 7.2.1, 9.3.3, 10.0.0rc4; lz4 1.11.1; users)
+name: librdkafka 2.15.0.bcr.2 probe at librdkafka-2.15.0.bcr.2-r2 (macOS, Linux x86_64 and Arm, ubuntu2204, ubuntu2004, debian11; Bazel 7.2.1, 7.7.3, 8.9.0, 9.3.3, 10.0.0rc4, rolling; lz4 1.11.1; users)
 
 on:
   push:
@@ -98,12 +109,15 @@ jobs:
   probe:
     name: ${{ matrix.os }}, Bazel ${{ matrix.bazel }}${{ matrix.lz4 && format(', lz4 {0}', matrix.lz4) || '' }}
     runs-on: ${{ matrix.runner }}
+    # Only the debian11 and ubuntu2004 rows have a container; an empty one runs on the runner.
+    container: ${{ matrix.container || '' }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         # os: the row; platform: the presubmit's platform whose tasks it runs; lz4: empty for the
-        # graph's own lz4 (the floor 1.10.0.bcr.2), else the version single_version_override sets.
+        # graph's own lz4 (the floor 1.10.0.bcr.2), else the version single_version_override sets;
+        # container: the image the row runs in, where GitHub has none of its platform.
         include:
           - { os: macos_arm64, platform: macos_arm64, runner: macos-latest, bazel: "7.2.1", lz4: "" }
           - { os: macos_arm64, platform: macos_arm64, runner: macos-latest, bazel: "9.3.3", lz4: "" }
@@ -120,6 +134,25 @@ jobs:
           # lz4 1.11.1, the fork's draft: librdkafka 2.15.0.bcr.2 must build and pass with it.
           - { os: linux_x86_64, platform: ubuntu2404, runner: ubuntu-24.04, bazel: "9.3.3", lz4: "1.11.1" }
           - { os: macos_arm64, platform: macos_arm64, runner: macos-latest, bazel: "9.3.3", lz4: "1.11.1" }
+          # The presubmit's 8.x: 8.9.0, the newest Bazel 8 release on 2026-12-13.
+          - { os: macos_arm64, platform: macos_arm64, runner: macos-latest, bazel: "8.9.0", lz4: "" }
+          - { os: macos, platform: macos, runner: macos-15-intel, bazel: "8.9.0", lz4: "" }
+          - { os: linux_x86_64, platform: ubuntu2404, runner: ubuntu-24.04, bazel: "8.9.0", lz4: "" }
+          - { os: linux_arm64, platform: ubuntu2404, runner: ubuntu-24.04-arm, bazel: "8.9.0", lz4: "" }
+          # The presubmit's 7.x and rolling as the registry's CI resolves them on 2026-12-13.
+          - { os: linux_x86_64, platform: ubuntu2404, runner: ubuntu-24.04, bazel: "7.7.3", lz4: "" }
+          - { os: linux_x86_64, platform: ubuntu2404, runner: ubuntu-24.04, bazel: "11.0.0-pre.20261206.2", lz4: "" }
+          # The presubmit's older Linux platforms: ubuntu2204 on GitHub's image; debian11 and
+          # ubuntu2004, which GitHub has no image of, in the release's official image.
+          - { os: ubuntu2204, platform: ubuntu2204, runner: ubuntu-22.04, bazel: "7.2.1", lz4: "" }
+          - { os: ubuntu2204, platform: ubuntu2204, runner: ubuntu-22.04, bazel: "8.9.0", lz4: "" }
+          - { os: ubuntu2204, platform: ubuntu2204, runner: ubuntu-22.04, bazel: "9.3.3", lz4: "" }
+          - { os: debian11, platform: debian11, runner: ubuntu-24.04, container: "debian:11@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9", bazel: "7.2.1", lz4: "" }
+          - { os: debian11, platform: debian11, runner: ubuntu-24.04, container: "debian:11@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9", bazel: "8.9.0", lz4: "" }
+          - { os: debian11, platform: debian11, runner: ubuntu-24.04, container: "debian:11@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9", bazel: "9.3.3", lz4: "" }
+          - { os: ubuntu2004, platform: ubuntu2004, runner: ubuntu-24.04, container: "ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214", bazel: "7.2.1", lz4: "" }
+          - { os: ubuntu2004, platform: ubuntu2004, runner: ubuntu-24.04, container: "ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214", bazel: "8.9.0", lz4: "" }
+          - { os: ubuntu2004, platform: ubuntu2004, runner: ubuntu-24.04, container: "ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214", bazel: "9.3.3", lz4: "" }
     defaults:
       run:
         # macOS's /bin/bash is 3.2: every script here keeps to it and to the BSD tools.
@@ -132,6 +165,17 @@ jobs:
       # LIBRDKAFKA_COMMIT's.
       REGISTRY: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}
     steps:
+      - name: Prepare the container (debian11 and ubuntu2004 rows)
+        if: ${{ matrix.container }}
+        run: |
+          # The release's own packages for what GitHub's images bring and these steps use, installed
+          # as root: a container has no sudo.
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends ca-certificates curl git python3 ruby gcc g++ binutils libc6-dev patch tar gzip xz-utils unzip zip file
+          echo "Container ${{ matrix.container }}: $(. /etc/os-release && echo "$PRETTY_NAME"), Debian base $(cat /etc/debian_version)"
+          echo "- Container: \`${{ matrix.container }}\`, $(. /etc/os-release && echo "$PRETTY_NAME")" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Check out the module entry from this branch (plain git, no token)
         run: |
           W="$RUNNER_TEMP/w"
@@ -140,17 +184,19 @@ jobs:
           cd "$W/registry"
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           # Commits and trees only; the entry's files are fetched as the checkout needs them.
-          git -c core.autocrlf=false fetch -q --filter=blob:none --depth 2 origin "$GITHUB_SHA"
+          git -c core.autocrlf=false fetch -q --filter=blob:none --depth 12 origin "$GITHUB_SHA"
           [ "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" ] || { echo "::error::fetched $(git rev-parse FETCH_HEAD), not $GITHUB_SHA"; exit 1; }
-          PARENT="$(git rev-parse FETCH_HEAD^)"
-          [ "$PARENT" = "$LIBRDKAFKA_COMMIT" ] \
-            || { echo "::error::this probe commit's parent is $PARENT, not the pinned $LIBRDKAFKA_COMMIT"; exit 1; }
-          # The parent is the pinned head. So if this commit changes only this file, every file of
-          # the registry the run reads is the pinned commit's.
-          git diff --no-renames --name-only FETCH_HEAD^ FETCH_HEAD > "$W/changed.txt"
+          # This branch must sit on the pinned head, within the 12 commits fetched. rev-list reads
+          # only those; in this partial clone, merge-base would ask the server for a missing one.
+          git rev-list FETCH_HEAD > "$W/fetched.txt"
+          grep -qxF "$LIBRDKAFKA_COMMIT" "$W/fetched.txt" \
+            || { echo "::error::this probe branch does not sit on the pinned $LIBRDKAFKA_COMMIT (within 12 commits)"; exit 1; }
+          # So if the branch changes nothing since the pinned head but this file, every file of the
+          # registry the run reads is the pinned commit's.
+          git diff --no-renames --name-only "$LIBRDKAFKA_COMMIT" FETCH_HEAD > "$W/changed.txt"
           cat "$W/changed.txt"
           if grep -vxF -e "$PROBE_FILE" "$W/changed.txt"; then
-            echo "::error::the probe commit changes more than $PROBE_FILE"; exit 1
+            echo "::error::the probe branch changes more than $PROBE_FILE since $LIBRDKAFKA_COMMIT"; exit 1
           fi
           TREE="$(git rev-parse "FETCH_HEAD:modules/librdkafka/$VERSION")"
           [ "$TREE" = "$ENTRY_TREE" ] \
@@ -165,7 +211,7 @@ jobs:
             echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$RUNNER_TEMP/b"
           } | tee -a "$GITHUB_ENV"
           echo "$W/bin" >> "$GITHUB_PATH"
-          echo "Probe commit $GITHUB_SHA on $LIBRDKAFKA_COMMIT; its entry is that commit's (tree $TREE)."
+          echo "Probe branch at $GITHUB_SHA, on $LIBRDKAFKA_COMMIT; its entry is that commit's (tree $TREE)."
 
       - name: Record the toolchain (macOS, Xcode, clang, or Linux, GCC; linker, Bazel)
         run: |
@@ -446,7 +492,8 @@ jobs:
   # The registry's one module that depends on librdkafka, modern-cpp-kafka (its newest version,
   # 2024.07.03.bcr.1, asks for librdkafka 2.8.0.bcr.1), built and tested as its own presubmit does,
   # in its own test module, with librdkafka lifted to 2.15.0.bcr.2 by one bazel_dep line added to that
-  # test module. The presubmit runs 7.x, 8.x and rolling on Unix; this row runs 9.3.3 on Linux x86_64.
+  # test module. The presubmit runs 7.x, 8.x and rolling on Unix; these rows run 8.9.0 (its 8.x) and
+  # 9.3.3 on Linux x86_64.
   # The lockfile must show librdkafka 2.15.0.bcr.2 and lz4 1.10.0.bcr.2 fetched, and no other
   # version of either. If the build or the test fails, the same task runs again without the added
   # line, on the librdkafka the user's graph picks itself, to tell a fault of the user from one of
@@ -460,6 +507,7 @@ jobs:
       matrix:
         include:
           - { user: modern-cpp-kafka, version: "2024.07.03.bcr.1", module_path: test, bazel: "9.3.3" }
+          - { user: modern-cpp-kafka, version: "2024.07.03.bcr.1", module_path: test, bazel: "8.9.0" }
     defaults:
       run:
         shell: bash
@@ -477,14 +525,16 @@ jobs:
           git -c init.defaultBranch=probe init -q "$W/registry"
           cd "$W/registry"
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          git -c core.autocrlf=false fetch -q --filter=blob:none --depth 2 origin "$GITHUB_SHA"
+          git -c core.autocrlf=false fetch -q --filter=blob:none --depth 12 origin "$GITHUB_SHA"
           [ "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" ] || { echo "::error::fetched $(git rev-parse FETCH_HEAD), not $GITHUB_SHA"; exit 1; }
-          PARENT="$(git rev-parse FETCH_HEAD^)"
-          [ "$PARENT" = "$LIBRDKAFKA_COMMIT" ] \
-            || { echo "::error::this probe commit's parent is $PARENT, not the pinned $LIBRDKAFKA_COMMIT"; exit 1; }
-          git diff --no-renames --name-only FETCH_HEAD^ FETCH_HEAD > "$W/changed.txt"
+          # This branch must sit on the pinned head, within the 12 commits fetched. rev-list reads
+          # only those; in this partial clone, merge-base would ask the server for a missing one.
+          git rev-list FETCH_HEAD > "$W/fetched.txt"
+          grep -qxF "$LIBRDKAFKA_COMMIT" "$W/fetched.txt" \
+            || { echo "::error::this probe branch does not sit on the pinned $LIBRDKAFKA_COMMIT (within 12 commits)"; exit 1; }
+          git diff --no-renames --name-only "$LIBRDKAFKA_COMMIT" FETCH_HEAD > "$W/changed.txt"
           if grep -vxF -e "$PROBE_FILE" "$W/changed.txt"; then
-            echo "::error::the probe commit changes more than $PROBE_FILE"; exit 1
+            echo "::error::the probe branch changes more than $PROBE_FILE since $LIBRDKAFKA_COMMIT"; exit 1
           fi
           TREE="$(git rev-parse "FETCH_HEAD:modules/librdkafka/$VERSION")"
           [ "$TREE" = "$ENTRY_TREE" ] \
