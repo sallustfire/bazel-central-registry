@@ -1,6 +1,6 @@
-load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc_autoconf//autoconf:autoconf_linkopts.bzl", "autoconf_linkopts")
+load("//build:mkversion.bzl", "mkversion")
 
 cc_library(
     name = "lber",
@@ -33,9 +33,9 @@ cc_library(
     # configure's LIBS, where its winsock search puts -lws2_32 on MinGW. configure skips that search
     # on MSVC and adds no library; without one, the socket calls in io.c and sockbuf.c don't link.
     linkopts = select({
-        "//:msvc_cl": ["ws2_32.lib"],
-        "//:clang_cl": ["ws2_32.lib"],
-        "@platforms//os:windows": ["-lws2_32"],
+        "@rules_cc//cc/compiler:clang-cl": ["ws2_32.lib"],
+        "@rules_cc//cc/compiler:msvc-cl": ["ws2_32.lib"],
+        "//:mingw": ["-lws2_32"],
         "//conditions:default": [],
     }),
     # Upstream applies lber.map only to its shared library. Without this, a dynamic-mode link makes this
@@ -62,34 +62,8 @@ autoconf_linkopts(
     deps = ["//:configure"],
 )
 
-# build/mkversion's output for liblber.la, as a build with SOURCE_DATE_EPOCH set renders it.
-write_file(
+mkversion(
     name = "version_c",
     out = "version.c",
-    content = [
-        "/* This work is part of OpenLDAP Software <http://www.openldap.org/>.",
-        " *",
-        " * Copyright 1998-2026 The OpenLDAP Foundation.",
-        " * All rights reserved.",
-        " *",
-        " * Redistribution and use in source and binary forms, with or without",
-        " * modification, are permitted only as authorized by the OpenLDAP",
-        " * Public License.",
-        " *",
-        " * A copy of this license is available in the file LICENSE in the",
-        " * top-level directory of the distribution or, alternatively, at",
-        " * <http://www.OpenLDAP.org/license.html>.",
-        " */",
-        "",
-        "static const char copyright[] =",
-        "\"Copyright 1998-2026 The OpenLDAP Foundation.  All rights reserved.\\n\"",
-        "\"COPYING RESTRICTIONS APPLY\\n\";",
-        "",
-        "static const char __Version[] =",
-        "\"@(#) $OpenLDAP: liblber.la %s (\" __DATE__ \" \" __TIME__ \") $\\n\"" % module_version().split(".bcr.")[0],
-        "\"\\topenldap\\n\";",
-        "",
-        # mkversion's output ends with a blank line.
-        "",
-    ],
+    application = "liblber.la",
 )

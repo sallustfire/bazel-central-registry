@@ -43,7 +43,7 @@ filegroup(
     name = "novell_headers",
     srcs = ["ldap_utf8.h"],
     applicable_licenses = [
-        "//:novell_metadata",
+        "//build:novell_metadata",
         "//:package_metadata",
     ],
     visibility = ["//libraries/libldap:__pkg__"],
@@ -85,8 +85,8 @@ autoconf_hdr(
     name = "portable_h",
     out = "portable.h",
     substitutions = select({
-        "//:clang_cl": _MSVC_STRCASECMP,
-        "//:msvc_cl": _MSVC_STRCASECMP,
+        "@rules_cc//cc/compiler:clang-cl": _MSVC_STRCASECMP,
+        "@rules_cc//cc/compiler:msvc-cl": _MSVC_STRCASECMP,
         "//conditions:default": {},
     }),
     template = "portable.hin",

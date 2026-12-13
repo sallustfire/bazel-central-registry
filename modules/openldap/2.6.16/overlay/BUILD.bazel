@@ -1,3 +1,4 @@
+load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@package_metadata//licenses/rules:license.bzl", "license")
 load("@package_metadata//purl:purl.bzl", "purl")
@@ -21,25 +22,6 @@ package_metadata(
         module_version(),
     ),
     visibility = ["//visibility:public"],
-)
-
-# Novell's notices put its changes under OLDAP-2.0.1, which, unlike OLDAP-2.8, offers no later
-# revision.
-license(
-    name = "novell_license",
-    kind = "@package_metadata//licenses/spdx:OLDAP-2.0.1",
-    text = "build/LICENSE-2.0.1",
-)
-
-# No upstream outside OpenLDAP is known, so the purl names its repository.
-package_metadata(
-    name = "novell_metadata",
-    attributes = [":novell_license"],
-    purl = "pkg:github/openldap/openldap",
-    visibility = [
-        "//include:__pkg__",
-        "//libraries/libldap:__pkg__",
-    ],
 )
 
 # --with-tls. configure's other values: auto and yes resolve to openssl where OpenSSL is found; gnutls
@@ -72,27 +54,33 @@ config_setting(
     visibility = ["//libraries/libldap:__pkg__"],
 )
 
-config_setting(
-    name = "msvc_cl",
-    constraint_values = ["@platforms//os:windows"],
-    flag_values = {"@rules_cc//cc/compiler:compiler": "msvc-cl"},
+# MinGW: a GNU-style compiler driver targeting Windows, whose linker takes -l<name> where MSVC's
+# takes <name>.lib.
+selects.config_setting_group(
+    name = "mingw",
+    match_any = [
+        ":windows_clang",
+        ":windows_gcc",
+        ":windows_mingw_gcc",
+    ],
     visibility = [
-        "//include:__pkg__",
         "//libraries/liblber:__pkg__",
         "//libraries/liblutil:__pkg__",
     ],
 )
 
-config_setting(
-    name = "clang_cl",
-    constraint_values = ["@platforms//os:windows"],
-    flag_values = {"@rules_cc//cc/compiler:compiler": "clang-cl"},
-    visibility = [
-        "//include:__pkg__",
-        "//libraries/liblber:__pkg__",
-        "//libraries/liblutil:__pkg__",
-    ],
-)
+[
+    config_setting(
+        name = "windows_" + compiler.replace("-", "_"),
+        constraint_values = ["@platforms//os:windows"],
+        flag_values = {"@rules_cc//cc/compiler:compiler": compiler},
+    )
+    for compiler in [
+        "clang",
+        "gcc",
+        "mingw-gcc",
+    ]
+]
 
 autoconf_package_info(
     name = "package_info",

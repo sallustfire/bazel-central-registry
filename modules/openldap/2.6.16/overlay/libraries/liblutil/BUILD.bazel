@@ -155,9 +155,9 @@ cc_library(
     ],
     # configure's CLIENT_LIBS: uuid.c calls UuidCreate, UuidToString and RpcStringFree on Windows.
     linkopts = select({
-        "//:msvc_cl": ["rpcrt4.lib"],
-        "//:clang_cl": ["rpcrt4.lib"],
-        "@platforms//os:windows": ["-lrpcrt4"],
+        "@rules_cc//cc/compiler:clang-cl": ["rpcrt4.lib"],
+        "@rules_cc//cc/compiler:msvc-cl": ["rpcrt4.lib"],
+        "//:mingw": ["-lrpcrt4"],
         "//conditions:default": [],
     }),
     # Makefile.in builds liblutil.a only.

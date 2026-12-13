@@ -1,10 +1,10 @@
-load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@package_metadata//licenses/rules:license.bzl", "license")
 load("@package_metadata//licenses/rules:license_kind.bzl", "license_kind")
 load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_cc_autoconf//autoconf:autoconf_linkopts.bzl", "autoconf_linkopts")
+load("//build:mkversion.bzl", "mkversion")
 
 # ScanCode's other-permissive_203 rule matches the notice in modrdn.c and
 # clients/tools/ldapmodrdn.c.
@@ -48,7 +48,7 @@ filegroup(
         "vlvctrl.c",
     ],
     applicable_licenses = [
-        "//:novell_metadata",
+        "//build:novell_metadata",
         # Novell's notices cover its changes; the rest of each file is the Foundation's.
         "//:package_metadata",
     ],
@@ -209,36 +209,10 @@ autoconf_linkopts(
     deps = ["//:configure"],
 )
 
-# build/mkversion's output for libldap.la, as a build with SOURCE_DATE_EPOCH set renders it.
-write_file(
+mkversion(
     name = "version_c",
     out = "version.c",
-    content = [
-        "/* This work is part of OpenLDAP Software <http://www.openldap.org/>.",
-        " *",
-        " * Copyright 1998-2026 The OpenLDAP Foundation.",
-        " * All rights reserved.",
-        " *",
-        " * Redistribution and use in source and binary forms, with or without",
-        " * modification, are permitted only as authorized by the OpenLDAP",
-        " * Public License.",
-        " *",
-        " * A copy of this license is available in the file LICENSE in the",
-        " * top-level directory of the distribution or, alternatively, at",
-        " * <http://www.OpenLDAP.org/license.html>.",
-        " */",
-        "",
-        "static const char copyright[] =",
-        "\"Copyright 1998-2026 The OpenLDAP Foundation.  All rights reserved.\\n\"",
-        "\"COPYING RESTRICTIONS APPLY\\n\";",
-        "",
-        "static const char __Version[] =",
-        "\"@(#) $OpenLDAP: libldap.la %s (\" __DATE__ \" \" __TIME__ \") $\\n\"" % module_version().split(".bcr.")[0],
-        "\"\\topenldap\\n\";",
-        "",
-        # mkversion's output ends with a blank line.
-        "",
-    ],
+    application = "libldap.la",
 )
 
 # Makefile.in's PROGRAMS whose exit status reports a failure: apitest's API information and option
