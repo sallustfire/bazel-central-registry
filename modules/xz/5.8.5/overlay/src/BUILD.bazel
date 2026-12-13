@@ -58,11 +58,19 @@ cc_library(
 
 # The manifest that common_w32res.rc embeds in each program. It sets the UTF-8 code page, so Windows
 # doesn't best-fit map a command line's characters to ASCII look-alikes (CVE-2024-47611). The
-# rules_cc toolchains compile no .rc file, but Microsoft's linker embeds a manifest under its own
-# options. Other Windows toolchains get none.
+# rules_cc toolchains compile no .rc file: Microsoft's linker embeds the manifest under its own
+# options, and on other Windows toolchains the assembler writes the resource section.
 cc_library(
     name = "w32_application_manifest",
+    srcs = select({
+        "//:windows_clang_cl": [],
+        "//:windows_msvc_cl": [],
+        "@platforms//os:windows": ["common/w32_application_manifest.S"],
+        "//conditions:default": [],
+    }),
+    additional_compiler_inputs = ["common/w32_application.manifest"],
     additional_linker_inputs = ["common/w32_application.manifest"],
+    copts = ['-DW32_APPLICATION_MANIFEST=\\"$(execpath common/w32_application.manifest)\\"'],
     linkopts = select({
         "//:windows_clang_cl": [
             "/MANIFEST:EMBED",
@@ -76,5 +84,7 @@ cc_library(
         ],
         "//conditions:default": [],
     }),
+    # The resource section is linked for itself: nothing refers to a symbol in it.
+    alwayslink = True,
     visibility = ["//src:__subpackages__"],
 )
