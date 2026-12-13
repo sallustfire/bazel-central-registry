@@ -1,0 +1,55 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# bin_PROGRAMS (xmlwf/Makefile.am): the command-line checker upstream installs by default.
+cc_binary(
+    name = "xmlwf",
+    srcs = [
+        # xmlwf_SOURCES, in its order, then the headers EXTRA_DIST lists that these include.
+        "//:lib/xcs.c",
+        "xmlwf.c",
+        "xmlfile.c",
+        "codepage.c",
+    ] + select({
+        # @FILEMAP@: configure picks unixfilemap where AC_FUNC_MMAP passes, and readfilemap where it
+        # fails, as under MinGW. CMake builds readfilemap on Windows too.
+        "@platforms//os:windows": ["readfilemap.c"],
+        "//conditions:default": ["unixfilemap.c"],
+    }) + [
+        "codepage.h",
+        "filemap.h",
+        "xmlfile.h",
+        "xmltchar.h",
+    ],
+    # configure's AM_CFLAGS, as the library's: automake applies them to xmlwf/ too.
+    copts = select({
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        "//conditions:default": [
+            "-fexceptions",
+            "-fno-strict-aliasing",
+        ],
+    }),
+    # xmlwf.c includes <unistd.h> unless WIN32 is defined. CMake adds /DWIN32 for Microsoft's
+    # compilers, which predefine only _WIN32; MinGW's compilers predefine WIN32 themselves.
+    local_defines = select({
+        "@rules_cc//cc/compiler:clang-cl": ["WIN32"],
+        "@rules_cc//cc/compiler:msvc-cl": ["WIN32"],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:internal_hdrs",
+        "//:libexpat",
+    ],
+)
+
+# Runs the program on a well-formed and a malformed document, and, where the platform has symbolic
+# links, checks that -d refuses to write through one (CVE-2026-128241).
+cc_test(
+    name = "xmlwf_test",
+    size = "small",
+    srcs = ["xmlwf_test.c"],
+    args = ["$(rlocationpath :xmlwf)"],
+    data = [":xmlwf"],
+)

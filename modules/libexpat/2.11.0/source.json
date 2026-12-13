@@ -3,7 +3,7 @@
     "strip_prefix": "expat-2.11.0",
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
-        "BUILD.bazel": "sha256-kK+LC4xPFYTHtx02sVNXiourKCYyIMfwVIrmEUGrBow=",
+        "BUILD.bazel": "sha256-7hukyMuM2Byj+Tf+jPC+mdTosGbnUJ8dfFLoudj5w3c=",
         "LICENSE.siphash": "sha256-15DT8JiyLHvoJD3WDvwBN3E/IUmqxTGqM1x1s9GLBO4=",
         "MODULE.bazel": "sha256-TyzD9G7efW3YyRS4aFRZM0GklSiLAshFn7xAE5Lyo5M=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
@@ -11,7 +11,9 @@
         "bcr_test/MODULE.bazel": "sha256-Ja4vvjN2KV3mVT1L+Jp29jxO/kOZ51w0VUXW5Q2x4GY=",
         "bcr_test/smoke_test.c": "sha256-MNVkWR5jrNnfYCmN1iKvO1HuQqr/d7nyluqE8OtT+Xk=",
         "examples/BUILD.bazel": "sha256-GnoTOJPWQ09PhR5XyqtTqHKwhedmipI3LnExQlLtCEY=",
-        "tests/BUILD.bazel": "sha256-uK07HflhK+h3k5OFtwpniNNDjg9yYymSw7gczWTUBew="
+        "tests/BUILD.bazel": "sha256-uK07HflhK+h3k5OFtwpniNNDjg9yYymSw7gczWTUBew=",
+        "xmlwf/BUILD.bazel": "sha256-nDYq/aG/e3NuRuy6mAaUbq9wf2hIDP9RARTFFKIJW2c=",
+        "xmlwf/xmlwf_test.c": "sha256-o2OYN6mjxjkIIDwn7PStSVFOKWcN0R9j0SteSb7kpzk="
     },
     "patch_strip": 1,
     "patches": {
