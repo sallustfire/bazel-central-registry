@@ -1,0 +1,66 @@
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# A user's view of the module: its public targets, as the registry's users name them, from another
+# module. Run with a fresh clang and layering_check, it also shows that each header is reached
+# through the target that declares it.
+
+config_setting(
+    name = "mt",
+    flag_values = {"@lz4//:multithreading": "true"},
+)
+
+# Every public header, by the spellings the registry's users write.
+cc_test(
+    name = "header_spellings_test",
+    srcs = ["header_spellings_test.c"],
+    deps = [
+        "@lz4",
+        "@lz4//:lz4_file",
+        "@lz4//:lz4_frame",
+        "@lz4//:lz4_hc",
+    ],
+)
+
+# The flag's default, threads on: it fails, as it should, under --@lz4//:multithreading=false.
+cc_test(
+    name = "default_threads_test",
+    srcs = ["round_trip_test.c"],
+    local_defines = ["EXPECT_WORKERS=1"],
+    deps = [
+        "@lz4",
+        "@lz4//:lz4_file",
+        "@lz4//:lz4_frame",
+        "@lz4//:lz4_hc",
+    ],
+)
+
+cc_test(
+    name = "round_trip_test",
+    srcs = ["round_trip_test.c"],
+    local_defines = select({
+        ":mt": ["EXPECT_WORKERS=1"],
+        "//conditions:default": ["EXPECT_WORKERS=0"],
+    }),
+    deps = [
+        "@lz4",
+        "@lz4//:lz4_file",
+        "@lz4//:lz4_frame",
+        "@lz4//:lz4_hc",
+    ],
+)
+
+# The registry's users that reach lz4.h and lz4hc.h through :lz4_frame alone (apache_arrow).
+cc_test(
+    name = "frame_only_test",
+    srcs = ["frame_only_test.c"],
+    features = ["-layering_check"],
+    deps = ["@lz4//:lz4_frame"],
+)
+
+# A program with its own unprefixed xxhash, linked statically, as a program that bundles another copy.
+cc_test(
+    name = "xxhash_clash_test",
+    srcs = ["xxhash_clash_test.c"],
+    linkstatic = True,
+    deps = ["@lz4//:lz4_frame"],
+)
