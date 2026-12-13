@@ -7,7 +7,7 @@
         "BUILD.bazel": "sha256-exWes5whA7hC5YIvG3q5bfIFgsjbmvZFV63Fx0vgYvQ=",
         "MODULE.bazel": "sha256-UxQZb+DBh951hKQ1E+cyKSjBfGTfnhB8ecFOAX2LXZQ=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
-        "bcr_test/BUILD.bazel": "sha256-hkiB/gcR4V3bVbP9tXi9VCODqhqw72mRBA3Tq/bTUUw=",
+        "bcr_test/BUILD.bazel": "sha256-76Uz0jinAhHA64bATNjNC/lz6+/WEdMblAYDEiO/dAU=",
         "bcr_test/MODULE.bazel": "sha256-kCNGauyRo3i+Id7n6btZ9zKF8vS5qiDHclR8b95oGIs=",
         "bcr_test/ber_round_trip_test.c": "sha256-o2Hgi36IgEVoOEh5b+5q6s2JeuHK0AnvgPwc50KlpgA=",
         "bcr_test/ldap_api_test.c": "sha256-30FvZpmK+4mmV6im+oK2ZT4LopIeLK6icb8WPQiMssY=",

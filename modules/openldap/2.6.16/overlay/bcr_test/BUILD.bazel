@@ -14,13 +14,6 @@ cc_test(
     deps = ["@openldap//:lber"],
 )
 
-with_settings_test(
-    name = "ber_round_trip_test_tls_no",
-    size = "small",
-    settings = {"@openldap//:tls": "no"},
-    test = ":ber_round_trip_test",
-)
-
 cc_test(
     name = "ldap_api_test",
     size = "small",
@@ -28,13 +21,6 @@ cc_test(
     # libldap then skips ldap.conf, ldaprc and LDAP* variables, so host configuration can't change the result.
     env = {"LDAPNOINIT": "1"},
     deps = ["@openldap//:ldap"],
-)
-
-with_settings_test(
-    name = "ldap_api_test_tls_no",
-    size = "small",
-    settings = {"@openldap//:tls": "no"},
-    test = ":ldap_api_test",
 )
 
 cc_test(
@@ -49,9 +35,22 @@ cc_test(
     deps = ["@openldap//:ldap"],
 )
 
-with_settings_test(
-    name = "tls_option_test_tls_no",
-    size = "small",
-    settings = {"@openldap//:tls": "no"},
-    test = ":tls_option_test",
-)
+# Every test above also runs under each of these flag sets, as <test>_<suffix>.
+SETTINGS = {
+    "tls_no": {"@openldap//:tls": "no"},
+}
+
+[
+    with_settings_test(
+        name = "{}_{}".format(test, suffix),
+        size = "small",
+        settings = settings,
+        test = ":" + test,
+    )
+    for test in [
+        "ber_round_trip_test",
+        "ldap_api_test",
+        "tls_option_test",
+    ]
+    for suffix, settings in SETTINGS.items()
+]
