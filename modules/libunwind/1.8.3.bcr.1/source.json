@@ -6,7 +6,7 @@
     },
     "patch_strip": 1,
     "overlay": {
-        "BUILD.bazel": "sha256-ooCEarzmJ8hP9IRVx3K+05RM+5YIg90MrdrN27nMfEs=",
+        "BUILD.bazel": "sha256-+2lZ5qguQG5ZeUdrcf1VXAf+h+A4gRx8PZWpbbXszHs=",
         "MODULE.bazel": "sha256-5yyeKaYK3myJiJlgKZjAFlSlydFpJIz56uVOv7z4ov0=",
         "config.h": "sha256-qQBWTer1eKqn1WRY0A3XUyYTpIts/ngyhFd2CJ0nFS4="
     },
