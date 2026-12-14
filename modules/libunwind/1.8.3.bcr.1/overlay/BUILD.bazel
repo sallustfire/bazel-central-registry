@@ -77,6 +77,15 @@ mi_srcs = glob(
         # included.
         "src/mi/Gaddress_validator.c",
         "src/mi/Gget_accessors.c",
+        # libunwind's default unw_is_plt_entry, defined weak, which always
+        # says no. aarch64 and x86_64 have their own in Gstep.c and Lstep.c.
+        # In the static archive the default comes first, so a program that
+        # needed unw_is_plt_entry and nothing else from Gstep.o or Lstep.o got
+        # the default. Only arm, which has no unw_is_plt_entry of its own,
+        # builds these (arm_srcs), as upstream's src/Makefile.am does after
+        # 1.8.3 (16836f74).
+        "src/mi/Gis_plt_entry.c",
+        "src/mi/Lis_plt_entry.c",
     ],
 )
 
@@ -197,6 +206,9 @@ arm_srcs = select({
     ) + [
         "src/arm/getcontext.S",
         "src/elf32.h",
+        # libunwind's default unw_is_plt_entry (see mi_srcs).
+        "src/mi/Gis_plt_entry.c",
+        "src/mi/Lis_plt_entry.c",
     ],
     "//conditions:default": [],
 })
