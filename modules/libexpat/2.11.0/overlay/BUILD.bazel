@@ -250,9 +250,9 @@ cc_library(
     hdrs = _LIBEXPAT_HDRS,
     copts = _LIBEXPAT_COPTS,
     defines = _LIBEXPAT_DEFINES,
+    implementation_deps = [":internal_hdrs"],
     strip_include_prefix = "lib",
     visibility = ["//visibility:public"],
-    implementation_deps = [":internal_hdrs"],
 )
 
 cc_library(
@@ -264,9 +264,9 @@ cc_library(
     # XML_TESTING also changes expat.h and internal.h, which the tests include, so it reaches their
     # compiles too.
     defines = _LIBEXPAT_DEFINES + ["XML_TESTING"],
+    implementation_deps = [":internal_hdrs"],
     strip_include_prefix = "lib",
     visibility = ["//tests:__pkg__"],
-    implementation_deps = [":internal_hdrs"],
 )
 
 # Not in the library's hdrs: a header there reaches every dependent's compile.
