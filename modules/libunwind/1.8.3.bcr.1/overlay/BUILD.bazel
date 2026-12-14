@@ -382,11 +382,11 @@ cc_library(
     }),
     local_defines = libunwind_defines + ["HAVE_DL_ITERATE_PHDR"],
     textual_hdrs = libunwind_textual_hdrs,
-    implementation_deps = [":config_h"],
     deps = [
         "@xz//:lzma",
         "@zlib",
     ],
+    implementation_deps = [":config_h"],
 )
 
 cc_library(
@@ -410,12 +410,12 @@ cc_library(
             "SIZEOF_OFF_T=8",
         ],
     }),
-    implementation_deps = [":config_h"],
     deps = [
         ":unwind",
         "@xz//:lzma",
         "@zlib",
     ],
+    implementation_deps = [":config_h"],
 )
 
 cc_library(
@@ -430,24 +430,24 @@ cc_library(
         # needs it for ptrace() and PTRACE_GETREGSET.
         "HAVE_SYS_PTRACE_H",
     ],
-    implementation_deps = [":config_h"],
     deps = [
         ":unwind",
         "@xz//:lzma",
         "@zlib",
     ],
+    implementation_deps = [":config_h"],
 )
 
 cc_library(
     name = "unwind_setjmp",
     srcs = setjmp_srcs + ["src/mi/init.c"],
     local_defines = libunwind_defines,
-    implementation_deps = [":config_h"],
     deps = [
         ":unwind",
         "@xz//:lzma",
         "@zlib",
     ],
+    implementation_deps = [":config_h"],
 )
 
 alias(
