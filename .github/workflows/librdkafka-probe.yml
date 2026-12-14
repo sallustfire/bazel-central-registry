@@ -64,6 +64,15 @@
 # The last job, on Linux, lists every row's result, naming any row that never got a runner (GitHub
 # drops a macOS job that waits too long for one), so that such a row reads as unrun, not as failed.
 #
+# Against the run of a3a2c3bb (ci-probe/librdkafka-2.15.0.bcr.2-r2-bazel8), three steps change, each
+# for a fault of this probe, not of the module:
+# - the graph step takes the exit of bazel mod graph on Bazel 8.9.0 when its only errors are module
+#   extensions that fail to load (re2 2024-07-02's cc_configure_extension), so the tasks run there;
+#   it names each one, and any other failure still stops the row;
+# - the checkout makes the repository a partial clone before its git fetch --filter, which
+#   Ubuntu 20.04's git 2.25 otherwise refuses;
+# - the debian11 rows read Debian 11's packages from archive.debian.org, where they have moved.
+#
 # It runs only on a push to a branch named ci-probe/librdkafka-2.15.0.bcr.2-r2*, uses no secret, and
 # its token can only read (the last job also reads this run's list of jobs). No workflow from the
 # registry's main runs on such a push.
@@ -171,6 +180,17 @@ jobs:
           # The release's own packages for what GitHub's images bring and these steps use, installed
           # as root: a container has no sudo.
           export DEBIAN_FRONTEND=noninteractive
+          if [ "$(. /etc/os-release && echo "${VERSION_CODENAME:-}")" = bullseye ]; then
+            # Debian 11 has left deb.debian.org's package pools for archive.debian.org (on
+            # 2026-12-13 every bullseye-security package there answered 404), so read the archive.
+            # Its Release files are signed by the bullseye keys the image already trusts.
+            for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do
+              [ -f "$f" ] || continue
+              sed -i -e 's#http://deb\.debian\.org/#http://archive.debian.org/#g' \
+                -e 's#http://security\.debian\.org/#http://archive.debian.org/#g' "$f"
+              grep -vE '^[[:space:]]*(#|$)' "$f" || true
+            done
+          fi
           apt-get update -q
           apt-get install -y -q --no-install-recommends ca-certificates curl git python3 ruby gcc g++ binutils libc6-dev patch tar gzip xz-utils unzip zip file
           echo "Container ${{ matrix.container }}: $(. /etc/os-release && echo "$PRETTY_NAME"), Debian base $(cat /etc/debian_version)"
@@ -184,6 +204,13 @@ jobs:
           cd "$W/registry"
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           # Commits and trees only; the entry's files are fetched as the checkout needs them.
+          # Ubuntu 20.04's git (2.25) takes --filter only in a repository that is already a partial
+          # clone ("--filter can only be used when extensions.partialClone is set"), so make it one
+          # first, as git clone --filter would; newer git reads the same settings.
+          git config core.repositoryformatversion 1
+          git config extensions.partialClone origin
+          git config remote.origin.promisor true
+          git config remote.origin.partialclonefilter blob:none
           git -c core.autocrlf=false fetch -q --filter=blob:none --depth 12 origin "$GITHUB_SHA"
           [ "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" ] || { echo "::error::fetched $(git rev-parse FETCH_HEAD), not $GITHUB_SHA"; exit 1; }
           # This branch must sit on the pinned head, within the 12 commits fetched. rev-list reads
@@ -350,7 +377,35 @@ jobs:
       - name: Resolve the test module's graph
         working-directory: ${{ env.W }}/src/test
         run: |
-          $BZL mod graph > "$W/graph.txt"
+          # bazel mod graph evaluates every module extension that any module in the graph uses. A
+          # build evaluates only those whose repositories it needs, and the registry's presubmit
+          # runs bazel vendor --repo on the module alone, then query, build and test, never bazel
+          # mod. On Bazel 8.9.0 one such extension fails: re2 2024-07-02 (which googletest 1.15.2
+          # asks for) uses cc_configure_extension from bazel_tools' tools/cpp/cc_configure.bzl,
+          # which 8.9.0's no longer exports. Bazel still prints the whole graph, then exits 2 with
+          # "Results may be incomplete as N extension(s) failed." So this step takes that exit only
+          # when the graph printed and every error is an extension that failed to load; it names
+          # each one, and the tasks below show whether any build needs it. Any other failure stops
+          # the row, as before.
+          rc=0
+          $BZL mod graph --color=no > "$W/graph.txt" 2> "$W/graph.err" || rc=$?
+          cat "$W/graph.err"
+          if [ "$rc" != 0 ]; then
+            EXT_RE='^ERROR: .* does not export a module extension called [A-Za-z0-9_]+, yet its use is requested at [^ ]+$'
+            END_RE='^ERROR: Results may be incomplete as [0-9]+ extensions? failed\.$'
+            grep -E '^ERROR: ' "$W/graph.err" > "$W/graph-errors.txt" || true
+            n="$(grep -cE "$EXT_RE" "$W/graph-errors.txt" || true)"
+            m="$(sed -nE 's/^ERROR: Results may be incomplete as ([0-9]+) extensions? failed\.$/\1/p' "$W/graph-errors.txt")"
+            if grep -vE -e "$EXT_RE" -e "$END_RE" "$W/graph-errors.txt" || [ "$rc" != 2 ] || [ "${n:-0}" = 0 ] \
+              || [ "$n" != "$m" ] || ! grep -q '^<root>' "$W/graph.txt"; then
+              echo "::error::bazel mod graph failed (exit $rc), and not only on module extensions that failed to load"; exit 1
+            fi
+            sed -nE 's/^ERROR: .* does not export a module extension called ([A-Za-z0-9_]+), yet its use is requested at [^ ]*\/modules\/([^/]+)\/([^/]+)\/MODULE\.bazel:.*$/\2@\3 \1/p' \
+              "$W/graph-errors.txt" | sort -u > "$W/graph-ext.txt"
+            EXTS="$(tr '\n' ',' < "$W/graph-ext.txt" | sed 's/,$//; s/,/, /g')"
+            echo "::warning::bazel mod graph: $n module extension(s) failed to load on Bazel $USE_BAZEL_VERSION ($EXTS); the graph printed whole, and the tasks below show whether a build needs them"
+            echo "- Graph: $n module extension(s) failed to load on Bazel $USE_BAZEL_VERSION, which only bazel mod evaluates: $EXTS" >> "$GITHUB_STEP_SUMMARY"
+          fi
           grep -oE '[a-z_0-9]+@[0-9_][^ ]*' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
           # librdkafka is the overridden local tree; lz4 must be the revision this one needs, or the
           # row's.
