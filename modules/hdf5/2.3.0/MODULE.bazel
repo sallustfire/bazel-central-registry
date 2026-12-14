@@ -1,0 +1,9 @@
+"""https://github.com/HDFGroup/hdf5"""
+
+module(
+    name = "hdf5",
+    version = "2.3.0",
+    bazel_compatibility = [">=7.4.0"],
+)
+
+bazel_dep(name = "package_metadata", version = "0.0.6")

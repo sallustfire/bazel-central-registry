@@ -1,0 +1,12 @@
+{
+    "integrity": "sha256-zUYu8FeJJ651+eAQqAaw3SjxkVLbKr9pGcuU+dW5uLA=",
+    "strip_prefix": "hdf5-2.3.0",
+    "url": "https://github.com/HDFGroup/hdf5/releases/download/2.3.0/hdf5-2.3.0.tar.gz",
+    "overlay": {
+        "BUILD.bazel": "sha256-F/IC8HmfPO+uSy4PaD9sY3wHpgFvL5Ia6B4eL/mWWPg=",
+        "MODULE.bazel": "sha256-7XLI0uw2e+jbmHslJJ4LK5Z8GTgvz9EWm8XyQ4amz8E=",
+        "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
+        "src/BUILD.bazel": "sha256-PDurN6V6a3/dwUaRRMjE2Bz70CYlC6rGw1W8nGx+RSQ=",
+        "src/LICENSE.uthash": "sha256-tJZ73GwwEgwtnFl9UHIoD3SZ+Q3lahWl/0bncMVv/0U="
+    }
+}

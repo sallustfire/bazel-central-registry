@@ -1,0 +1,40 @@
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//licenses/rules:license_kind.bzl", "license_kind")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+
+license(
+    name = "uthash_license",
+    kind = "@package_metadata//licenses/spdx:BSD-1-Clause",
+    text = "LICENSE.uthash",
+)
+
+package_metadata(
+    name = "uthash_package_metadata",
+    attributes = [":uthash_license"],
+    purl = "pkg:github/troydhanson/uthash@2.3.0",  # UTHASH_VERSION in uthash.h
+)
+
+# H5checksum.c's H5_checksum_lookup3 is Bob Jenkins's lookup3, whose notice grants use "any way you wish" and
+# names no licence. Placeholder until a licence identifier is chosen for it.
+package_metadata(
+    name = "lookup3_package_metadata",
+    purl = "pkg:generic/lookup3",
+)
+
+license_kind(
+    name = "public_domain",
+    full_name = "Public Domain",
+    identifier = "LicenseRef-scancode-public-domain",
+)
+
+license(
+    name = "mingwex_gettimeofday_license",
+    kind = ":public_domain",
+)
+
+# H5system.c's Wgettimeofday, from the MinGW runtime's mingwex/gettimeofday.c as Cygwin distributed it.
+package_metadata(
+    name = "mingwex_gettimeofday_package_metadata",
+    attributes = [":mingwex_gettimeofday_license"],
+    purl = "pkg:generic/mingwex#gettimeofday.c",
+)
