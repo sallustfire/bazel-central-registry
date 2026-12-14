@@ -490,6 +490,9 @@ cc_library(
 cc_test(
     name = "frame_record_test",
     srcs = ["tests/aarch64-test-frame-record.c"],
+    # Not run: upstream links it to the generic libunwind-aarch64 library
+    # (_Uaarch64_* symbols), which this file doesn't build.
+    tags = ["manual"],
     target_compatible_with = ["@platforms//cpu:arm64"],
     deps = [
         ":unwind",
@@ -500,8 +503,12 @@ cc_test(
 cc_test(
     name = "plt_test",
     srcs = ["tests/aarch64-test-plt.c"],
+    # It includes libunwind's private headers, so it is compiled as the
+    # library is, as upstream compiles its tests.
+    local_defines = libunwind_defines,
     target_compatible_with = ["@platforms//cpu:arm64"],
     deps = [
+        ":config_h",
         ":unwind",
         ":unwind_test_helpers",
     ],
@@ -510,6 +517,8 @@ cc_test(
 cc_test(
     name = "arm64_sve_signal_test",
     srcs = ["tests/Larm64-test-sve-signal.c"],
+    # Not run: upstream lists it in XFAIL_TESTS, expected to fail.
+    tags = ["manual"],
     target_compatible_with = ["@platforms//cpu:arm64"],
     deps = [
         ":unwind",
