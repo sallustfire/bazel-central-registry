@@ -84,7 +84,7 @@ cc_library(
         ],
         "//conditions:default": [],
     }),
+    visibility = ["//src:__subpackages__"],
     # The resource section is linked for itself: nothing refers to a symbol in it.
     alwayslink = True,
-    visibility = ["//src:__subpackages__"],
 )

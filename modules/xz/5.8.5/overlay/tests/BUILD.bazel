@@ -8,24 +8,24 @@ load("@rules_cc//cc:cc_test.bzl", "cc_test")
 test_suite(
     name = "tests",
     tests = [
+        ":test_alone_decoder",
+        ":test_bcj_exact_size",
+        ":test_block_header",
         ":test_check",
+        ":test_filter_flags",
+        ":test_filter_str",
         ":test_hardware",
+        ":test_index",
+        ":test_index_hash",
+        ":test_lzip_decoder",
+        ":test_memlimit",
+        ":test_microlzma",
         ":test_raw",
         ":test_stream_buffer_decode",
         ":test_stream_buffer_encode",
         ":test_stream_encoder_mt",
         ":test_stream_flags",
-        ":test_filter_flags",
-        ":test_filter_str",
-        ":test_block_header",
-        ":test_index",
-        ":test_index_hash",
-        ":test_bcj_exact_size",
-        ":test_memlimit",
-        ":test_alone_decoder",
-        ":test_lzip_decoder",
         ":test_vli",
-        ":test_microlzma",
     ],
     visibility = ["//:__pkg__"],
 )
@@ -45,8 +45,8 @@ cc_test(
     srcs = ["srcdir_launcher.c"],
     args = ["$(rlocationpath :test_check_program)"],
     data = [
-        ":test_check_program",
         ":files",
+        ":test_check_program",
     ],
 )
 
@@ -55,11 +55,11 @@ cc_binary(
     testonly = True,
     srcs = ["test_check.c"],
     deps = [
+        ":tuktest",
         "//:config",
         "//:lzma",
         "//src:common",
         "//src/liblzma:test_hdrs",
-        ":tuktest",
     ],
 )
 
@@ -68,11 +68,11 @@ cc_test(
     size = "small",
     srcs = ["test_hardware.c"],
     deps = [
+        ":tuktest",
         "//:config",
         "//:lzma",
         "//src:common",
         "//src/liblzma:test_hdrs",
-        ":tuktest",
     ],
 )
 
@@ -81,11 +81,11 @@ cc_test(
     size = "small",
     srcs = ["test_raw.c"],
     deps = [
+        ":tuktest",
         "//:config",
         "//:lzma",
         "//src:common",
         "//src/liblzma:test_hdrs",
-        ":tuktest",
     ],
 )
 
@@ -95,8 +95,8 @@ cc_test(
     srcs = ["srcdir_launcher.c"],
     args = ["$(rlocationpath :test_stream_buffer_decode_program)"],
     data = [
-        ":test_stream_buffer_decode_program",
         ":files",
+        ":test_stream_buffer_decode_program",
     ],
 )
 
@@ -105,11 +105,11 @@ cc_binary(
     testonly = True,
     srcs = ["test_stream_buffer_decode.c"],
     deps = [
+        ":tuktest",
         "//:config",
         "//:lzma",
         "//src:common",
         "//src/liblzma:test_hdrs",
-        ":tuktest",
     ],
 )
 
@@ -118,11 +118,11 @@ cc_test(
     size = "small",
     srcs = ["test_stream_buffer_encode.c"],
     deps = [
+        ":tuktest",
         "//:config",
         "//:lzma",
         "//src:common",
         "//src/liblzma:test_hdrs",
-        ":tuktest",
     ],
 )
 
@@ -131,11 +131,11 @@ cc_test(
     size = "small",
     srcs = ["test_stream_encoder_mt.c"],
     deps = [
+        ":tuktest",
         "//:config",
         "//:lzma",
         "//src:common",
         "//src/liblzma:test_hdrs",
-        ":tuktest",
     ],
 )
 
@@ -144,11 +144,11 @@ cc_test(
     size = "small",
     srcs = ["test_stream_flags.c"],
     deps = [
+        ":tuktest",
         "//:config",
         "//:lzma",
         "//src:common",
         "//src/liblzma:test_hdrs",
-        ":tuktest",
     ],
 )
 
@@ -157,11 +157,11 @@ cc_test(
     size = "small",
     srcs = ["test_filter_flags.c"],
     deps = [
+        ":tuktest",
         "//:config",
         "//:lzma",
         "//src:common",
         "//src/liblzma:test_hdrs",
-        ":tuktest",
     ],
 )
 
@@ -170,11 +170,11 @@ cc_test(
     size = "small",
     srcs = ["test_filter_str.c"],
     deps = [
+        ":tuktest",
         "//:config",
         "//:lzma",
         "//src:common",
         "//src/liblzma:test_hdrs",
-        ":tuktest",
     ],
 )
 
@@ -183,11 +183,11 @@ cc_test(
     size = "small",
     srcs = ["test_block_header.c"],
     deps = [
+        ":tuktest",
         "//:config",
         "//:lzma",
         "//src:common",
         "//src/liblzma:test_hdrs",
-        ":tuktest",
     ],
 )
 
@@ -197,8 +197,8 @@ cc_test(
     srcs = ["srcdir_launcher.c"],
     args = ["$(rlocationpath :test_index_program)"],
     data = [
-        ":test_index_program",
         ":files",
+        ":test_index_program",
     ],
 )
 
@@ -207,11 +207,11 @@ cc_binary(
     testonly = True,
     srcs = ["test_index.c"],
     deps = [
+        ":tuktest",
         "//:config",
         "//:lzma",
         "//src:common",
         "//src/liblzma:test_hdrs",
-        ":tuktest",
     ],
 )
 
@@ -220,11 +220,11 @@ cc_test(
     size = "small",
     srcs = ["test_index_hash.c"],
     deps = [
+        ":tuktest",
         "//:config",
         "//:lzma",
         "//src:common",
         "//src/liblzma:test_hdrs",
-        ":tuktest",
     ],
 )
 
@@ -234,8 +234,8 @@ cc_test(
     srcs = ["srcdir_launcher.c"],
     args = ["$(rlocationpath :test_bcj_exact_size_program)"],
     data = [
-        ":test_bcj_exact_size_program",
         ":files",
+        ":test_bcj_exact_size_program",
     ],
 )
 
@@ -244,11 +244,11 @@ cc_binary(
     testonly = True,
     srcs = ["test_bcj_exact_size.c"],
     deps = [
+        ":tuktest",
         "//:config",
         "//:lzma",
         "//src:common",
         "//src/liblzma:test_hdrs",
-        ":tuktest",
     ],
 )
 
@@ -258,8 +258,8 @@ cc_test(
     srcs = ["srcdir_launcher.c"],
     args = ["$(rlocationpath :test_memlimit_program)"],
     data = [
-        ":test_memlimit_program",
         ":files",
+        ":test_memlimit_program",
     ],
 )
 
@@ -268,11 +268,11 @@ cc_binary(
     testonly = True,
     srcs = ["test_memlimit.c"],
     deps = [
+        ":tuktest",
         "//:config",
         "//:lzma",
         "//src:common",
         "//src/liblzma:test_hdrs",
-        ":tuktest",
     ],
 )
 
@@ -282,8 +282,8 @@ cc_test(
     srcs = ["srcdir_launcher.c"],
     args = ["$(rlocationpath :test_alone_decoder_program)"],
     data = [
-        ":test_alone_decoder_program",
         ":files",
+        ":test_alone_decoder_program",
     ],
 )
 
@@ -292,11 +292,11 @@ cc_binary(
     testonly = True,
     srcs = ["test_alone_decoder.c"],
     deps = [
+        ":tuktest",
         "//:config",
         "//:lzma",
         "//src:common",
         "//src/liblzma:test_hdrs",
-        ":tuktest",
     ],
 )
 
@@ -306,8 +306,8 @@ cc_test(
     srcs = ["srcdir_launcher.c"],
     args = ["$(rlocationpath :test_lzip_decoder_program)"],
     data = [
-        ":test_lzip_decoder_program",
         ":files",
+        ":test_lzip_decoder_program",
     ],
 )
 
@@ -316,11 +316,11 @@ cc_binary(
     testonly = True,
     srcs = ["test_lzip_decoder.c"],
     deps = [
+        ":tuktest",
         "//:config",
         "//:lzma",
         "//src:common",
         "//src/liblzma:test_hdrs",
-        ":tuktest",
     ],
 )
 
@@ -329,11 +329,11 @@ cc_test(
     size = "small",
     srcs = ["test_vli.c"],
     deps = [
+        ":tuktest",
         "//:config",
         "//:lzma",
         "//src:common",
         "//src/liblzma:test_hdrs",
-        ":tuktest",
     ],
 )
 
@@ -342,11 +342,11 @@ cc_test(
     size = "small",
     srcs = ["test_microlzma.c"],
     deps = [
+        ":tuktest",
         "//:config",
         "//:lzma",
         "//src:common",
         "//src/liblzma:test_hdrs",
-        ":tuktest",
     ],
 )
 
@@ -370,8 +370,8 @@ filegroup(
         "files/bad-1-block_header-4.xz",
         "files/bad-1-block_header-5.xz",
         "files/bad-1-block_header-6.xz",
-        "files/bad-1-check-crc32-2.xz",
         "files/bad-1-check-crc32.xz",
+        "files/bad-1-check-crc32-2.xz",
         "files/bad-1-check-crc64.xz",
         "files/bad-1-check-sha256.xz",
         "files/bad-1-index-huge-uncomp.xz",
@@ -434,11 +434,11 @@ filegroup(
         "files/good-1-lzma2-3.xz",
         "files/good-1-lzma2-4.xz",
         "files/good-1-lzma2-5.xz",
-        "files/good-1-v0-trailing-1.lz",
         "files/good-1-v0.lz",
+        "files/good-1-v0-trailing-1.lz",
+        "files/good-1-v1.lz",
         "files/good-1-v1-trailing-1.lz",
         "files/good-1-v1-trailing-2.lz",
-        "files/good-1-v1.lz",
         "files/good-2-lzma2.xz",
         "files/good-2-v0-v1.lz",
         "files/good-2-v1-v0.lz",
