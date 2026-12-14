@@ -1,0 +1,803 @@
+# A CI probe, not a module draft. It runs the registry presubmit of librdkafka 2.15.0.bcr.2 where
+# no earlier check of this revision ran all of it: on GitHub's macOS runners, the two macOS
+# platforms that presubmit lists, "macos_arm64", Apple Silicon (macos-latest), and "macos", Intel
+# (macos-15-intel), with Apple clang, Apple's linker and Darwin's C library; on Linux x86_64
+# (ubuntu-24.04, for the presubmit's ubuntu2404) and Linux Arm (ubuntu-24.04-arm, which the
+# presubmit has no platform for, so its tasks are ubuntu2404's), with the image's GCC and GNU ld;
+# with lz4 1.11.1, the fork's draft, in place of the floor 1.10.0.bcr.2; and with the registry's
+# one user of librdkafka built against it.
+#
+# The revision is the fork's librdkafka-2.15.0.bcr.2-r4 branch at commit 0e1de7ae, pinned below:
+# librdkafka@2.15.0.bcr.2 on the registry's main at 50bdde90 in three commits, 32a7611d (the
+# module, the r2 head), 20a4c7d0 (9.x in the presubmit's Bazel list, the r3 head) and 0e1de7ae
+# (librdkafka uses curl only when curl is on OpenSSL; the presubmit gains a first task with no
+# flags). This probe's commit sits on 0e1de7ae and changes nothing since it but this file; the
+# first step checks both, and that the entry's tree is the pinned one.
+#
+# Why 0e1de7ae: @curl//:ssl_lib defaults to boringssl, so a module that only depends on librdkafka
+# got BoringSSL beside OpenSSL, and librdkafka's TLS code compiled against BoringSSL's headers.
+# clang stops at the calls BoringSSL lacks (SSL_CTX_use_cert_and_key, HMAC, RAND_priv_bytes); GCC
+# warns and links both libraries. Every earlier task set --@curl//:ssl_lib=openssl, so no earlier
+# run saw it. The presubmit's first task, verify_targets_unix, now sets no flag, which is what such
+# a module gets, and on macOS it runs under Apple clang; verify_targets_curl_unix keeps the old
+# flags. These rows run all three tasks.
+#
+# Against the probe of the r2 head (c5606495 on ci-probe/librdkafka-2.15.0.bcr.2-r2-bazel8-r2,
+# run 49191427159) these change:
+# - the pin (LIBRDKAFKA_COMMIT, ENTRY_TREE), the trigger (ci-probe/librdkafka-2.15.0.bcr.2-r4*)
+#   and the run's name;
+# - the presubmit's tasks: three, not two. The task list's check counts 15 lines, since the
+#   no-flag task's flag lines are empty; a step per task; the ten extra timer runs keep the
+#   no-features task's flags, now task 3's;
+# - each task reads, by cquery in that task's configuration, which TLS and HTTP libraries
+#   librdkafka_cpp's dependencies hold: never BoringSSL, curl only in the curl task, and OpenSSL in
+#   every task but the no-features one. At r3 (20a4c7d0) the no-flag task fails that check.
+# Nothing else changes: rows, Bazel versions, the user job and the report are the r2 probe's.
+#
+# Each probe row is one platform on one Bazel: 7.2.1, the module's floor (bazel_compatibility
+# >=7.2.1), 9.3.3, the newest release, and 10.0.0rc4, Bazel 10's newest release candidate (the tags
+# of bazelbuild/bazel stopped there on 2026-12-13). The presubmit itself names 7.x, 8.x, 9.x and
+# rolling on debian11, ubuntu2004, ubuntu2204, ubuntu2404, macos and macos_arm64, so more rows back
+# those:
+# - 8.x as 8.9.0, the newest Bazel 8 release on 2026-12-13, on each platform above that has its own
+#   row (macos_arm64, macos, ubuntu2404) and on Linux Arm;
+# - the older Linux platforms, each on 7.2.1, 8.9.0 and 9.3.3: ubuntu2204 on GitHub's ubuntu-22.04
+#   image; debian11 and ubuntu2004, which GitHub has no image of, in the release's official image
+#   (debian:11 and ubuntu:20.04, pinned by digest) as the job's container on ubuntu-24.04, so with
+#   that release's C library, GCC and binutils but the host's kernel; a first step installs what
+#   GitHub's images bring and these steps use (git, curl, Python, Ruby, GCC, patch), as root, since
+#   a container has no sudo;
+# - 7.x and rolling as the registry's CI resolves them on 2026-12-13, 7.7.3 and
+#   11.0.0-pre.20261206.2, on ubuntu2404.
+#
+# The presubmit has no top-level task, only bcr_test_module (module_path "test"). So each job does
+# what the registry's presubmit does for that: it lays out the source tree from the entry's
+# source.json (the release tarball, the overlay files and the patches, each checked against its
+# integrity hash there), then, in its test/ folder, where the test module takes librdkafka by
+# local_path_override, runs each of the presubmit's tasks with that task's own flags and targets
+# read from presubmit.yml: build, then test. The registry is this branch's commit, read over HTTPS
+# alone, as the presubmit reads the registry of the pull request alone (the lz4 1.11.1 rows add the
+# lz4 draft's commit after it).
+#
+# Each row also reads the timer test's own log in every task: the test must see that it runs on CI,
+# and the summary records whether every statistics interval landed in its window or how many fell
+# outside it, which on CI is a warning. Then it runs the timer test ten more times, as many at once
+# as the runner has cores, to load the machine, and records the same for each run.
+#
+# The users job builds modern-cpp-kafka 2024.07.03.bcr.1, the registry's one module that depends
+# on librdkafka, with its own presubmit's task in its own test module, with librdkafka lifted to
+# 2.15.0.bcr.2; if that fails, the same again on the librdkafka its graph picks itself, and the row
+# stays red either way. The last job, on Linux, lists every row's result, naming any row that never
+# got a runner (GitHub drops a macOS job that waits too long for one), so that such a row reads as
+# unrun, not as failed. Windows and MinGW-w64 have no row: the presubmit leaves Windows out,
+# because librdkafka's src/win32_config.h hard-codes every feature, OpenSSL among them, and the
+# registry's OpenSSL does not build on Windows.
+#
+# The graph step takes the exit of bazel mod graph on Bazel 8.9.0 when its only errors are module
+# extensions that fail to load (re2 2024-07-02's cc_configure_extension), which only bazel mod
+# evaluates; it names each one, and any other failure still stops the row. The checkout makes the
+# repository a partial clone before its git fetch --filter, which Ubuntu 20.04's git 2.25 otherwise
+# refuses, and the debian11 rows read Debian 11's packages from archive.debian.org.
+#
+# It runs only on a push to a branch named ci-probe/librdkafka-2.15.0.bcr.2-r4*, uses no secret, and
+# its token can only read (the last job also reads this run's list of jobs). No workflow from the
+# registry's main runs on such a push.
+name: librdkafka 2.15.0.bcr.2 probe at librdkafka-2.15.0.bcr.2-r4 (macOS, Linux x86_64 and Arm, ubuntu2204, ubuntu2004, debian11; Bazel 7.2.1, 7.7.3, 8.9.0, 9.3.3, 10.0.0rc4, rolling; lz4 1.11.1; users)
+
+on:
+  push:
+    branches:
+      - "ci-probe/librdkafka-2.15.0.bcr.2-r4*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: librdkafka-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The registry commit under test: the head of the librdkafka-2.15.0.bcr.2-r4 draft,
+  # librdkafka@2.15.0.bcr.2 on the registry's main at 50bdde90 in three commits. It is this probe
+  # commit's parent.
+  LIBRDKAFKA_COMMIT: 0e1de7ae0197808390945c2f8b92595af27b62a7
+  # That commit's tree of modules/librdkafka/2.15.0.bcr.2, which this commit's must equal.
+  ENTRY_TREE: 317a51f53c67cfe35a3792628dbf5ffc492a047b
+  VERSION: 2.15.0.bcr.2
+  # This file, the one path that the probe commit may change.
+  PROBE_FILE: .github/workflows/librdkafka-probe.yml
+  # The fork's lz4-1.11.1-r2 head, the registry the lz4 1.11.1 rows read lz4 1.11.1 from.
+  LZ4_REGISTRY_COMMIT: c834dae7db5ef0d4ebc55996aa438d4ac755fdb2
+  # How many more runs of the timer test the last step makes, side by side.
+  TIMER_RUNS: "10"
+  # Tests in the presubmit's test targets: librdkafka's own five that run without a Kafka cluster,
+  # and the test module's lz4_round_trip_test. Every one must run and pass in each task.
+  EXPECT_TESTS: "6"
+  # Bazelisk, if the image lacks it: the release binary, checked against these SHA-256 sums.
+  BAZELISK_VERSION: v1.28.1
+  BAZELISK_SHA256_DARWIN_ARM64: dea3f3f5de2dbc5e269e0132cdd369d5efe738f7b973d5d4eb2b4f7055a97b39
+  BAZELISK_SHA256_DARWIN_AMD64: 023225736cea5dc88f2b0807d5b1af4eb0f69a4ed45e3994b2c18c263bc80e48
+  BAZELISK_SHA256_LINUX_ARM64: 8ded44b58a0d9425a4178af26cf17693feac3b87bdcfef0a2a0898fcd1afc9f2
+  BAZELISK_SHA256_LINUX_AMD64: 22e7d3a188699982f661cf4687137ee52d1f24fec1ec893d91a6c4d791a75de8
+
+jobs:
+  probe:
+    name: ${{ matrix.os }}, Bazel ${{ matrix.bazel }}${{ matrix.lz4 && format(', lz4 {0}', matrix.lz4) || '' }}
+    runs-on: ${{ matrix.runner }}
+    # Only the debian11 and ubuntu2004 rows have a container; an empty one runs on the runner.
+    container: ${{ matrix.container || '' }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # os: the row; platform: the presubmit's platform whose tasks it runs; lz4: empty for the
+        # graph's own lz4 (the floor 1.10.0.bcr.2), else the version single_version_override sets;
+        # container: the image the row runs in, where GitHub has none of its platform.
+        include:
+          - { os: macos_arm64, platform: macos_arm64, runner: macos-latest, bazel: "7.2.1", lz4: "" }
+          - { os: macos_arm64, platform: macos_arm64, runner: macos-latest, bazel: "9.3.3", lz4: "" }
+          - { os: macos_arm64, platform: macos_arm64, runner: macos-latest, bazel: "10.0.0rc4", lz4: "" }
+          - { os: macos, platform: macos, runner: macos-15-intel, bazel: "7.2.1", lz4: "" }
+          - { os: macos, platform: macos, runner: macos-15-intel, bazel: "9.3.3", lz4: "" }
+          - { os: macos, platform: macos, runner: macos-15-intel, bazel: "10.0.0rc4", lz4: "" }
+          - { os: linux_x86_64, platform: ubuntu2404, runner: ubuntu-24.04, bazel: "7.2.1", lz4: "" }
+          - { os: linux_x86_64, platform: ubuntu2404, runner: ubuntu-24.04, bazel: "9.3.3", lz4: "" }
+          - { os: linux_x86_64, platform: ubuntu2404, runner: ubuntu-24.04, bazel: "10.0.0rc4", lz4: "" }
+          - { os: linux_arm64, platform: ubuntu2404, runner: ubuntu-24.04-arm, bazel: "7.2.1", lz4: "" }
+          - { os: linux_arm64, platform: ubuntu2404, runner: ubuntu-24.04-arm, bazel: "9.3.3", lz4: "" }
+          - { os: linux_arm64, platform: ubuntu2404, runner: ubuntu-24.04-arm, bazel: "10.0.0rc4", lz4: "" }
+          # lz4 1.11.1, the fork's draft: librdkafka 2.15.0.bcr.2 must build and pass with it.
+          - { os: linux_x86_64, platform: ubuntu2404, runner: ubuntu-24.04, bazel: "9.3.3", lz4: "1.11.1" }
+          - { os: macos_arm64, platform: macos_arm64, runner: macos-latest, bazel: "9.3.3", lz4: "1.11.1" }
+          # The presubmit's 8.x: 8.9.0, the newest Bazel 8 release on 2026-12-13.
+          - { os: macos_arm64, platform: macos_arm64, runner: macos-latest, bazel: "8.9.0", lz4: "" }
+          - { os: macos, platform: macos, runner: macos-15-intel, bazel: "8.9.0", lz4: "" }
+          - { os: linux_x86_64, platform: ubuntu2404, runner: ubuntu-24.04, bazel: "8.9.0", lz4: "" }
+          - { os: linux_arm64, platform: ubuntu2404, runner: ubuntu-24.04-arm, bazel: "8.9.0", lz4: "" }
+          # The presubmit's 7.x and rolling as the registry's CI resolves them on 2026-12-13.
+          - { os: linux_x86_64, platform: ubuntu2404, runner: ubuntu-24.04, bazel: "7.7.3", lz4: "" }
+          - { os: linux_x86_64, platform: ubuntu2404, runner: ubuntu-24.04, bazel: "11.0.0-pre.20261206.2", lz4: "" }
+          # The presubmit's older Linux platforms: ubuntu2204 on GitHub's image; debian11 and
+          # ubuntu2004, which GitHub has no image of, in the release's official image.
+          - { os: ubuntu2204, platform: ubuntu2204, runner: ubuntu-22.04, bazel: "7.2.1", lz4: "" }
+          - { os: ubuntu2204, platform: ubuntu2204, runner: ubuntu-22.04, bazel: "8.9.0", lz4: "" }
+          - { os: ubuntu2204, platform: ubuntu2204, runner: ubuntu-22.04, bazel: "9.3.3", lz4: "" }
+          - { os: debian11, platform: debian11, runner: ubuntu-24.04, container: "debian:11@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9", bazel: "7.2.1", lz4: "" }
+          - { os: debian11, platform: debian11, runner: ubuntu-24.04, container: "debian:11@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9", bazel: "8.9.0", lz4: "" }
+          - { os: debian11, platform: debian11, runner: ubuntu-24.04, container: "debian:11@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9", bazel: "9.3.3", lz4: "" }
+          - { os: ubuntu2004, platform: ubuntu2004, runner: ubuntu-24.04, container: "ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214", bazel: "7.2.1", lz4: "" }
+          - { os: ubuntu2004, platform: ubuntu2004, runner: ubuntu-24.04, container: "ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214", bazel: "8.9.0", lz4: "" }
+          - { os: ubuntu2004, platform: ubuntu2004, runner: ubuntu-24.04, container: "ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214", bazel: "9.3.3", lz4: "" }
+    defaults:
+      run:
+        # macOS's /bin/bash is 3.2: every script here keeps to it and to the BSD tools.
+        shell: bash
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      LZ4: ${{ matrix.lz4 }}
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      # The registry: this branch's commit, whose modules/ tree the first step shows is
+      # LIBRDKAFKA_COMMIT's.
+      REGISTRY: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}
+    steps:
+      - name: Prepare the container (debian11 and ubuntu2004 rows)
+        if: ${{ matrix.container }}
+        run: |
+          # The release's own packages for what GitHub's images bring and these steps use, installed
+          # as root: a container has no sudo.
+          export DEBIAN_FRONTEND=noninteractive
+          if [ "$(. /etc/os-release && echo "${VERSION_CODENAME:-}")" = bullseye ]; then
+            # Debian 11 has left deb.debian.org's package pools for archive.debian.org (on
+            # 2026-12-13 every bullseye-security package there answered 404), so read the archive.
+            # Its Release files are signed by the bullseye keys the image already trusts.
+            for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do
+              [ -f "$f" ] || continue
+              sed -i -e 's#http://deb\.debian\.org/#http://archive.debian.org/#g' \
+                -e 's#http://security\.debian\.org/#http://archive.debian.org/#g' "$f"
+              grep -vE '^[[:space:]]*(#|$)' "$f" || true
+            done
+          fi
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends ca-certificates curl git python3 ruby gcc g++ binutils libc6-dev patch tar gzip xz-utils unzip zip file
+          echo "Container ${{ matrix.container }}: $(. /etc/os-release && echo "$PRETTY_NAME"), Debian base $(cat /etc/debian_version)"
+          echo "- Container: \`${{ matrix.container }}\`, $(. /etc/os-release && echo "$PRETTY_NAME")" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check out the module entry from this branch (plain git, no token)
+        run: |
+          W="$RUNNER_TEMP/w"
+          mkdir -p "$W/bin"
+          git -c init.defaultBranch=probe init -q "$W/registry"
+          cd "$W/registry"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          # Commits and trees only; the entry's files are fetched as the checkout needs them.
+          # Ubuntu 20.04's git (2.25) takes --filter only in a repository that is already a partial
+          # clone ("--filter can only be used when extensions.partialClone is set"), so make it one
+          # first, as git clone --filter would; newer git reads the same settings.
+          git config core.repositoryformatversion 1
+          git config extensions.partialClone origin
+          git config remote.origin.promisor true
+          git config remote.origin.partialclonefilter blob:none
+          git -c core.autocrlf=false fetch -q --filter=blob:none --depth 12 origin "$GITHUB_SHA"
+          [ "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" ] || { echo "::error::fetched $(git rev-parse FETCH_HEAD), not $GITHUB_SHA"; exit 1; }
+          # This branch must sit on the pinned head, within the 12 commits fetched. rev-list reads
+          # only those; in this partial clone, merge-base would ask the server for a missing one.
+          git rev-list FETCH_HEAD > "$W/fetched.txt"
+          grep -qxF "$LIBRDKAFKA_COMMIT" "$W/fetched.txt" \
+            || { echo "::error::this probe branch does not sit on the pinned $LIBRDKAFKA_COMMIT (within 12 commits)"; exit 1; }
+          # So if the branch changes nothing since the pinned head but this file, every file of the
+          # registry the run reads is the pinned commit's.
+          git diff --no-renames --name-only "$LIBRDKAFKA_COMMIT" FETCH_HEAD > "$W/changed.txt"
+          cat "$W/changed.txt"
+          if grep -vxF -e "$PROBE_FILE" "$W/changed.txt"; then
+            echo "::error::the probe branch changes more than $PROBE_FILE since $LIBRDKAFKA_COMMIT"; exit 1
+          fi
+          TREE="$(git rev-parse "FETCH_HEAD:modules/librdkafka/$VERSION")"
+          [ "$TREE" = "$ENTRY_TREE" ] \
+            || { echo "::error::modules/librdkafka/$VERSION is tree $TREE, not $LIBRDKAFKA_COMMIT's $ENTRY_TREE"; exit 1; }
+          git -c core.autocrlf=false checkout -q FETCH_HEAD -- "modules/librdkafka/$VERSION"
+          E="$W/registry/modules/librdkafka/$VERSION"
+          ls -R "$E"
+          {
+            echo "W=$W"
+            echo "E=$E"
+            # Each Bazel run gets no system or user rc, and an output root of its own.
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$RUNNER_TEMP/b"
+          } | tee -a "$GITHUB_ENV"
+          echo "$W/bin" >> "$GITHUB_PATH"
+          echo "Probe branch at $GITHUB_SHA, on $LIBRDKAFKA_COMMIT; its entry is that commit's (tree $TREE)."
+
+      - name: Record the toolchain (macOS, Xcode, clang, or Linux, GCC; linker, Bazel)
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}; machine $(uname -m)"
+          if [ "$RUNNER_OS" = macOS ]; then
+            sw_vers || true
+            echo "Developer dir: $(xcode-select -p 2>/dev/null || true)"
+            xcodebuild -version 2>/dev/null | tr '\n' ' ' || true; echo
+            echo "SDK: $(xcrun --show-sdk-version 2>/dev/null || echo '?')"
+            CLANG="$(clang --version 2>/dev/null | head -1 || true)"; echo "clang: $CLANG"
+            LD="$(ld -v 2>&1 | head -1 || true)"; echo "ld: $LD"
+            # Homebrew's prefix holds headers and libraries (OpenSSL, lz4, zstd) a build must not
+            # pick up by accident; on Intel it is /usr/local, which Apple's tools search by default.
+            for d in /opt/homebrew /usr/local/include /usr/local/include/openssl /usr/local/include/lz4.h /usr/local/lib; do
+              if [ -e "$d" ]; then echo "present: $d"; fi
+            done
+            OSV="macOS $(sw_vers -productVersion 2>/dev/null || echo '?'), $(xcodebuild -version 2>/dev/null | head -1 || echo 'Xcode ?'), SDK $(xcrun --show-sdk-version 2>/dev/null || echo '?')"
+          else
+            CLANG="$(gcc --version 2>/dev/null | head -1 || true)"; echo "gcc: $CLANG"
+            LD="$(ld -v 2>&1 | head -1 || true)"; echo "ld: $LD"
+            # The image's own OpenSSL, lz4, zstd, zlib and curl headers, which the build must not
+            # use: the loaded-library check in each task shows that it didn't.
+            for d in /usr/include/openssl /usr/include/lz4.h /usr/include/zstd.h /usr/include/zlib.h /usr/include/curl; do
+              if [ -e "$d" ]; then echo "present: $d"; fi
+            done
+            # In a subshell: os-release sets VERSION, which names librdkafka's version here.
+            OSV="$(. /etc/os-release && echo "$PRETTY_NAME")"
+          fi
+          if ! command -v bazelisk > /dev/null; then
+            case "$RUNNER_OS $(uname -m)" in
+              "macOS arm64") A=darwin-arm64; SUM="$BAZELISK_SHA256_DARWIN_ARM64" ;;
+              "macOS x86_64") A=darwin-amd64; SUM="$BAZELISK_SHA256_DARWIN_AMD64" ;;
+              "Linux aarch64") A=linux-arm64; SUM="$BAZELISK_SHA256_LINUX_ARM64" ;;
+              "Linux x86_64") A=linux-amd64; SUM="$BAZELISK_SHA256_LINUX_AMD64" ;;
+              *) echo "::error::unknown machine $RUNNER_OS $(uname -m)"; exit 1 ;;
+            esac
+            curl -fsSL --retry 3 -o "$W/bin/bazelisk" \
+              "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-$A"
+            if command -v sha256sum > /dev/null; then GOT="$(sha256sum "$W/bin/bazelisk" | cut -d' ' -f1)"; else GOT="$(shasum -a 256 "$W/bin/bazelisk" | cut -d' ' -f1)"; fi
+            [ "$GOT" = "$SUM" ] || { echo "::error::bazelisk-$A has SHA-256 $GOT, expected $SUM"; exit 1; }
+            chmod +x "$W/bin/bazelisk"
+            echo "Installed Bazelisk $BAZELISK_VERSION ($A)"
+          fi
+          echo "bazelisk: $(command -v bazelisk)"
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p')"
+          echo "Bazel: $BL"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel is $BL, not $USE_BAZEL_VERSION"; exit 1; }
+          {
+            echo "### librdkafka $VERSION, ${{ matrix.os }} (presubmit's $PLATFORM), Bazel $BL, $(uname -m)${LZ4:+, lz4 $LZ4}"
+            echo "- Registry: \`$GITHUB_SHA\` (librdkafka entry of \`$LIBRDKAFKA_COMMIT\`); runner image ${ImageOS:-?} ${ImageVersion:-?}"
+            echo "- $OSV"
+            echo "- $CLANG; linker: $LD"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Lay out the source tree from source.json (tarball, overlay, patches)
+        run: |
+          cd "$W"
+          # Every hash, path and strip level comes from the entry's own source.json.
+          python3 -I - "$E/source.json" > "$W/plan.txt" <<'PY'
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          print(s["url"]); print(s["integrity"]); print(s["strip_prefix"]); print(s.get("patch_strip", 0))
+          PY
+          URL="$(sed -n 1p plan.txt)"; STRIP="$(sed -n 3p plan.txt)"; PSTRIP="$(sed -n 4p plan.txt)"
+          echo "Archive: $URL; strip_prefix $STRIP; patch_strip $PSTRIP"
+          curl -fsSL --retry 3 -o src.tar.gz "$URL"
+          # The archive, each overlay file and each patch must match its SRI hash in source.json.
+          python3 -I - "$E" "$W/src.tar.gz" <<'PY'
+          import base64, hashlib, json, os, sys
+          entry, archive = sys.argv[1], sys.argv[2]
+          s = json.load(open(os.path.join(entry, "source.json")))
+          def check(path, sri):
+              algo, _, want = sri.partition("-")
+              got = base64.b64encode(hashlib.new(algo, open(path, "rb").read()).digest()).decode()
+              if got != want:
+                  sys.exit("%s: %s-%s, source.json has %s" % (path, algo, got, sri))
+              print("ok %s %s" % (sri, os.path.relpath(path, entry) if path.startswith(entry) else path))
+          check(archive, s["integrity"])
+          for name, sri in s.get("overlay", {}).items():
+              check(os.path.join(entry, "overlay", name), sri)
+          for name, sri in s.get("patches", {}).items():
+              check(os.path.join(entry, "patches", name), sri)
+          on_disk = set()
+          for root, _, files in os.walk(os.path.join(entry, "overlay")):
+              for f in files:
+                  on_disk.add(os.path.relpath(os.path.join(root, f), os.path.join(entry, "overlay")))
+          if on_disk != set(s.get("overlay", {})):
+              sys.exit("overlay files on disk %r differ from source.json %r" % (sorted(on_disk), sorted(s.get("overlay", {}))))
+          with open(os.path.join(os.path.dirname(archive), "patches.txt"), "w") as out:
+              for name in s.get("patches", {}):
+                  out.write(name + "\n")
+          PY
+          rm -rf "$STRIP" src
+          tar -xzf src.tar.gz
+          mv "$STRIP" src
+          cp -R "$E/overlay/." src/
+          while IFS= read -r p; do
+            echo "patch -p$PSTRIP < $p"
+            patch -d src -p"$PSTRIP" -f -s < "$E/patches/$p"
+          done < patches.txt
+          # GNU patch keeps a .orig copy of a file a hunk reached at an offset; Bazel's patcher
+          # keeps none, and the release tarball has no .orig file of its own.
+          find src -name '*.orig' -type f -print -exec rm -f {} +
+          cmp "$E/MODULE.bazel" src/MODULE.bazel
+          # The test module reads the registry of this branch alone; an lz4 row reads the lz4
+          # draft's commit after it, and sets lz4 to that version in the test module, the root.
+          printf 'common --registry=%s\n' "$REGISTRY" > src/test/.bazelrc
+          if [ -n "$LZ4" ]; then
+            printf 'common --registry=https://raw.githubusercontent.com/%s/%s\n' "$GITHUB_REPOSITORY" "$LZ4_REGISTRY_COMMIT" >> src/test/.bazelrc
+            printf '\nsingle_version_override(\n    module_name = "lz4",\n    version = "%s",\n)\n' "$LZ4" >> src/test/MODULE.bazel
+          fi
+          cat src/test/MODULE.bazel src/test/.bazelrc
+
+      - name: Read the presubmit's tasks
+        run: |
+          # Each task of bcr_test_module: its name, then its build flags, build targets, test flags
+          # and test targets, one line each. The rows' platform must be one the presubmit lists.
+          # The Arm image may come without Ruby.
+          command -v ruby > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ruby; }
+          ruby -ryaml -e '
+            p = YAML.load_file(ARGV[0])["bcr_test_module"]
+            abort "module_path is #{p["module_path"]}, not test" unless p["module_path"] == "test"
+            plats = p["matrix"]["unix_platform"]
+            abort "#{ARGV[1]} is not in the presubmit matrix #{plats}" unless plats.include?(ARGV[1])
+            puts "presubmit Bazel: #{p["matrix"]["bazel"].join(" ")}"
+            File.open(ARGV[2], "w") do |f|
+              p["tasks"].each do |name, t|
+                f.puts name
+                %w[build_flags build_targets test_flags test_targets].each { |k| f.puts((t[k] || []).join(" ")) }
+              end
+            end
+          ' "$E/presubmit.yml" "$PLATFORM" "$W/tasks.txt"
+          cat "$W/tasks.txt"
+          # Five lines a task, empty ones included: verify_targets_unix sets no flags.
+          [ "$(wc -l < "$W/tasks.txt" | tr -d ' ')" = 15 ] || { echo "::error::expected three tasks in presubmit.yml"; exit 1; }
+          # The steps below name the tasks in this order.
+          [ "$(sed -n '1p;6p;11p' "$W/tasks.txt" | tr '\n' ' ')" = "verify_targets_unix verify_targets_curl_unix verify_targets_no_features_unix " ] \
+            || { echo "::error::the presubmit's tasks are not verify_targets_unix, verify_targets_curl_unix, verify_targets_no_features_unix"; exit 1; }
+
+      - name: Resolve the test module's graph
+        working-directory: ${{ env.W }}/src/test
+        run: |
+          # bazel mod graph evaluates every module extension that any module in the graph uses. A
+          # build evaluates only those whose repositories it needs, and the registry's presubmit
+          # runs bazel vendor --repo on the module alone, then query, build and test, never bazel
+          # mod. On Bazel 8.9.0 one such extension fails: re2 2024-07-02 (which googletest 1.15.2
+          # asks for) uses cc_configure_extension from bazel_tools' tools/cpp/cc_configure.bzl,
+          # which 8.9.0's no longer exports. Bazel still prints the whole graph, then exits 2 with
+          # "Results may be incomplete as N extension(s) failed." So this step takes that exit only
+          # when the graph printed and every error is an extension that failed to load; it names
+          # each one, and the tasks below show whether any build needs it. Any other failure stops
+          # the row, as before.
+          rc=0
+          $BZL mod graph --color=no > "$W/graph.txt" 2> "$W/graph.err" || rc=$?
+          cat "$W/graph.err"
+          if [ "$rc" != 0 ]; then
+            EXT_RE='^ERROR: .* does not export a module extension called [A-Za-z0-9_]+, yet its use is requested at [^ ]+$'
+            END_RE='^ERROR: Results may be incomplete as [0-9]+ extensions? failed\.$'
+            grep -E '^ERROR: ' "$W/graph.err" > "$W/graph-errors.txt" || true
+            n="$(grep -cE "$EXT_RE" "$W/graph-errors.txt" || true)"
+            m="$(sed -nE 's/^ERROR: Results may be incomplete as ([0-9]+) extensions? failed\.$/\1/p' "$W/graph-errors.txt")"
+            if grep -vE -e "$EXT_RE" -e "$END_RE" "$W/graph-errors.txt" || [ "$rc" != 2 ] || [ "${n:-0}" = 0 ] \
+              || [ "$n" != "$m" ] || ! grep -q '^<root>' "$W/graph.txt"; then
+              echo "::error::bazel mod graph failed (exit $rc), and not only on module extensions that failed to load"; exit 1
+            fi
+            sed -nE 's/^ERROR: .* does not export a module extension called ([A-Za-z0-9_]+), yet its use is requested at [^ ]*\/modules\/([^/]+)\/([^/]+)\/MODULE\.bazel:.*$/\2@\3 \1/p' \
+              "$W/graph-errors.txt" | sort -u > "$W/graph-ext.txt"
+            EXTS="$(tr '\n' ',' < "$W/graph-ext.txt" | sed 's/,$//; s/,/, /g')"
+            echo "::warning::bazel mod graph: $n module extension(s) failed to load on Bazel $USE_BAZEL_VERSION ($EXTS); the graph printed whole, and the tasks below show whether a build needs them"
+            echo "- Graph: $n module extension(s) failed to load on Bazel $USE_BAZEL_VERSION, which only bazel mod evaluates: $EXTS" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          grep -oE '[a-z_0-9]+@[0-9_][^ ]*' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+          # librdkafka is the overridden local tree; lz4 must be the revision this one needs, or the
+          # row's.
+          grep -E 'librdkafka@|lz4@' "$W/graph.txt" || true
+          WANT="${LZ4:-1.10.0.bcr.2}"
+          grep -qE "(^|[^a-z0-9_])lz4@$(echo "$WANT" | sed 's/\./\\./g')( |\$)" "$W/graph.txt" || { echo "::error::lz4 is not at $WANT"; exit 1; }
+          echo "- Graph: lz4@$WANT" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Write the task runner
+        run: |
+          cat > "$W/bin/run-task" <<'SH'
+          #!/bin/bash
+          # run-task N: the Nth task of tasks.txt, as the presubmit runs it: build, then test.
+          set -eo pipefail
+          N="$1"; B=$(( (N - 1) * 5 + 1 ))
+          NAME="$(sed -n "${B}p" "$W/tasks.txt")"
+          BF="$(sed -n "$((B + 1))p" "$W/tasks.txt")"; BT="$(sed -n "$((B + 2))p" "$W/tasks.txt")"
+          TF="$(sed -n "$((B + 3))p" "$W/tasks.txt")"; TT="$(sed -n "$((B + 4))p" "$W/tasks.txt")"
+          test -n "$NAME" && test -n "$BT" && test -n "$TT" || { echo "::error::task $N is incomplete"; exit 1; }
+          echo "Task $NAME"
+          echo "+ bazel build $BF -- $BT"
+          rc=0
+          $BZL build $BF -- $BT 2>&1 | tee "$W/$NAME-build.txt" || rc=$?
+          if [ "$rc" != 0 ]; then
+            echo "- $NAME: build failed, exit $rc" >> "$GITHUB_STEP_SUMMARY"
+            { grep -E '^ERROR: |^ld: |^Undefined symbols|duplicate symbol|error: ' "$W/$NAME-build.txt" || true; } | sed -n '1,40s/^/  - /p' >> "$GITHUB_STEP_SUMMARY"
+            exit $rc
+          fi
+          # The TLS and HTTP libraries among librdkafka_cpp's dependencies, in this task's
+          # configuration: BoringSSL never (curl's default TLS, whose headers librdkafka's TLS code
+          # can't compile against); curl only where the task puts curl on OpenSSL and leaves it on;
+          # OpenSSL unless the task turns SSL off. curl counts by its library, @curl//:curl, and
+          # OpenSSL by @openssl//:ssl: librdkafka's select reads the flag @curl//:ssl_lib in every
+          # task, so that target is always among the dependencies. BoringSSL counts by any target.
+          rc2=0
+          $BZL cquery $BF --output=label 'deps(@librdkafka//:librdkafka_cpp)' > "$W/$NAME-deps.txt" 2> "$W/$NAME-deps.err" || rc2=$?
+          [ "$rc2" = 0 ] || { cat "$W/$NAME-deps.err"; echo "::error::cquery of librdkafka_cpp's dependencies failed, exit $rc2"; exit 1; }
+          HAS=""
+          R='([~+][^/]*)?//:'
+          if grep -qE "^@+boringssl([~+][^/]*)?//" "$W/$NAME-deps.txt"; then HAS="$HAS boringssl"; fi
+          if grep -qE "^@+openssl${R}ssl( |\$)" "$W/$NAME-deps.txt"; then HAS="$HAS openssl"; fi
+          if grep -qE "^@+curl${R}curl( |\$)" "$W/$NAME-deps.txt"; then HAS="$HAS curl"; fi
+          WANT=" openssl"
+          case " $BF " in *" --@librdkafka//:with_ssl=false "*) WANT="" ;; esac
+          case " $BF " in
+            *" --@librdkafka//:with_curl=false "*) ;;
+            *" --@curl//:ssl_lib=openssl "*) WANT="$WANT curl" ;;
+          esac
+          echo "librdkafka_cpp's dependencies hold:${HAS:- none of them}; expected:${WANT:- none of them}"
+          echo "  - TLS and HTTP libraries among librdkafka_cpp's dependencies:${HAS:- none of boringssl, openssl, curl}" >> "$GITHUB_STEP_SUMMARY"
+          [ "$HAS" = "$WANT" ] || { echo "::error::$NAME: librdkafka_cpp's dependencies hold${HAS:- none} of boringssl, openssl and curl, not${WANT:- none}"; exit 1; }
+          echo "+ bazel test $TF -- $TT"
+          $BZL test --test_output=errors $TF -- $TT 2>&1 | tee "$W/$NAME-test.txt" || rc=$?
+          SUMMARY="$({ grep -E '^Executed .* tests?' "$W/$NAME-test.txt" || echo 'no test summary'; } | tail -1 | tr -d '\r')"
+          echo "- $NAME: build passed; tests exit $rc, $SUMMARY" >> "$GITHUB_STEP_SUMMARY"
+          { grep -E ' (FAILED|TIMEOUT|NO STATUS|SKIPPED)( |$)' "$W/$NAME-test.txt" || true; } | sed -n '1,20s/^/  - /p' >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] || exit $rc
+          # Every test runs and passes: none skipped as incompatible, none taken from a cache.
+          WANT="Executed $EXPECT_TESTS out of $EXPECT_TESTS tests: $EXPECT_TESTS tests pass."
+          [ "$SUMMARY" = "$WANT" ] || { echo "::error::expected \"$WANT\", got \"$SUMMARY\""; exit 1; }
+          # The timer test's own log: it must have seen CI, and its verdict on the intervals goes in
+          # the summary, whether all landed in the window or some fell outside, a warning on CI.
+          timer-log "$NAME" bazel-testlogs/external/librdkafka*/0025_timers_test/test.log
+          # What the lz4 test program, and each shared library of the build it loads, load at run
+          # time: only the system's libraries and the build's own, none from Homebrew, so the lz4,
+          # OpenSSL and zstd in it are the registry's.
+          T="$($BZL cquery $TF --output=files //:lz4_round_trip_test 2>/dev/null | sed -n 1p)"
+          test -f "$T" || { echo "::error::no lz4_round_trip_test binary at '$T'"; exit 1; }
+          # From its absolute path, so that ldd resolves $ORIGIN to absolute paths too.
+          case "$T" in /*) ;; *) T="$PWD/$T" ;; esac
+          if command -v otool > /dev/null; then
+            # A cc_test links its deps' shared libraries, found through @rpath in its runfiles;
+            # otool lists one file's own load commands, so read each of those libraries too.
+            { echo "$T"; find -L "$T.runfiles" -type f \( -name '*.so' -o -name '*.dylib' \) 2>/dev/null || true; } > "$W/$NAME-files.txt"
+            : > "$W/$NAME-linked.txt"
+            while IFS= read -r f; do
+              # A library lists its own install name first; a program has none.
+              id="$(otool -D "$f" | sed -n '2p')"
+              otool -L "$f" | sed -n '2,$p' | sed -E 's/^[[:space:]]+//; s/ \(compatibility.*$//' \
+                | { if [ -n "$id" ]; then grep -vxF -- "$id" || true; else cat; fi; } >> "$W/$NAME-linked.txt"
+            done < "$W/$NAME-files.txt"
+            ALLOWED='^(/usr/lib/|/System/Library/|@rpath/|@loader_path/|@executable_path/)'
+          else
+            # ldd follows every library, the build's own ones included.
+            echo "$T" > "$W/$NAME-files.txt"
+            ldd "$T" | sed -E 's/^[[:space:]]+//; s/ \(0x[0-9a-f]+\)$//; s/^.* => //' > "$W/$NAME-linked.txt"
+            ALLOWED="^(/lib|/usr/lib|linux-vdso|$PWD/bazel-out/|$RUNNER_TEMP/b/)"
+          fi
+          sort -u -o "$W/$NAME-linked.txt" "$W/$NAME-linked.txt"
+          echo "Files read: $(grep -c . "$W/$NAME-files.txt")"; cat "$W/$NAME-linked.txt"
+          echo "  - lz4_round_trip_test and $(( $(grep -c . "$W/$NAME-files.txt") - 1 )) libraries load: $(tr '\n' ' ' < "$W/$NAME-linked.txt")" >> "$GITHUB_STEP_SUMMARY"
+          [ -s "$W/$NAME-linked.txt" ] || { echo "::error::read no load commands"; exit 1; }
+          if grep -vE "$ALLOWED" "$W/$NAME-linked.txt"; then
+            echo "::error::lz4_round_trip_test loads a library from outside the system and the build"; exit 1
+          fi
+          # On Linux the system's folders hold the image's own OpenSSL, lz4, zstd, zlib and curl:
+          # none of them may be loaded.
+          if grep -E '^/(usr/)?lib[^ ]*/lib(ssl|crypto|lz4|zstd|z|curl)\.so' "$W/$NAME-linked.txt"; then
+            echo "::error::lz4_round_trip_test loads a system copy of a library the registry provides"; exit 1
+          fi
+          SH
+          chmod +x "$W/bin/run-task"
+          cat > "$W/bin/timer-log" <<'SH'
+          #!/bin/bash
+          # timer-log LABEL LOG...: for each log of the timer test, check that it ran in CI mode and
+          # passed, and add its interval verdict and longest 100 ms poll to the summary.
+          set -eo pipefail
+          LABEL="$1"; shift
+          [ "$#" -gt 0 ] && [ -f "$1" ] || { echo "::error::$LABEL: no timer test log ($*)"; exit 1; }
+          n=0; bad=0
+          for f in "$@"; do
+            n=$((n + 1))
+            # The harness colours its output; drop the escape sequences.
+            tr -d '\033' < "$f" | sed 's/\[[0-9;]*m//g' > "$W/timer.txt"
+            MODE="$(sed -n 's/^.*Test mode *: //p' "$W/timer.txt" | sed -n 1p)"
+            VERDICT="$({ grep -E 'intervals (okay|failed)' "$W/timer.txt" || true; } | sed -n '$s/^.*\] //p')"
+            LONGEST="$(sed -n 's/^.*rd_kafka_poll(): duration \([0-9.]*\)ms.*$/\1/p' "$W/timer.txt" | sort -n | sed -n '$p')"
+            PASSED="$(grep -c 'Test 0025_timers PASSED' "$W/timer.txt" || true)"
+            echo "$LABEL, $f: mode \"$MODE\"; $VERDICT; longest poll ${LONGEST:-?} ms; passed lines: $PASSED"
+            echo "  - timer test ($LABEL): ${VERDICT:-no verdict}; longest 100 ms poll ${LONGEST:-?} ms; mode $MODE" >> "$GITHUB_STEP_SUMMARY"
+            case "$MODE" in
+              *", CI") ;;
+              *) echo "::error::$LABEL: the timer test ran in mode \"$MODE\", not on CI"; bad=1 ;;
+            esac
+            [ -n "$VERDICT" ] && [ "$PASSED" -ge 1 ] || { echo "::error::$LABEL: the timer test log has no verdict or did not pass"; bad=1; }
+          done
+          echo "$LABEL: read $n timer test log(s)"
+          exit $bad
+          SH
+          chmod +x "$W/bin/timer-log"
+
+      - name: Presubmit task 1 (verify_targets_unix)
+        working-directory: ${{ env.W }}/src/test
+        run: run-task 1
+
+      - name: Presubmit task 2 (verify_targets_curl_unix)
+        if: ${{ !cancelled() }}
+        working-directory: ${{ env.W }}/src/test
+        run: run-task 2
+
+      - name: Presubmit task 3 (verify_targets_no_features_unix)
+        if: ${{ !cancelled() }}
+        working-directory: ${{ env.W }}/src/test
+        run: run-task 3
+
+      - name: Timer test, ten more runs side by side
+        if: ${{ !cancelled() }}
+        working-directory: ${{ env.W }}/src/test
+        run: |
+          # With task 3's flags (no features), ten runs of the timer test, as many at once as the
+          # runner has cores, load the machine more than the presubmit does. Each must pass, in CI
+          # mode; the summary records each one's intervals.
+          TF="$(sed -n 14p "$W/tasks.txt")"
+          echo "+ bazel test $TF --runs_per_test=$TIMER_RUNS --nocache_test_results -- @librdkafka//:0025_timers_test"
+          rc=0
+          # The task's flags are words to split, as in run-task.
+          # shellcheck disable=SC2086
+          $BZL test --test_output=errors $TF --runs_per_test="$TIMER_RUNS" --nocache_test_results \
+            -- @librdkafka//:0025_timers_test 2>&1 | tee "$W/timer-runs.txt" || rc=$?
+          SUMMARY="$({ grep -E '^Executed .* tests?' "$W/timer-runs.txt" || echo 'no test summary'; } | tail -1 | tr -d '\r')"
+          echo "- timer test, $TIMER_RUNS runs side by side: exit $rc, $SUMMARY" >> "$GITHUB_STEP_SUMMARY"
+          set -- bazel-testlogs/external/librdkafka*/0025_timers_test/run_*_of_*/test.log
+          [ "$#" = "$TIMER_RUNS" ] || { echo "::error::expected $TIMER_RUNS run logs, found $# ($*)"; exit 1; }
+          timer-log "run" "$@"
+          [ "$rc" = 0 ] || exit $rc
+
+  # The registry's one module that depends on librdkafka, modern-cpp-kafka (its newest version,
+  # 2024.07.03.bcr.1, asks for librdkafka 2.8.0.bcr.1), built and tested as its own presubmit does,
+  # in its own test module, with librdkafka lifted to 2.15.0.bcr.2 by one bazel_dep line added to that
+  # test module. The presubmit runs 7.x, 8.x and rolling on Unix; these rows run 8.9.0 (its 8.x) and
+  # 9.3.3 on Linux x86_64.
+  # The lockfile must show librdkafka 2.15.0.bcr.2 and lz4 1.10.0.bcr.2 fetched, and no other
+  # version of either. If the build or the test fails, the same task runs again without the added
+  # line, on the librdkafka the user's graph picks itself, to tell a fault of the user from one of
+  # this revision; the row stays red either way.
+  users:
+    name: user ${{ matrix.user }} ${{ matrix.version }} (bcr_test_module ${{ matrix.module_path }}), Bazel ${{ matrix.bazel }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { user: modern-cpp-kafka, version: "2024.07.03.bcr.1", module_path: test, bazel: "9.3.3" }
+          - { user: modern-cpp-kafka, version: "2024.07.03.bcr.1", module_path: test, bazel: "8.9.0" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      USER_MODULE: ${{ matrix.user }}
+      USER_VERSION: ${{ matrix.version }}
+      MODULE_PATH: ${{ matrix.module_path }}
+      REGISTRY: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}
+    steps:
+      - name: Check out the user's entry from this branch (plain git, no token)
+        run: |
+          W="$RUNNER_TEMP/w"
+          mkdir -p "$W/bin"
+          git -c init.defaultBranch=probe init -q "$W/registry"
+          cd "$W/registry"
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git -c core.autocrlf=false fetch -q --filter=blob:none --depth 12 origin "$GITHUB_SHA"
+          [ "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" ] || { echo "::error::fetched $(git rev-parse FETCH_HEAD), not $GITHUB_SHA"; exit 1; }
+          # This branch must sit on the pinned head, within the 12 commits fetched. rev-list reads
+          # only those; in this partial clone, merge-base would ask the server for a missing one.
+          git rev-list FETCH_HEAD > "$W/fetched.txt"
+          grep -qxF "$LIBRDKAFKA_COMMIT" "$W/fetched.txt" \
+            || { echo "::error::this probe branch does not sit on the pinned $LIBRDKAFKA_COMMIT (within 12 commits)"; exit 1; }
+          git diff --no-renames --name-only "$LIBRDKAFKA_COMMIT" FETCH_HEAD > "$W/changed.txt"
+          if grep -vxF -e "$PROBE_FILE" "$W/changed.txt"; then
+            echo "::error::the probe branch changes more than $PROBE_FILE since $LIBRDKAFKA_COMMIT"; exit 1
+          fi
+          TREE="$(git rev-parse "FETCH_HEAD:modules/librdkafka/$VERSION")"
+          [ "$TREE" = "$ENTRY_TREE" ] \
+            || { echo "::error::modules/librdkafka/$VERSION is tree $TREE, not $LIBRDKAFKA_COMMIT's $ENTRY_TREE"; exit 1; }
+          # The user's entry, and the line of its MODULE.bazel that asks for librdkafka.
+          git -c core.autocrlf=false checkout -q FETCH_HEAD -- "modules/$USER_MODULE/$USER_VERSION"
+          E="$W/registry/modules/$USER_MODULE/$USER_VERSION"
+          grep -E 'bazel_dep\(name = "librdkafka"' "$E/MODULE.bazel" || { echo "::error::$USER_MODULE $USER_VERSION does not depend on librdkafka"; exit 1; }
+          ls -R "$E"
+          {
+            echo "W=$W"
+            echo "E=$E"
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$RUNNER_TEMP/b"
+          } | tee -a "$GITHUB_ENV"
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel is $BL, not $USE_BAZEL_VERSION"; exit 1; }
+          echo "### user $USER_MODULE $USER_VERSION against librdkafka $VERSION, Bazel $BL" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Lay out the user's source tree from its source.json, and read its presubmit task
+        run: |
+          cd "$W"
+          python3 -I - "$E/source.json" > "$W/plan.txt" <<'PY'
+          import json, sys
+          s = json.load(open(sys.argv[1]))
+          print(s["url"]); print(s["integrity"]); print(s["strip_prefix"]); print(s.get("patch_strip", 0))
+          PY
+          URL="$(sed -n 1p plan.txt)"; STRIP="$(sed -n 3p plan.txt)"; PSTRIP="$(sed -n 4p plan.txt)"
+          echo "Archive: $URL; strip_prefix $STRIP; patch_strip $PSTRIP"
+          curl -fsSL --retry 3 -o src.tar.gz "$URL"
+          python3 -I - "$E" "$W/src.tar.gz" <<'PY'
+          import base64, hashlib, json, os, sys
+          entry, archive = sys.argv[1], sys.argv[2]
+          s = json.load(open(os.path.join(entry, "source.json")))
+          def check(path, sri):
+              algo, _, want = sri.partition("-")
+              got = base64.b64encode(hashlib.new(algo, open(path, "rb").read()).digest()).decode()
+              if got != want:
+                  sys.exit("%s: %s-%s, source.json has %s" % (path, algo, got, sri))
+              print("ok %s %s" % (sri, path))
+          check(archive, s["integrity"])
+          for name, sri in s.get("overlay", {}).items():
+              check(os.path.join(entry, "overlay", name), sri)
+          for name, sri in s.get("patches", {}).items():
+              check(os.path.join(entry, "patches", name), sri)
+          with open(os.path.join(os.path.dirname(archive), "patches.txt"), "w") as out:
+              for name in s.get("patches", {}):
+                  out.write(name + "\n")
+          PY
+          rm -rf "$STRIP" src
+          tar -xzf src.tar.gz
+          mv "$STRIP" src
+          if [ -d "$E/overlay" ]; then cp -R "$E/overlay/." src/; fi
+          while IFS= read -r p; do
+            echo "patch -p$PSTRIP < $p"
+            patch -d src -p"$PSTRIP" -f -s < "$E/patches/$p"
+          done < patches.txt
+          find src -name '*.orig' -type f -print -exec rm -f {} +
+          cmp "$E/MODULE.bazel" src/MODULE.bazel
+          T="src/$MODULE_PATH"
+          test -f "$T/MODULE.bazel" || { echo "::error::no $MODULE_PATH/MODULE.bazel in $USER_MODULE"; exit 1; }
+          printf 'common --registry=%s\n' "$REGISTRY" > "$T/.bazelrc"
+          cp "$T/MODULE.bazel" "$W/user-test-MODULE.bazel"
+          # The user's one bcr_test_module task: name, build flags, build targets, test flags, test
+          # targets, one line each.
+          command -v ruby > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ruby; }
+          ruby -ryaml -e '
+            p = YAML.load_file(ARGV[0])["bcr_test_module"]
+            abort "module_path is #{p["module_path"]}, not #{ARGV[1]}" unless p["module_path"] == ARGV[1]
+            abort "expected one task, found #{p["tasks"].keys}" unless p["tasks"].size == 1
+            File.open(ARGV[2], "w") do |f|
+              p["tasks"].each do |name, t|
+                f.puts name
+                %w[build_flags build_targets test_flags test_targets].each { |k| f.puts((t[k] || []).join(" ")) }
+              end
+            end
+          ' "$E/presubmit.yml" "$MODULE_PATH" "$W/user-task.txt"
+          cat "$W/user-task.txt"
+
+      - name: Build and test the user against librdkafka 2.15.0.bcr.2 (and, if that fails, on its own)
+        working-directory: ${{ env.W }}/src/${{ env.MODULE_PATH }}
+        run: |
+          NAME="$(sed -n 1p "$W/user-task.txt")"
+          BF="$(sed -n 2p "$W/user-task.txt")"; BT="$(sed -n 3p "$W/user-task.txt")"
+          TF="$(sed -n 4p "$W/user-task.txt")"; TT="$(sed -n 5p "$W/user-task.txt")"
+          test -n "$BT" && test -n "$TT" || { echo "::error::the user's task is incomplete"; exit 1; }
+          # attempt LABEL: build, then test, the task's own flags and targets; the lockfile's fetched
+          # entries of librdkafka and lz4 go in the summary.
+          attempt() {
+            rm -f MODULE.bazel.lock
+            local rc=0
+            # The task's flags and targets are words to split.
+            # shellcheck disable=SC2086
+            $BZL build $BF -- $BT 2>&1 | tee "$W/user-$1-build.txt" || rc=$?
+            if [ "$rc" = 0 ]; then
+              # shellcheck disable=SC2086
+              $BZL test --test_output=errors $TF -- $TT 2>&1 | tee "$W/user-$1-test.txt" || rc=$?
+            fi
+            FETCHED="$(grep -oE 'modules/(librdkafka|lz4)/[^/"]+/source\.json' MODULE.bazel.lock 2>/dev/null | sort -u | sed -E 's|^modules/([^/]+)/([^/]+)/.*$|\1@\2|' | tr '\n' ' ')"
+            SUMMARY="$({ grep -hE '^Executed .* tests?' "$W/user-$1-test.txt" 2>/dev/null || echo 'no test run'; } | tail -1 | tr -d '\r')"
+            echo "- $1 ($NAME): exit $rc; $SUMMARY; fetched: ${FETCHED:-none read}" >> "$GITHUB_STEP_SUMMARY"
+            echo "$1: exit $rc; fetched: $FETCHED"
+            return "$rc"
+          }
+          { cat "$W/user-test-MODULE.bazel"; echo; echo "bazel_dep(name = \"librdkafka\", version = \"$VERSION\")"; } > MODULE.bazel
+          cat MODULE.bazel
+          rc=0
+          attempt "librdkafka $VERSION" || rc=$?
+          if [ "$rc" = 0 ]; then
+            echo "$FETCHED" | grep -qE "(^| )librdkafka@$(echo "$VERSION" | sed 's/\./\\./g')( |$)" || { echo "::error::librdkafka $VERSION was not fetched: $FETCHED"; exit 1; }
+            [ "$(echo "$FETCHED" | tr ' ' '\n' | grep -c '^librdkafka@')" = 1 ] || { echo "::error::more than one librdkafka fetched: $FETCHED"; exit 1; }
+            echo "$FETCHED" | grep -qE '(^| )lz4@1\.10\.0\.bcr\.2( |$)' || { echo "::error::lz4 1.10.0.bcr.2 was not fetched: $FETCHED"; exit 1; }
+            exit 0
+          fi
+          echo "::error::$USER_MODULE $USER_VERSION failed against librdkafka $VERSION (exit $rc); running it on its own graph"
+          cp "$W/user-test-MODULE.bazel" MODULE.bazel
+          crc=0
+          attempt "control, the user's own graph" || crc=$?
+          echo "- control: exit $crc (the row stays red)" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+
+  # Every row's result in one table, on Linux. A row that GitHub never gave a runner has no steps
+  # and no runner; it is named as such, apart from rows that ran and failed.
+  report:
+    name: Result of every row
+    needs: [probe, users]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: List each row's result
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          python3 - "$RUNNER_TEMP/jobs.json" <<'PY'
+          import json, os, sys
+          jobs = json.load(open(sys.argv[1]))["jobs"]
+          rows = []
+          for j in jobs:
+              if j["name"] == "Result of every row":
+                  continue
+              steps = j.get("steps") or []
+              c = j.get("conclusion")
+              if j.get("status") != "completed":
+                  verdict = "not finished (%s)" % j.get("status")
+              elif c == "success":
+                  verdict = "passed"
+              elif c == "failure":
+                  failed = [s["name"] for s in steps if s.get("conclusion") == "failure"]
+                  verdict = "failed at: %s" % (", ".join(failed) if failed else "no step recorded")
+              elif c == "cancelled" and not j.get("runner_name") and not steps:
+                  verdict = "never ran: GitHub gave it no runner"
+              elif c == "cancelled":
+                  verdict = "cancelled while running"
+              else:
+                  verdict = c or "unknown"
+              rows.append((j["name"], verdict, j.get("runner_name") or "none"))
+          rows.sort()
+          unplaced = [r[0] for r in rows if r[1].startswith("never ran")]
+          table = ["### Every row of this run", "", "| Row | Result | Runner |", "|---|---|---|"]
+          table += ["| %s | %s | %s |" % r for r in rows]
+          table += ["", "%d rows; %d passed; %d never got a runner." % (
+              len(rows), sum(1 for r in rows if r[1] == "passed"), len(unplaced))]
+          print("\n".join(table))
+          if os.environ.get("GITHUB_STEP_SUMMARY"):
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+                  f.write("\n".join(table) + "\n")
+          for name in unplaced:
+              print("::warning::%s never got a runner: GitHub dropped it unrun." % name)
+          PY
