@@ -18,11 +18,52 @@ package_metadata(
     purl = "pkg:github/troydhanson/uthash@2.3.0",  # UTHASH_VERSION in uthash.h
 )
 
-# H5checksum.c's H5_checksum_lookup3 is Bob Jenkins's lookup3, whose notice grants use "any way you wish" and
-# names no licence. Placeholder until a licence identifier is chosen for it.
+license_kind(
+    name = "public_domain_disclaimer",
+    full_name = "Public Domain Disclaimer",
+    identifier = "LicenseRef-scancode-public-domain-disclaimer",
+)
+
+# HDF5's copy keeps only lookup3's "any way you wish" lines, which name no licence. The kind is ScanCode's for the
+# dedication at the head of Bob Jenkins's own lookup3.c (https://burtleburtle.net/bob/c/lookup3.c): "It's in the
+# public domain. It has no warranty."
+license(
+    name = "lookup3_license",
+    kind = ":public_domain_disclaimer",
+)
+
+# H5checksum.c's H5_checksum_lookup3.
 package_metadata(
     name = "lookup3_package_metadata",
+    attributes = [":lookup3_license"],
     purl = "pkg:generic/lookup3",
+)
+
+license(
+    name = "cpp11_on_multicore_license",
+    kind = "@package_metadata//licenses/spdx:Zlib",
+    text = "LICENSE.cpp11-on-multicore",
+)
+
+# The lightweight semaphore of common/sema.h, which H5TSsemaphore.h names as its basis.
+package_metadata(
+    name = "cpp11_on_multicore_package_metadata",
+    attributes = [":cpp11_on_multicore_license"],
+    purl = "pkg:github/preshing/cpp11-on-multicore",
+)
+
+license(
+    name = "nspr_license",
+    kind = "@package_metadata//licenses/spdx:MPL-2.0",
+    text = "LICENSE.nspr",
+)
+
+# NSPR's pr/src/threads/prsem.c, which H5TSsemaphore.c names as the basis of its emulated semaphore. The emulation's
+# wait and post follow prsem.c in H5TSsemaphore.h.
+package_metadata(
+    name = "nspr_package_metadata",
+    attributes = [":nspr_license"],
+    purl = "pkg:generic/nspr",
 )
 
 license_kind(
@@ -427,7 +468,7 @@ cc_library(
         "H5TSpthread.c",
         "H5TSrec_rwlock.c",
         "H5TSrwlock.c",
-        "H5TSsemaphore.c",
+        ":H5TSsemaphore_c",
         "H5TSthread.c",
         "H5TSwin.c",
         # H5VL_SOURCES
@@ -760,7 +801,7 @@ cc_library(
         "H5TSmutex.h",
         "H5TSpool.h",
         "H5TSrwlock.h",
-        "H5TSsemaphore.h",
+        ":H5TSsemaphore_h",
         "H5VLpassthru_private.h",
         # H5_MODULE_HEADERS
         "H5module.h",
@@ -818,6 +859,25 @@ filegroup(
     srcs = ["H5checksum.c"],
     applicable_licenses = [
         ":lookup3_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "H5TSsemaphore_c",
+    srcs = ["H5TSsemaphore.c"],
+    applicable_licenses = [
+        ":nspr_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "H5TSsemaphore_h",
+    srcs = ["H5TSsemaphore.h"],
+    applicable_licenses = [
+        ":cpp11_on_multicore_package_metadata",
+        ":nspr_package_metadata",
         "//:package_metadata",
     ],
 )
