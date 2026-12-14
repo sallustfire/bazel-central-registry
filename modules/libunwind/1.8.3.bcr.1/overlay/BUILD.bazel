@@ -325,10 +325,11 @@ libunwind_textual_hdrs = [
 expand_template(
     name = "libunwind_common_h",
     out = "include/libunwind-common.h",
+    # The version libunwind 1.8.3's configure.ac defines (pkg_major, pkg_minor, pkg_extra).
     substitutions = {
         "@PKG_MAJOR@": "1",
         "@PKG_MINOR@": "8",
-        "@PKG_EXTRA@": "1",
+        "@PKG_EXTRA@": "3",
     },
     template = "include/libunwind-common.h.in",
 )
