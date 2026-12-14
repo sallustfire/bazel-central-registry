@@ -65,7 +65,8 @@ dwarf_textual_hdrs = glob(["src/dwarf/G*.c"])
 mi_srcs = glob(
     ["src/mi/*.c"],
     exclude = [
-        # Only included if Linux.
+        # Part of C++ exception support, which this file leaves out (see
+        # below).
         "src/mi/_ReadSLEB.c",
         "src/mi/_ReadULEB.c",
         # The Makefile does not include this, it's also broken as it can include
@@ -81,10 +82,13 @@ mi_srcs = glob(
 
 mi_textual_hdrs = glob(["src/mi/G*.c"])
 
-unwind_srcs = glob([
-    "src/unwind/*.c",
-    "src/unwind/*.h",
-])
+# Not built: libunwind's own _Unwind_* functions (src/unwind/*.c), with
+# mi/_ReadSLEB.c and mi/_ReadULEB.c. configure builds them only with
+# --enable-cxx-exceptions, off by default on aarch64, arm and x86, the CPUs
+# this file builds, so C++ exceptions use the toolchain's unwinder. Linked
+# from a static archive, only the objects a program refers to come in: a
+# program with destructors refers to _Unwind_Resume, got libunwind's, and
+# crashed when an exception that the toolchain's unwinder raised reached it.
 
 ### Features source files ######################################################
 
@@ -259,8 +263,6 @@ x86_64_textual_hdrs = select({
 linux_srcs = select({
     "@platforms//os:linux": [
         "src/dl-iterate-phdr.c",
-        "src/mi/_ReadSLEB.c",
-        "src/mi/_ReadULEB.c",
         "src/os-linux.c",
         "src/os-linux.h",
     ],
@@ -314,7 +316,7 @@ cc_library(
 libunwind_srcs = [
     "src/elfxx.h",
     "src/elfxx.c",
-] + dwarf_srcs + mi_srcs + unwind_srcs + arm64_srcs + arm_srcs + x86_64_srcs + linux_srcs
+] + dwarf_srcs + mi_srcs + arm64_srcs + arm_srcs + x86_64_srcs + linux_srcs
 
 libunwind_textual_hdrs = [
     "src/elfxx.c",
@@ -572,6 +574,9 @@ cc_test(
     ],
 )
 
+# Upstream runs this only with --enable-cxx-exceptions. Here it checks that a
+# C++ program linking libunwind still throws and catches through destructors,
+# linked from static archives (--dynamic_mode=off) or shared libraries.
 cc_test(
     name = "cxx_exceptions_test",
     srcs = ["tests/Ltest-cxx-exceptions.cxx"],
