@@ -366,6 +366,7 @@ cc_library(
         "@platforms//cpu:arm": glob(["include/tdep-arm/*.h"]) + ["include/libunwind-arm.h"],
         "@platforms//cpu:x86_64": ["include/libunwind-x86_64.h"] + glob(["include/tdep-x86_64/*.h"]),
     }),
+    implementation_deps = [":config_h"],
     includes = [
         "include",
         "src",
@@ -382,7 +383,6 @@ cc_library(
     }),
     local_defines = libunwind_defines + ["HAVE_DL_ITERATE_PHDR"],
     textual_hdrs = libunwind_textual_hdrs,
-    implementation_deps = [":config_h"],
     deps = [
         "@xz//:lzma",
         "@zlib",
@@ -393,6 +393,7 @@ cc_library(
     name = "unwind_coredump",
     srcs = coredump_srcs + ["src/mi/init.c"],
     hdrs = ["include/libunwind-coredump.h"],
+    implementation_deps = [":config_h"],
     includes = ["include"],
     local_defines = libunwind_defines + [
         "HAVE_STRUCT_ELF_PRSTATUS",
@@ -410,7 +411,6 @@ cc_library(
             "SIZEOF_OFF_T=8",
         ],
     }),
-    implementation_deps = [":config_h"],
     deps = [
         ":unwind",
         "@xz//:lzma",
@@ -422,6 +422,7 @@ cc_library(
     name = "unwind_ptrace",
     srcs = ptrace_srcs + ["src/mi/init.c"],
     hdrs = ["include/libunwind-ptrace.h"],
+    implementation_deps = [":config_h"],
     includes = ["include"],
     local_defines = libunwind_defines + [
         "HAVE_TTRACE",
@@ -430,7 +431,6 @@ cc_library(
         # needs it for ptrace() and PTRACE_GETREGSET.
         "HAVE_SYS_PTRACE_H",
     ],
-    implementation_deps = [":config_h"],
     deps = [
         ":unwind",
         "@xz//:lzma",
@@ -441,8 +441,8 @@ cc_library(
 cc_library(
     name = "unwind_setjmp",
     srcs = setjmp_srcs + ["src/mi/init.c"],
-    local_defines = libunwind_defines,
     implementation_deps = [":config_h"],
+    local_defines = libunwind_defines,
     deps = [
         ":unwind",
         "@xz//:lzma",
