@@ -40,7 +40,7 @@
         "autoconf/tests/cmake/threads.h.in": "sha256-k+3N7n45vtkeISEGXoKfMWUPsp4KNVsLSpGeUAtabnI=",
         "bcr_test/BUILD.bazel": "sha256-3W/xold6x+fKUW4HU+543H/h+FICT0QVLAJ1F3OwN0M=",
         "bcr_test/MODULE.bazel": "sha256-zneq/2Gm/A6KsrwaNLo0jsvg0SQR+kdysqLNe8iHtvg=",
-        "bcr_test/main.cc": "sha256-OequxUyeFtOUE5mbKsMt+UgK3hPt0pH0L+2iVeXAAuo=",
+        "bcr_test/main.cc": "sha256-R5tiFDCryFanwHPQ0+3WvssSVcQryyFuLg0w4rSWpis=",
         "c++/src/BUILD.bazel": "sha256-hKg+MmIKbzS2DjY2X3QR5h3O+EWtbbQy6U/ErKAZ8bw=",
         "config/BUILD.bazel": "sha256-Q/buzhD4tuPcwNP0OHRnidLWgepxS9KlnBaMBz9HElA=",
         "hl/c++/src/BUILD.bazel": "sha256-/hz/AVoUymOhQmzucBEm8uAUFIQngzrghZ/eDDvyMLk=",
