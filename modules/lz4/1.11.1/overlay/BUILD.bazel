@@ -110,24 +110,24 @@ cc_library(
         "lib/xxhash.c",
     ],
     hdrs = ["lib/lz4.h"],
+    implementation_deps = [":lz4_xxhash_include"],
     linkstatic = _LINKSTATIC,
     strip_include_prefix = "lib",
     tags = _LINKABLE_MORE_THAN_ONCE,
     visibility = ["//visibility:public"],
-    implementation_deps = [":lz4_xxhash_include"],
 )
 
 cc_library(
     name = "lz4_hc",
     srcs = ["lib/lz4hc.c"],
     hdrs = ["lib/lz4hc.h"],
+    implementation_deps = [":lz4_lz4c_include"],
     linkstatic = _LINKSTATIC,
     strip_include_prefix = "lib",
     tags = _LINKABLE_MORE_THAN_ONCE,
     visibility = ["//visibility:public"],
     # lz4hc.h includes lz4.h.
     deps = [":lz4"],
-    implementation_deps = [":lz4_lz4c_include"],
 )
 
 cc_library(
@@ -145,6 +145,7 @@ cc_library(
         ":multithreading_on": ["-pthread"],
         "//conditions:default": [],
     }),
+    implementation_deps = [":lz4_xxhash_include"],
     linkopts = select({
         ":multithreading_on_windows": [],
         ":multithreading_on": ["-pthread"],
@@ -164,7 +165,6 @@ cc_library(
         ":lz4",
         ":lz4_hc",
     ],
-    implementation_deps = [":lz4_xxhash_include"],
 )
 
 # Upstream installs lz4file.h since 1.10.0 and calls its API experimental.
@@ -172,13 +172,13 @@ cc_library(
     name = "lz4_file",
     srcs = ["lib/lz4file.c"],
     hdrs = ["lib/lz4file.h"],
+    implementation_deps = [":lz4"],
     linkstatic = _LINKSTATIC,
     strip_include_prefix = "lib",
     tags = _LINKABLE_MORE_THAN_ONCE,
     visibility = ["//visibility:public"],
     # lz4file.h includes lz4frame.h.
     deps = [":lz4_frame"],
-    implementation_deps = [":lz4"],
 )
 
 # lz4hc.c includes lz4.c whole, with LZ4_COMMONDEFS_ONLY, for its common definitions.
@@ -220,6 +220,7 @@ cc_library(
         "lib/lz4file.h",
         "lib/lz4frame.h",
     ],
+    implementation_deps = [":lz4_xxhash_include"],
     linkstatic = _LINKSTATIC,
     strip_include_prefix = "lib",
     visibility = ["//tests:__pkg__"],
@@ -227,7 +228,6 @@ cc_library(
         ":lz4",
         ":lz4_hc",
     ],
-    implementation_deps = [":lz4_xxhash_include"],
 )
 
 # unittest-mt
@@ -248,6 +248,7 @@ cc_library(
         "@platforms//os:windows": [],
         "//conditions:default": ["-pthread"],
     }),
+    implementation_deps = [":lz4_xxhash_include"],
     linkopts = select({
         "@platforms//os:windows": [],
         "//conditions:default": ["-pthread"],
@@ -260,7 +261,6 @@ cc_library(
         ":lz4",
         ":lz4_hc",
     ],
-    implementation_deps = [":lz4_xxhash_include"],
 )
 
 # frameMT-nomt
@@ -275,6 +275,7 @@ cc_library(
         "lib/lz4file.h",
         "lib/lz4frame.h",
     ],
+    implementation_deps = [":lz4_xxhash_include"],
     linkstatic = _LINKSTATIC,
     local_defines = ["LZ4F_NBWORKERS_MAX=128u"],
     strip_include_prefix = "lib",
@@ -283,7 +284,6 @@ cc_library(
         ":lz4",
         ":lz4_hc",
     ],
-    implementation_deps = [":lz4_xxhash_include"],
 )
 
 # frameMT
@@ -304,6 +304,7 @@ cc_library(
         "@platforms//os:windows": [],
         "//conditions:default": ["-pthread"],
     }),
+    implementation_deps = [":lz4_xxhash_include"],
     linkopts = select({
         "@platforms//os:windows": [],
         "//conditions:default": ["-pthread"],
@@ -319,7 +320,6 @@ cc_library(
         ":lz4",
         ":lz4_hc",
     ],
-    implementation_deps = [":lz4_xxhash_include"],
 )
 
 # Upstream's test-amalgamation: the library's three sources as one translation unit, which must
@@ -366,6 +366,12 @@ cc_library(
             "-Wstrict-aliasing=1",
         ],
     }),
+    implementation_deps = [
+        ":lz4",
+        ":lz4_frame",
+        ":lz4_hc",
+        ":lz4_xxhash_include",
+    ],
     # Reached by the file's includes, from the module's root.
     textual_hdrs = [
         "lib/lz4.c",
@@ -373,12 +379,6 @@ cc_library(
         "lib/lz4hc.c",
     ],
     visibility = ["//visibility:private"],
-    implementation_deps = [
-        ":lz4",
-        ":lz4_frame",
-        ":lz4_hc",
-        ":lz4_xxhash_include",
-    ],
 )
 
 build_test(
