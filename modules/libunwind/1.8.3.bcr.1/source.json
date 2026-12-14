@@ -1,10 +1,14 @@
 {
     "url": "https://github.com/libunwind/libunwind/releases/download/v1.8.3/libunwind-1.8.3.tar.gz",
     "strip_prefix": "libunwind-1.8.3",
+    "patches": {
+        "config_h_with_quotes.patch": "sha256-Cp3Q0hzpB/J/JZNiAT9S8xtJwYLzYJmOIUlrfdo5Phc="
+    },
+    "patch_strip": 1,
     "overlay": {
-        "BUILD.bazel": "sha256-mSSOFlAsWptSwOygIEET3qUCfXaCfatJa7LE08Ezhfk=",
+        "BUILD.bazel": "sha256-iVJppcz6/XU33PVBceJMsi6UU0PBpA+K7YjwspyAU2g=",
         "MODULE.bazel": "sha256-5yyeKaYK3myJiJlgKZjAFlSlydFpJIz56uVOv7z4ov0=",
-        "config/config.h": "sha256-qQBWTer1eKqn1WRY0A3XUyYTpIts/ngyhFd2CJ0nFS4="
+        "config.h": "sha256-qQBWTer1eKqn1WRY0A3XUyYTpIts/ngyhFd2CJ0nFS4="
     },
     "integrity": "sha256-vjDZEOZ/WNgudTIx8TV/MmoaCIrPEmsh/3fmCqsZuQs="
 }

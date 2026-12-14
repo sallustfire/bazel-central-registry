@@ -298,12 +298,15 @@ linux_textual_hdrs = select({
 
 ### config.h ##################################################################
 
-# The rest of configure's output that the sources #include. Private: only the
+# libunwind's own config.h (its comment says what it holds), at the top of the
+# repository. Every source writes #include "config.h" (the patch makes three
+# that wrote <config.h> agree), and a quoted #include looks in the repository's
+# top directory (-iquote) before any -I, so this file wins over a config.h that
+# a dependency exports, as xz did up to 5.4.5.bcr.9. Private: only the
 # libraries below see it, through implementation_deps.
 cc_library(
     name = "config_h",
-    hdrs = ["config/config.h"],
-    strip_include_prefix = "config",
+    hdrs = ["config.h"],
 )
 
 ### libunwind ##################################################################
@@ -405,7 +408,13 @@ cc_library(
     srcs = ptrace_srcs + ["src/mi/init.c"],
     hdrs = ["include/libunwind-ptrace.h"],
     includes = ["include"],
-    local_defines = libunwind_defines + ["HAVE_TTRACE"],
+    local_defines = libunwind_defines + [
+        "HAVE_TTRACE",
+        # configure finds sys/ptrace.h on Linux; _UPT_internal.h includes it
+        # only when this is defined, and aarch64's _UPT_ptrauth_insn_mask.c
+        # needs it for ptrace() and PTRACE_GETREGSET.
+        "HAVE_SYS_PTRACE_H",
+    ],
     implementation_deps = [":config_h"],
     deps = [
         ":unwind",
