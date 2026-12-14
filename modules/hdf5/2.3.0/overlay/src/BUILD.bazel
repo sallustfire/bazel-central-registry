@@ -803,6 +803,8 @@ cc_library(
         "H5Zmodule.h",
     ],
     includes = ["."],
+    # The high-level library includes H5private.h, as upstream's does through the C library's source directory.
+    visibility = ["//hl/src:__pkg__"],
 )
 
 filegroup(
