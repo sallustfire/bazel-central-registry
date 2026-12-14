@@ -25,6 +25,13 @@ package_metadata(
     visibility = ["//visibility:public"],
 )
 
+# The C library, which lives in src/ as upstream's does.
+alias(
+    name = "hdf5",
+    actual = "//src:hdf5",
+    visibility = ["//visibility:public"],
+)
+
 # The configuration below follows config/ConfigureChecks.cmake and CMakeLists.txt in upstream's order and under
 # upstream's variable names. A check target ends where CMake changes the flags its checks compile with
 # (CMAKE_REQUIRED_FLAGS and CMAKE_REQUIRED_DEFINITIONS), since a target's `copts` are those flags here. Windows has
