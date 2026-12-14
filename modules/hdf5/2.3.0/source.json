@@ -4,7 +4,7 @@
     "url": "https://github.com/HDFGroup/hdf5/releases/download/2.3.0/hdf5-2.3.0.tar.gz",
     "overlay": {
         "BUILD.bazel": "sha256-nSQWY6z/+dm//0AODWKSpmAbLu2Cm+U+ptFBr9Otd0Y=",
-        "MODULE.bazel": "sha256-0MGSJES3i4bfe7ReBNJYrXDu0oGq1YbPv7qdnXZIz1Y=",
+        "MODULE.bazel": "sha256-o78QcAF+j5fRSNxjtRh4hnFeVihqRJy09WBnHTQq0/c=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
         "autoconf/BUILD.bazel": "sha256-iIL1fvWpPZOJtrCVsOI2gwmFnMxFUwN5KaEkywi/ky4=",
         "autoconf/LICENSE.cmake": "sha256-Gwxk67Je2oL/DVeX//kPF20raAtrh+Bf14vBAEiMe8U=",
@@ -42,9 +42,11 @@
         "hl/c++/src/BUILD.bazel": "sha256-/hz/AVoUymOhQmzucBEm8uAUFIQngzrghZ/eDDvyMLk=",
         "hl/src/BUILD.bazel": "sha256-bw6uad2sq2XO/N8BAB/qm4QGiDlRz5re6qPkyOMbPTI=",
         "hl/src/LICENSE.bison": "sha256-3Xtb0EcyUPKWMM40UUy1m3qtx6RnSRJ8Pc+Ud88QHqc=",
-        "src/BUILD.bazel": "sha256-eRf6kL4f2mWFXG1KQ1VcAstiC21xdRBeb99zZimhgck=",
+        "src/BUILD.bazel": "sha256-Wuwe4z3y0PwkLk1QPkgRAF3VkNWh10mRP9xQSt46XHc=",
         "src/LICENSE.cpp11-on-multicore": "sha256-H2kNpy2wHqNmPhc9Y7BE/FL5EFQ5CWYurB97F815YQE=",
         "src/LICENSE.nspr": "sha256-Pz2eACSxkhsGfW9/iN60pgy+enjnbGTj8df8O3ebnQQ=",
-        "src/LICENSE.uthash": "sha256-tJZ73GwwEgwtnFl9UHIoD3SZ+Q3lahWl/0bncMVv/0U="
+        "src/LICENSE.uthash": "sha256-tJZ73GwwEgwtnFl9UHIoD3SZ+Q3lahWl/0bncMVv/0U=",
+        "test/BUILD.bazel": "sha256-SCVwJ07w+6hDq+FNuC7TrfTlt2tlrFbVAE9yoJK4e+4=",
+        "test/run_test.sh": "sha256-bU9VDtRYeoMfcoRHf/3UeU8Ue/6bM0ZACEKF/ciLA94="
     }
 }
