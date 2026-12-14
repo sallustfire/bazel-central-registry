@@ -31,3 +31,25 @@ tasks:
     bazel: ${{ bazel }}
     test_targets:
       - "@hdf5//..."
+bcr_test_module:
+  module_path: bcr_test
+  matrix:
+    platform:
+      - debian13
+      - ubuntu2404
+      - macos_arm64
+      - windows
+    bazel:
+      - rolling
+      - 10.*
+      - 9.x
+      - 8.x
+      - 7.x
+      - 7.4.0
+  tasks:
+    run_tests:
+      name: Run test module
+      platform: ${{ platform }}
+      bazel: ${{ bazel }}
+      test_targets:
+        - "//..."
