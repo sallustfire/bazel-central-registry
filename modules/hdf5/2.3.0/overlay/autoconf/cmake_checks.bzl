@@ -461,6 +461,7 @@ def _check_type_size(
         extra_include_files = None,
         language = "c",
         copts = None,
+        compile_defines = None,
         requires = None):
     """`check_type_size(<type> <variable> [BUILTIN_TYPES_ONLY] [LANGUAGE <lang>])`: what is `sizeof(type)`?
 
@@ -482,6 +483,7 @@ def _check_type_size(
         extra_include_files: `CMAKE_EXTRA_INCLUDE_FILES`: more headers, included as `"<file>"`.
         language: `"c"` or `"cpp"`.
         copts: Compiler flags (`CMAKE_REQUIRED_FLAGS`, `CMAKE_REQUIRED_DEFINITIONS`).
+        compile_defines: Earlier results the type reads, `#define`d before the program.
         requires: Results that must be true for the check to run; else it fails.
 
     Returns:
@@ -497,9 +499,7 @@ def _check_type_size(
         for header, have in standard:
             result.extend(_check_include_file(header, have, language = language, copts = copts))
             headers.append("#if {}\n#include <{}>\n#endif".format(have, header))
-        compile_defines = [have for _, have in standard]
-    else:
-        compile_defines = None
+        compile_defines = [have for _, have in standard] + (compile_defines or [])
     headers.extend(['#include "{}"'.format(header) for header in extra_include_files or []])
     result.append(_with(
         checks.AC_CHECK_SIZEOF(

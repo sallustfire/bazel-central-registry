@@ -271,6 +271,48 @@ autoconf(
     deps = [":config_libraries"],
 )
 
+# MSVC's complex types (ConfigureChecks.cmake: "Using MSVC complex number types"), for MSVC and clang-cl.
+_MSVC_COMPLEX_CHECKS = cmake_checks.check_type_size(
+    "_Fcomplex",
+    "H5_SIZEOF__FCOMPLEX",
+    extra_include_files = ["complex.h"],
+    requires = ["H5_HAVE_COMPLEX_H"],
+) + cmake_checks.check_type_size(
+    "_Dcomplex",
+    "H5_SIZEOF__DCOMPLEX",
+    extra_include_files = ["complex.h"],
+    requires = ["H5_HAVE_COMPLEX_H"],
+) + cmake_checks.check_type_size(
+    "_Lcomplex",
+    "H5_SIZEOF__LCOMPLEX",
+    extra_include_files = ["complex.h"],
+    requires = ["H5_HAVE_COMPLEX_H"],
+) + [
+    checks.AC_DEFINE(
+        "h5_have_msvc_complex_numbers",
+        condition = "!h5_have_c99_complex_numbers && H5_SIZEOF__FCOMPLEX && H5_SIZEOF__DCOMPLEX && H5_SIZEOF__LCOMPLEX",
+        if_false = 0,
+    ),
+]
+
+# Upstream copies the sizes of the types the complex test passed with into the final names. There is no copy here,
+# so each is measured as char[<that size>], whose size it is, from the results above at build time.
+_MSVC_COMPLEX_SIZES = [
+    check
+    for final, c99, msvc in [
+        ("H5_SIZEOF_FLOAT_COMPLEX", "H5_SIZEOF_C99_FLOAT_COMPLEX", "H5_SIZEOF__FCOMPLEX"),
+        ("H5_SIZEOF_DOUBLE_COMPLEX", "H5_SIZEOF_C99_DOUBLE_COMPLEX", "H5_SIZEOF__DCOMPLEX"),
+        ("H5_SIZEOF_LONG_DOUBLE_COMPLEX", "H5_SIZEOF_C99_LONG_DOUBLE_COMPLEX", "H5_SIZEOF__LCOMPLEX"),
+    ]
+    for check in cmake_checks.check_type_size(
+        "char[h5_have_c99_complex_numbers ? {} : {}]".format(c99, msvc),
+        final,
+        builtin_types_only = True,
+        compile_defines = ["h5_have_c99_complex_numbers", c99, msvc],
+        requires = ["H5_HAVE_COMPLEX_NUMBERS"],
+    )
+]
+
 # HDF_CHECK_TYPE_SIZE stores 0 for a type not found where CMake leaves the size unset; #cmakedefine renders both as
 # not defined.
 autoconf(
@@ -387,7 +429,22 @@ autoconf(
              cmake_checks.check_include_file("complex.h", "H5_HAVE_COMPLEX_H", requires = ["!H5_HAVE_STDC_NO_COMPLEX"]) +
              cmake_checks.check_type_size("float _Complex", "H5_SIZEOF_C99_FLOAT_COMPLEX", requires = ["H5_HAVE_COMPLEX_H"]) +
              cmake_checks.check_type_size("double _Complex", "H5_SIZEOF_C99_DOUBLE_COMPLEX", requires = ["H5_HAVE_COMPLEX_H"]) +
-             cmake_checks.check_type_size("long double _Complex", "H5_SIZEOF_C99_LONG_DOUBLE_COMPLEX", requires = ["H5_HAVE_COMPLEX_H"]) +
+             cmake_checks.check_type_size("long double _Complex", "H5_SIZEOF_C99_LONG_DOUBLE_COMPLEX", requires = ["H5_HAVE_COMPLEX_H"]) + [
+                 # 0 where it stays unset upstream, so the sizes in :config can read it.
+                 checks.AC_DEFINE(
+                     "h5_have_c99_complex_numbers",
+                     condition = "H5_SIZEOF_C99_FLOAT_COMPLEX && H5_SIZEOF_C99_DOUBLE_COMPLEX && H5_SIZEOF_C99_LONG_DOUBLE_COMPLEX",
+                     if_false = 0,
+                 ),
+             ] + select({
+                 # if (MSVC AND NOT h5_have_c99_complex_numbers): MSVC's own types, with complex.h as
+                 # CMAKE_EXTRA_INCLUDE_FILES. Their sizes are found whenever complex.h is, so that :config can read
+                 # them; NOT h5_have_c99_complex_numbers gates h5_have_msvc_complex_numbers instead.
+                 ":windows_clang_cl": _MSVC_COMPLEX_CHECKS,
+                 ":windows_msvc": _MSVC_COMPLEX_CHECKS,
+                 # Not MSVC to CMake.
+                 "//conditions:default": [checks.AC_DEFINE("h5_have_msvc_complex_numbers", 0)],
+             }) +
              # HDF5_ENABLE_NONSTANDARD_FEATURE_FLOAT16, on by default. The size is stored under its own name:
              # H5_SIZEOF__FLOAT16 is set in :config, 0 where _Float16 is missing, as HDF_CHECK_TYPE_SIZE sets it.
              cmake_checks.check_type_size("_Float16", "H5_SIZEOF__FLOAT16_FOUND") +
@@ -425,11 +482,7 @@ autoconf(
         _HDF_FUNCTION_TEST.format("HAVE_COMPLEX_NUMBERS"),
         "H5_HAVE_COMPLEX_NUMBERS",
         compile_defines = _HDF_FUNCTION_TEST_DEFINES,
-        requires = [
-            "H5_SIZEOF_C99_FLOAT_COMPLEX",
-            "H5_SIZEOF_C99_DOUBLE_COMPLEX",
-            "H5_SIZEOF_C99_LONG_DOUBLE_COMPLEX",
-        ],
+        requires = ["h5_have_c99_complex_numbers || h5_have_msvc_complex_numbers"],
     ),
     copts = _CMAKE_REQUIRED_FLAGS,
     deps = [":config_types"],
@@ -471,7 +524,11 @@ autoconf(
         checks.AC_DEFINE("H5_HAVE_PREADWRITE", condition = "H5_HAVE_PREAD && H5_HAVE_PWRITE", if_false = None),
         checks.AC_DEFINE("H5_HAVE_TMPFILE", 1),
         # Complex numbers: the sizes are stored under their final names only when HDFTests.c's complex test passed.
-        checks.AC_DEFINE("H5_HAVE_C99_COMPLEX_NUMBERS", condition = "H5_HAVE_COMPLEX_NUMBERS", if_false = None),
+        checks.AC_DEFINE(
+            "H5_HAVE_C99_COMPLEX_NUMBERS",
+            condition = "H5_HAVE_COMPLEX_NUMBERS && h5_have_c99_complex_numbers",
+            if_false = None,
+        ),
     ] + select({
         ":windows_clang_cl": [],
         ":windows_msvc": [],
@@ -482,9 +539,15 @@ autoconf(
                 if_false = None,
             ),
         ],
-    }) + cmake_checks.check_type_size("float _Complex", "H5_SIZEOF_FLOAT_COMPLEX", requires = ["H5_HAVE_COMPLEX_NUMBERS"]) +
-             cmake_checks.check_type_size("double _Complex", "H5_SIZEOF_DOUBLE_COMPLEX", requires = ["H5_HAVE_COMPLEX_NUMBERS"]) +
-             cmake_checks.check_type_size("long double _Complex", "H5_SIZEOF_LONG_DOUBLE_COMPLEX", requires = ["H5_HAVE_COMPLEX_NUMBERS"]) + [
+    }) + select({
+        # The C99 sizes, or else MSVC's, as upstream sets them (set (... ${...})).
+        ":windows_clang_cl": _MSVC_COMPLEX_SIZES,
+        ":windows_msvc": _MSVC_COMPLEX_SIZES,
+        # Not MSVC: the C99 types, the only ones the complex test can have passed with.
+        "//conditions:default": cmake_checks.check_type_size("float _Complex", "H5_SIZEOF_FLOAT_COMPLEX", requires = ["H5_HAVE_COMPLEX_NUMBERS"]) +
+                                cmake_checks.check_type_size("double _Complex", "H5_SIZEOF_DOUBLE_COMPLEX", requires = ["H5_HAVE_COMPLEX_NUMBERS"]) +
+                                cmake_checks.check_type_size("long double _Complex", "H5_SIZEOF_LONG_DOUBLE_COMPLEX", requires = ["H5_HAVE_COMPLEX_NUMBERS"]),
+    }) + [
         # ISO/IEC TS 18661-3 makes _Float16 2 bytes.
         checks.AC_DEFINE("H5_SIZEOF__FLOAT16", condition = "H5_SIZEOF__FLOAT16_FOUND==2", if_true = 2, if_false = 0),
         checks.AC_DEFINE("H5_HAVE__FLOAT16", condition = "H5_FLOAT16_CONVERSION_FUNCS_LINK", if_false = None),
