@@ -1,0 +1,37 @@
+/* cmake_checks results, as configure_file() renders them. */
+#cmakedefine HAVE_STDIO_H @HAVE_STDIO_H@
+#cmakedefine HAVE_NO_SUCH_H @HAVE_NO_SUCH_H@
+#cmakedefine01 HAVE_NO_SUCH_H
+#define HAVE_NO_SUCH_H_VALUE "@HAVE_NO_SUCH_H@"
+#cmakedefine HAVE_STDIO_AND_STDLIB_H
+#cmakedefine HAVE_CSTDIO
+#cmakedefine HAVE_FOPEN
+#cmakedefine HAVE_NO_SUCH_FUNCTION
+#define HAVE_NO_SUCH_FUNCTION_VALUE "${HAVE_NO_SUCH_FUNCTION}"
+#cmakedefine HAVE_SEEK_SET
+#cmakedefine HAVE_FOPEN_SYMBOL
+#cmakedefine HAVE_NO_SUCH_SYMBOL
+#cmakedefine HAVE_STD_FOPEN
+#cmakedefine HAVE_TM_SEC
+#cmakedefine HAVE_TM_NO_SUCH_MEMBER
+#cmakedefine C_COMPILES
+#cmakedefine C_FAILS
+#cmakedefine CXX_COMPILES
+#cmakedefine HAVE_NO_SUCH_LIBRARY
+#cmakedefine HAVE_NO_SUCH_VARIABLE
+#cmakedefine HAVE_SYS_TYPES_H
+#cmakedefine HAVE_STDINT_H
+#cmakedefine HAVE_STDDEF_H
+#define SIZEOF_INT @SIZEOF_INT@
+#define HAVE_SIZEOF_INT "@HAVE_SIZEOF_INT@"
+#cmakedefine SIZEOF_LONG_LONG ${SIZEOF_LONG_LONG}
+#cmakedefine SIZEOF_INT64_T @SIZEOF_INT64_T@
+#cmakedefine SIZEOF_BOOL @SIZEOF_BOOL@
+#cmakedefine SIZEOF_NO_SUCH_TYPE @SIZEOF_NO_SUCH_TYPE@
+#define HAVE_SIZEOF_NO_SUCH_TYPE "@HAVE_SIZEOF_NO_SUCH_TYPE@"
+#cmakedefine01 HAVE_SIZEOF_NO_SUCH_TYPE
+#cmakedefine01 WORDS_BIGENDIAN
+#cmakedefine HAVE_LIBRARY_FUNCTION
+#cmakedefine HAVE_SEEK_SET_GATE_OPEN
+#cmakedefine HAVE_SEEK_SET_GATE_SHUT
+#cmakedefine HAVE_SEEK_SET_GATE_NEGATED

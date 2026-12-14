@@ -7,10 +7,13 @@ license(
     text = "LICENSE.cmake",
 )
 
-# For the check targets that compile the CMake test programs in cmake_checks.bzl.
+# For the check targets that compile the CMake test programs in cmake_checks.bzl, the mode's tests included.
 package_metadata(
     name = "cmake_package_metadata",
     attributes = [":cmake_license"],
     purl = "pkg:github/Kitware/CMake",
-    visibility = ["//:__pkg__"],
+    visibility = [
+        "//:__pkg__",
+        "//autoconf/tests/cmake:__pkg__",
+    ],
 )

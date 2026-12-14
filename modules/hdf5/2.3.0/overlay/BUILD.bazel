@@ -69,7 +69,10 @@ autoconf_package_info(
     package_tarname = "hdf5",
     package_url = "https://www.hdfgroup.org",
     strip_bcr_version = True,
-    visibility = ["//src:__pkg__"],
+    visibility = [
+        "//autoconf/tests/cmake:__pkg__",
+        "//src:__pkg__",
+    ],
 )
 
 # CMAKE_REQUIRED_FLAGS, which every check compiles with, the HDFTests.c programs included. Both drivers take `-D`.

@@ -41,9 +41,10 @@ autoconf(
 
 load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
-# The test programs below are CMake 3.28's, from its Modules/ directory:
-# Copyright 2000-2023 Kitware, Inc. and Contributors, under the OSI-approved
-# BSD 3-Clause License (https://cmake.org/licensing).
+# The test programs below are CMake 3.28's, from its Modules/ directory.
+# Copyright 2000-2023 Kitware, Inc. and Contributors. Distributed under the
+# OSI-approved BSD 3-Clause License: see the accompanying file LICENSE.cmake
+# for its conditions and disclaimer, or https://cmake.org/licensing.
 
 def _language(language):
     if language not in ("c", "cpp"):
