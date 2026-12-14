@@ -1,3 +1,10 @@
+# This branch, ci-probe/libexpat-2.11.0-r2-bazel8, is one commit on ci-probe/libexpat-2.11.0-r2
+# (30d9987a) that changes only this file. The entry's presubmit.yml names Bazel 8.x, which no run
+# of this probe had: it adds 8.9.0, the newest Bazel 8 release on 2026-12-14, on Windows (cl.exe,
+# fastbuild and opt), macOS on Apple Silicon, Linux x86_64 and Arm, and each of the 7 users rows
+# again on 8.9.0, with the graph each fresh consumer must resolve there (measured on Linux). Every
+# other row, check and expectation is the parent's, as described below.
+#
 # This branch, ci-probe/libexpat-2.11.0-r2, runs every row again, at the fork's new
 # libexpat-2.11.0-r2 head (177a8a98): libexpat@2.11.0, then upstream's xmlwf program, on the same
 # base 9cb16956. Against the old head (a7079e8c, five commits) its MODULE.bazel files, the floors,
@@ -88,7 +95,7 @@
 # The branch runs only on a push to a branch named ci-probe/libexpat-2.11.0-r2*, uses no secret, and
 # its token can only read. Its one action from outside is GitHub's own upload-artifact, pinned by
 # commit, which keeps each row's action listing and the checks' output as a run artifact.
-name: libexpat 2.11.0 probe at libexpat-2.11.0-r2 (every row; Bazel 7.4.0, 9.3.3, 10.0.0rc4; users)
+name: libexpat 2.11.0 probe at libexpat-2.11.0-r2 (every row; Bazel 7.4.0, 8.9.0, 9.3.3, 10.0.0rc4; users)
 
 on:
   push:
@@ -153,6 +160,14 @@ jobs:
           - { os: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "7.4.0", mode: fastbuild }
           - { os: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "9.3.3", mode: fastbuild }
           - { os: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "10.0.0rc4", mode: fastbuild }
+          # The presubmit's 8.x: 8.9.0, the newest Bazel 8 release on 2026-12-14, as the rows above run
+          # 9.3.3: Windows cl.exe in both modes, macOS arm64, Linux x86_64 (the presubmit's debian and
+          # ubuntu platforms) and Linux Arm.
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "8.9.0", mode: fastbuild }
+          - { os: windows, runner: windows-latest, arch: x86_64, bazel: "8.9.0", mode: opt }
+          - { os: macos_arm64, runner: macos-latest, arch: arm64, bazel: "8.9.0", mode: fastbuild }
+          - { os: linux_x86_64, runner: ubuntu-24.04, arch: x86_64, bazel: "8.9.0", mode: fastbuild }
+          - { os: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "8.9.0", mode: fastbuild }
     defaults:
       run:
         shell: bash
@@ -231,10 +246,11 @@ jobs:
           [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
           # What the graph must resolve, measured on Linux for the pinned commit with only
           # bazel_dep(libexpat) in the root: rules_cc_autoconf at its floor, and rules_cc, platforms
-          # and package_metadata where rules_cc_autoconf 0.26.0 (7.4.0) or Bazel's own bazel_tools
-          # (9.3.3, 10.0.0rc4) lift them. libexpat's own floors for those (0.0.10, 0.0.9) are moot.
+          # and package_metadata where rules_cc_autoconf 0.26.0 (7.4.0, 8.9.0) or Bazel's own
+          # bazel_tools (9.3.3, 10.0.0rc4) lift them. libexpat's own floors for those (0.0.10, 0.0.9) are moot.
           case "$BL" in
             7.4.0) RCC=0.2.4 ;;
+            8.9.0) RCC=0.2.4 ;;
             9.3.3) RCC=0.2.17 ;;
             10.0.0rc4) RCC=0.2.25 ;;
             *) echo "::error::no expected graph for Bazel $BL"; exit 1 ;;
@@ -965,7 +981,8 @@ jobs:
 
   # The registry's five libexpat users, each at its newest version in the pinned registry, built
   # against libexpat 2.11.0 with the targets, test module and flags of its own presubmit, on Bazel
-  # 9.3.3, which every one of their presubmits runs. Each asks for 2.7.1 or 2.7.1.bcr.1. A "dep" row
+  # 9.3.3, which every one of their presubmits runs, and on 8.9.0, the 8.x that every one of their
+  # presubmits names. Each asks for 2.7.1 or 2.7.1.bcr.1. A "dep" row
   # builds the presubmit's build targets from a root module that adds bazel_dep(libexpat 2.11.0); a
   # "module" row runs the presubmit's bcr_test_module in the user's own source with libexpat set to
   # 2.11.0 (users.sh says how). exempi and git have only a test module. git's flags are its
@@ -991,6 +1008,15 @@ jobs:
           - { user: wayland, version: "1.24.0.bcr.1", bazel: "9.3.3", kind: dep, module_path: "", targets: "@wayland//:wayland_client @wayland//:wayland_cursor @wayland//:wayland_egl @wayland//:wayland_server", tests: "", flags: "", shell: "" }
           - { user: wayland, version: "1.24.0.bcr.1", bazel: "9.3.3", kind: module, module_path: "tests", targets: "//...", tests: "//...", flags: "", shell: "" }
           - { user: git, version: "2.55.0.bcr.1", bazel: "9.3.3", kind: module, module_path: ".", targets: "", tests: "//...", flags: "--incompatible_strict_action_env --@curl//:ssl_lib=openssl", shell: "chmod +x t/bazel-test-wrapper.sh", image: "gcr.io/bazel-public/ubuntu2204@sha256:fb2ce7e6b5f2f91189ba0a8ad4ab6ef0dae06fdbfb5c68c12a1f9158b52990d9", image_os: "ubuntu 22.04" }
+          # The same rows on 8.9.0, the newest Bazel 8 release on 2026-12-14: the module's own presubmit
+          # names 8.x, and so does every one of these users' presubmits.
+          - { user: exempi, version: "2.6.6", bazel: "8.9.0", kind: module, module_path: ".", targets: "//...", tests: "//...", flags: "", shell: "" }
+          - { user: fontconfig, version: "2.16.0", bazel: "8.9.0", kind: dep, module_path: "", targets: "@fontconfig//:fontconfig", tests: "", flags: "", shell: "" }
+          - { user: fontconfig, version: "2.16.0", bazel: "8.9.0", kind: module, module_path: "tests", targets: "", tests: "//:smoke", flags: "", shell: "" }
+          - { user: teckit, version: "2.5.12.bcr.1", bazel: "8.9.0", kind: dep, module_path: "", targets: "@teckit//...", tests: "", flags: "", shell: "" }
+          - { user: wayland, version: "1.24.0.bcr.1", bazel: "8.9.0", kind: dep, module_path: "", targets: "@wayland//:wayland_client @wayland//:wayland_cursor @wayland//:wayland_egl @wayland//:wayland_server", tests: "", flags: "", shell: "" }
+          - { user: wayland, version: "1.24.0.bcr.1", bazel: "8.9.0", kind: module, module_path: "tests", targets: "//...", tests: "//...", flags: "", shell: "" }
+          - { user: git, version: "2.55.0.bcr.1", bazel: "8.9.0", kind: module, module_path: ".", targets: "", tests: "//...", flags: "--incompatible_strict_action_env --@curl//:ssl_lib=openssl", shell: "chmod +x t/bazel-test-wrapper.sh", image: "gcr.io/bazel-public/ubuntu2204@sha256:fb2ce7e6b5f2f91189ba0a8ad4ab6ef0dae06fdbfb5c68c12a1f9158b52990d9", image_os: "ubuntu 22.04" }
     defaults:
       run:
         shell: bash
