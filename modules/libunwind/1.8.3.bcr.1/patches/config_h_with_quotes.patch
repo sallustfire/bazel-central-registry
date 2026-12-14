@@ -1,0 +1,36 @@
+diff --git a/src/coredump/_UCD_internal.h b/src/coredump/_UCD_internal.h
+--- a/src/coredump/_UCD_internal.h
++++ b/src/coredump/_UCD_internal.h
+@@ -25,7 +25,7 @@
+ #define _UCD_internal_h
+ 
+ #ifdef HAVE_CONFIG_H
+-#include <config.h>
++#include "config.h"
+ #endif
+ 
+ #ifdef HAVE_SYS_TYPES_H
+diff --git a/src/ptrace/_UPT_internal.h b/src/ptrace/_UPT_internal.h
+--- a/src/ptrace/_UPT_internal.h
++++ b/src/ptrace/_UPT_internal.h
+@@ -27,7 +27,7 @@
+ #define _UPT_internal_h
+ 
+ #ifdef HAVE_CONFIG_H
+-#include <config.h>
++#include "config.h"
+ #endif
+ 
+ #ifdef HAVE_SYS_TYPES_H
+diff --git a/src/x86_64/Ginit.c b/src/x86_64/Ginit.c
+--- a/src/x86_64/Ginit.c
++++ b/src/x86_64/Ginit.c
+@@ -28,7 +28,7 @@
+ 
+ #include "libunwind_i.h"
+ #ifdef HAVE_CONFIG_H
+-#include <config.h>
++#include "config.h"
+ #endif
+ 
+ #include <errno.h>
