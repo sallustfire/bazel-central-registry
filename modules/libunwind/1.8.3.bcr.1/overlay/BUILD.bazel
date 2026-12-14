@@ -628,10 +628,13 @@ cc_test(
     ],
 )
 
+# Built without UNW_LOCAL_ONLY, as upstream builds it: it then calls the
+# generic unw_* functions (_U<arch>_*), whose unw_step checks stack addresses
+# as it unwinds. On aarch64 and arm the local-only ones (_UL<arch>_*) read the
+# stack directly, and crash on the stack page this test makes unreadable.
 cc_test(
     name = "mem_validate_test",
     srcs = ["tests/Ltest-mem-validate.c"],
-    local_defines = ["UNW_LOCAL_ONLY"],
     deps = [
         ":unwind",
         ":unwind_test_helpers",
