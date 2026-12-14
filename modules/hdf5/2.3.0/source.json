@@ -3,10 +3,23 @@
     "strip_prefix": "hdf5-2.3.0",
     "url": "https://github.com/HDFGroup/hdf5/releases/download/2.3.0/hdf5-2.3.0.tar.gz",
     "overlay": {
-        "BUILD.bazel": "sha256-F/IC8HmfPO+uSy4PaD9sY3wHpgFvL5Ia6B4eL/mWWPg=",
-        "MODULE.bazel": "sha256-7XLI0uw2e+jbmHslJJ4LK5Z8GTgvz9EWm8XyQ4amz8E=",
+        "BUILD.bazel": "sha256-HSMt78aD2JjiTzdBP5FHNKzqa1kcgJkpN+tOWrlEATM=",
+        "MODULE.bazel": "sha256-h/aAOVTSz4vRDjmc+A7pGpBjzuwXWzG1JgSScfSwUXM=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
-        "src/BUILD.bazel": "sha256-PDurN6V6a3/dwUaRRMjE2Bz70CYlC6rGw1W8nGx+RSQ=",
+        "autoconf/BUILD.bazel": "sha256-JZdjoXB6GbXky7R4Mgx3guxzrLf3zAv2WynWqLa2L3Y=",
+        "autoconf/LICENSE.cmake": "sha256-Gwxk67Je2oL/DVeX//kPF20raAtrh+Bf14vBAEiMe8U=",
+        "autoconf/cmake_checks.bzl": "sha256-95XXCbw03wcSfTojwXnX2JAVtNVDcH/tIG0pTncgLOU=",
+        "autoconf/cmake_configure_file.bzl": "sha256-sdE1tGg55JU0MAuh0+/b2EhJ3O89pTbFnUWnXe/raiw=",
+        "autoconf/private/cmake/BUILD.bazel": "sha256-tcR11Avv4MJT+W2Yu8WfRluEujJ6VZ9SLYxbk+5WaXI=",
+        "autoconf/private/cmake/configure.cc": "sha256-o4zwXhEAzrwFicKuHz0r33Ft933i59xXJKZ5pFlUseI=",
+        "autoconf/private/cmake/configure.h": "sha256-ULpK3ZzmcYrJXrCcY7q9jIyT/ah7/O3SkmOYcsgT9Ks=",
+        "autoconf/private/cmake/configure_test.cc": "sha256-zkRScG7cvwWZgUD3MzFjfvqlrQ6RBi29EhY/sGq1Gu0=",
+        "autoconf/private/cmake/main.cc": "sha256-2W+vOicnCpWQqPNI2Hffy/GCONyto1K0XwzF/Mtcz2E=",
+        "autoconf/private/cmake/variables.cc": "sha256-iKNYl9vV3YF7eD9GSXT3ERm7MLabaJbpLAba43JpapY=",
+        "autoconf/private/cmake/variables.h": "sha256-ByqQYA1wl5AAl/OB+YQdn5RWQLRB8v+BWmQOc29c8U4=",
+        "autoconf/private/cmake/variables_test.cc": "sha256-3/OZIbaFSO/6TYIcfXHZ8M21WBHKtoFty9zMQe5zd3w=",
+        "config/BUILD.bazel": "sha256-Q/buzhD4tuPcwNP0OHRnidLWgepxS9KlnBaMBz9HElA=",
+        "src/BUILD.bazel": "sha256-CTQScuYA/ITQOf6ywdxPtIMYrJTtjCykv0tEdiyXZVc=",
         "src/LICENSE.uthash": "sha256-tJZ73GwwEgwtnFl9UHIoD3SZ+Q3lahWl/0bncMVv/0U="
     }
 }

@@ -1,0 +1,12 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+# HDF5's own configure test programs. The checks of //:config compile them with `#include "config/HDFTests.c"` behind
+# the `-D<TEST>` HDF5's CMake code passes, so the files themselves are read at build time, never a copy.
+cc_library(
+    name = "test_programs",
+    textual_hdrs = [
+        "ConversionTests.c",
+        "HDFTests.c",
+    ],
+    visibility = ["//:__pkg__"],
+)

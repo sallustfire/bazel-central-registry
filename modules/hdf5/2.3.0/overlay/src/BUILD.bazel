@@ -1,6 +1,9 @@
 load("@package_metadata//licenses/rules:license.bzl", "license")
 load("@package_metadata//licenses/rules:license_kind.bzl", "license_kind")
 load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
+load("//autoconf:cmake_configure_file.bzl", "cmake_configure_file")
 
 license(
     name = "uthash_license",
@@ -37,4 +40,87 @@ package_metadata(
     name = "mingwex_gettimeofday_package_metadata",
     attributes = [":mingwex_gettimeofday_license"],
     purl = "pkg:generic/mingwex#gettimeofday.c",
+)
+
+# configure_file (H5pubconf.h.in H5pubconf.h @ONLY) in src/CMakeLists.txt.
+cmake_configure_file(
+    name = "H5pubconf_h",
+    out = "H5pubconf.h",
+    at_only = True,
+    template = "H5pubconf.h.in",
+    # //:package_info stores C string literals; CMake sets the bare text.
+    unquote = [
+        "HDF5_PACKAGE",
+        "HDF5_PACKAGE_BUGREPORT",
+        "HDF5_PACKAGE_NAME",
+        "HDF5_PACKAGE_STRING",
+        "HDF5_PACKAGE_TARNAME",
+        "HDF5_PACKAGE_URL",
+        "HDF5_PACKAGE_VERSION_STRING",
+    ],
+    deps = [
+        "//:config",
+        "//:package_info",
+    ],
+)
+
+# What H5build_settings.c reports of a default CMake configure: the options at upstream's defaults, and the target's
+# system name. What describes the build host and its toolchain (date, host, generator, install prefix, compilers,
+# flags, archiver, libraries) is left empty, as Bazel's toolchain decides it; the byte order is empty in upstream's
+# own output too. Tools are reported off, since this module builds none.
+autoconf(
+    name = "build_settings",
+    checks = [
+        checks.AC_DEFINE(name, value)
+        for name, value in [
+            ("HDF5_ENABLE_SYMBOLS", "OFF"),
+            ("HDF5_ENABLE_ASSERTS", "OFF"),
+            ("HDF5_ENABLE_PROFILING", "OFF"),
+            ("HDF5_ENABLE_OPTIMIZATION", "OFF"),
+            ("BUILD_STATIC_EXECS", "OFF"),
+            ("H5_ENABLE_SHARED_LIB", "YES"),
+            ("H5_ENABLE_STATIC_LIB", "YES"),
+            ("HDF5_BUILD_FORTRAN", "OFF"),
+            ("H5_FORTRAN_SHARED_LIB", "NO"),
+            ("H5_FORTRAN_STATIC_LIB", "NO"),
+            ("HDF5_BUILD_CPP_LIB", "OFF"),
+            ("H5_CPP_SHARED_LIB", "NO"),
+            ("H5_CPP_STATIC_LIB", "NO"),
+            ("HDF5_BUILD_JAVA", "OFF"),
+            ("HDF5_ENABLE_PARALLEL", "OFF"),
+            ("HDF5_BUILD_HL_LIB", "ON"),
+            ("HDF5_DIMENSION_SCALES_NEW_REF", "OFF"),
+            ("BUILD_TESTING", "ON"),
+            ("HDF5_BUILD_TOOLS", "OFF"),
+            ("HDF5_ENABLE_THREADSAFE", "OFF"),
+            ("HDF5_ENABLE_CONCURRENCY", "OFF"),
+            ("HDF5_DEFAULT_API_VERSION", "v200"),
+            ("HDF5_ENABLE_DEPRECATED_SYMBOLS", "ON"),
+            ("HDF5_ENABLE_NONSTANDARD_FEATURE_FLOAT16", "ON"),
+            ("HDF5_ENABLE_TRACE", "OFF"),
+            ("HDF5_ENABLE_USING_MEMCHECKER", "OFF"),
+            ("HDF5_FILE_LOCKING_SETTING", "best-effort"),
+            ("HDF5_STRICT_FORMAT_CHECKS", "OFF"),
+        ]
+    ] + select({
+        "@platforms//os:linux": [checks.AC_DEFINE("CMAKE_SYSTEM_NAME", "Linux")],
+        "@platforms//os:macos": [checks.AC_DEFINE("CMAKE_SYSTEM_NAME", "Darwin")],
+        "@platforms//os:windows": [checks.AC_DEFINE("CMAKE_SYSTEM_NAME", "Windows")],
+        "//conditions:default": [],
+    }),
+)
+
+# configure_file (H5build_settings.cmake.c.in H5build_settings.c ESCAPE_QUOTES @ONLY) in src/CMakeLists.txt.
+cmake_configure_file(
+    name = "H5build_settings_c",
+    out = "H5build_settings.c",
+    at_only = True,
+    escape_quotes = True,
+    template = "H5build_settings.cmake.c.in",
+    unquote = ["HDF5_PACKAGE_VERSION_STRING"],
+    deps = [
+        ":build_settings",
+        "//:config",
+        "//:package_info",
+    ],
 )
