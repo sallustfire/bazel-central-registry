@@ -21,8 +21,10 @@ cc_library(
     ],
     hdrs = ["//include:headers"],
     copts = select({
-        "@rules_cc//cc/compiler:clang-cl": [],
-        "@rules_cc//cc/compiler:msvc-cl": [],
+        # CMakeLists.txt's, for Microsoft's compiler: sources are read as UTF-8 whatever the build
+        # machine's code page.
+        "@rules_cc//cc/compiler:clang-cl": ["/utf-8"],
+        "@rules_cc//cc/compiler:msvc-cl": ["/utf-8"],
         # configure adds it wherever the compiler accepts it (upstream issue 1983).
         "//conditions:default": ["-fno-strict-aliasing"],
     }) + [
@@ -54,7 +56,18 @@ cc_library(
         "@libxml2",
         "@libzip",
     ],
-    local_defines = ["HAVE_CONFIG_H"],
+    # dreg.c's registry calls. CMake links this library by default for Microsoft's compiler.
+    linkopts = select({
+        "@rules_cc//cc/compiler:clang-cl": ["advapi32.lib"],
+        "@rules_cc//cc/compiler:msvc-cl": ["advapi32.lib"],
+        "//conditions:default": [],
+    }),
+    local_defines = ["HAVE_CONFIG_H"] + select({
+        # CMakeLists.txt's, for Microsoft's compiler.
+        "@rules_cc//cc/compiler:clang-cl": ["_CRT_SECURE_NO_WARNINGS"],
+        "@rules_cc//cc/compiler:msvc-cl": ["_CRT_SECURE_NO_WARNINGS"],
+        "//conditions:default": [],
+    }),
     # Serves include_HEADERS as <netcdf.h> and the like.
     strip_include_prefix = "/include",
     visibility = ["//visibility:public"],

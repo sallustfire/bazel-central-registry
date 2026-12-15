@@ -180,7 +180,14 @@ autoconf(
         "sysconf",
         "mmap",
         "mremap",
-    ]) + [
+    ]) + select({
+        # CMakeLists.txt checks for it and configure doesn't; config_msvc.h.in carries the slot,
+        # which only config.h.cmake.in has. libsrc/posixio.c sizes files with it where it is
+        # defined, and with fstat otherwise.
+        "@rules_cc//cc/compiler:clang-cl": [checks.AC_CHECK_FUNC("_filelengthi64", define = "HAVE_FILE_LENGTH_I64")],
+        "@rules_cc//cc/compiler:msvc-cl": [checks.AC_CHECK_FUNC("_filelengthi64", define = "HAVE_FILE_LENGTH_I64")],
+        "//conditions:default": [],
+    }) + [
         checks.AC_TRY_COMPILE(
             name = "havemapanon",
             code = utils.AC_LANG_PROGRAM(
@@ -331,7 +338,13 @@ autoconf(
             "WORDS_BIGENDIAN",
             requires = ["ac_cv_c_bigendian_param_h_big || ac_cv_c_bigendian_limits_h_big"],
         ),
-    ] + macros.AC_CHECK_TYPES(["mode_t"]) + [
+    ] + macros.AC_CHECK_TYPES(["mode_t"]) + select({
+        # CMakeLists.txt defines it for Microsoft's compiler, and libdispatch/dreg.c is built where
+        # it is.
+        "@rules_cc//cc/compiler:clang-cl": [checks.AC_DEFINE("REGEDIT", 1)],
+        "@rules_cc//cc/compiler:msvc-cl": [checks.AC_DEFINE("REGEDIT", 1)],
+        "//conditions:default": [],
+    }) + [
         checks.AC_CHECK_SIZEOF(
             "short",
             define = "SIZEOF_SHORT",
@@ -356,16 +369,24 @@ autoconf(
             "double",
             define = "SIZEOF_DOUBLE",
         ),
+    ] + select({
+        # config_msvc.h.in makes off_t __int64 there, and CMakeLists.txt gives SIZEOF_OFF_T that
+        # type's size.
+        "@rules_cc//cc/compiler:clang-cl": [checks.AC_CHECK_SIZEOF("__int64", define = "SIZEOF_OFF_T")],
+        "@rules_cc//cc/compiler:msvc-cl": [checks.AC_CHECK_SIZEOF("__int64", define = "SIZEOF_OFF_T")],
         # configure measures off_t with AC_SYS_LARGEFILE's define already in force. Each option it
         # tries widens off_t only where its probe above would choose that option.
-        checks.AC_CHECK_SIZEOF(
-            "off_t",
-            copts = [
-                "-D_FILE_OFFSET_BITS=64",
-                "-D_LARGE_FILES=1",
-            ],
-            define = "SIZEOF_OFF_T",
-        ),
+        "//conditions:default": [
+            checks.AC_CHECK_SIZEOF(
+                "off_t",
+                copts = [
+                    "-D_FILE_OFFSET_BITS=64",
+                    "-D_LARGE_FILES=1",
+                ],
+                define = "SIZEOF_OFF_T",
+            ),
+        ],
+    }) + [
         checks.AC_CHECK_SIZEOF(
             "size_t",
             define = "SIZEOF_SIZE_T",
@@ -538,6 +559,20 @@ autoconf(
     deps = [":package_info"],
 )
 
+# config.h.cmake.in, the template of upstream's CMake build, opens with a block for Microsoft's
+# compiler that config.h.in lacks. config_msvc.h.in is config.h.in's first line, that block verbatim
+# (guarded by _MSC_VER itself), and config.h.cmake.in's HAVE_FILE_LENGTH_I64 slot as an #undef. Both
+# copies of config.h take it, or the sources that include each would disagree on off_t.
+_MSVC_BLOCK = select({
+    "@rules_cc//cc/compiler:clang-cl": {
+        "/* config.h.in.  Generated from configure.ac by autoheader.  */": "config_msvc.h.in",
+    },
+    "@rules_cc//cc/compiler:msvc-cl": {
+        "/* config.h.in.  Generated from configure.ac by autoheader.  */": "config_msvc.h.in",
+    },
+    "//conditions:default": {},
+})
+
 # HAZARD: configure's build puts config.h in the top build directory, which most sources reach as
 # "config.h" and some as <config.h>. Every dependency adds its repository's root to the quote search
 # path, and libxml2's module serves a config.h of its own from there; this repository's root comes
@@ -547,6 +582,7 @@ autoconf(
 autoconf_hdr(
     name = "config_h",
     out = "config.h",
+    inlines = _MSVC_BLOCK,
     template = "config.h.in",
     # Test scripts read it from the top of the tree.
     visibility = [
@@ -567,6 +603,7 @@ autoconf_hdr(
 autoconf_hdr(
     name = "private_config_h",
     out = "private/config.h",
+    inlines = _MSVC_BLOCK,
     template = "config.h.in",
     deps = [":configure"],
 )
