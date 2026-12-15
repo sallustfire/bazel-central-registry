@@ -1,0 +1,266 @@
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
+load("//:case_check.bzl", "case_check")
+load("//autoconf:cmake_checks.bzl", "cmake_checks")
+load("//autoconf:cmake_configure_file.bzl", "cmake_configure_file")
+
+# Tests of the CMake mode: each template is rendered from these targets and compared with CMake 3.28.3's own
+# configure_file() output for the same values and checks (golden/CMakeLists.txt, golden/regenerate.sh).
+
+# The checks compile CMake's test programs (cmake_checks.bzl).
+_CMAKE_LICENSES = [
+    "//:package_metadata",
+    "//autoconf:cmake_package_metadata",
+]
+
+# Values as a CMake script would set() them.
+autoconf(
+    name = "values",
+    checks = [
+        checks.AC_DEFINE("PROJECT_NAME", "cmake mode"),
+        checks.AC_DEFINE("PROJECT_VERSION_MAJOR", 2),
+        checks.AC_DEFINE("EMPTY", ""),
+        checks.AC_DEFINE("OFF_WORD", "OFF"),
+        checks.AC_DEFINE("NO_WORD", "no"),
+        checks.AC_DEFINE("ZERO_STRING", "0"),
+        checks.AC_DEFINE("NOTFOUND_WORD", "LIB-NOTFOUND"),
+        checks.AC_DEFINE("NOTFOUND_LOWER", "lib-notfound"),
+        checks.AC_DEFINE("Y_WORD", "Y"),
+        checks.AC_DEFINE("BOOL_TRUE", True),
+        checks.AC_DEFINE("BOOL_FALSE", False),
+        checks.AC_DEFINE("QUOTED", "say \"hi\" \\ there"),
+        checks.AC_DEFINE("BOTH", "from the define"),
+        checks.AC_SUBST("BOTH", "from the substitution"),
+        checks.AC_SUBST("SUBST_ONLY", "substituted"),
+        checks.AC_DEFINE("AT_IN_VALUE", "@PROJECT_NAME@"),
+        checks.AC_DEFINE("NAME_2", "nested"),
+        # Unset: a condition that fails with no value for the false case.
+        checks.AC_DEFINE("NOT_SET", condition = "PROJECT_NAME==other", if_false = None),
+    ],
+)
+
+cmake_configure_file(
+    name = "semantics",
+    out = "semantics.h",
+    template = "semantics.h.in",
+    deps = [":values"],
+)
+
+cmake_configure_file(
+    name = "semantics_at_only",
+    out = "semantics_at_only.h",
+    at_only = True,
+    template = "semantics.h.in",
+    deps = [":values"],
+)
+
+cmake_configure_file(
+    name = "semantics_escape_quotes",
+    out = "semantics_escape_quotes.h",
+    escape_quotes = True,
+    template = "semantics.h.in",
+    deps = [":values"],
+)
+
+# HDF5's own package values, which autoconf_package_info stores as C string literals: PACKAGE_NAME is "HDF5".
+cmake_configure_file(
+    name = "package_quoted",
+    out = "package_quoted.h",
+    template = "package.h.in",
+    deps = ["//:package_info"],
+)
+
+cmake_configure_file(
+    name = "package",
+    out = "package.h",
+    template = "package.h.in",
+    unquote = [
+        "PACKAGE_NAME",
+        "PACKAGE_STRING",
+        "PACKAGE_VERSION",
+    ],
+    deps = ["//:package_info"],
+)
+
+# Checks whose results agree with CMake's on every platform the module supports, but for one under MinGW-w64 (below).
+# Each helper has a case that passes.
+autoconf(
+    name = "probes",
+    applicable_licenses = _CMAKE_LICENSES,
+    checks = cmake_checks.check_include_file("stdio.h", "HAVE_STDIO_H") +
+             cmake_checks.check_include_file("cmake_no_such_header.h", "HAVE_NO_SUCH_H") +
+             cmake_checks.check_include_files(["stdio.h", "stdlib.h"], "HAVE_STDIO_AND_STDLIB_H") +
+             cmake_checks.check_include_file_cxx("cstdio", "HAVE_CSTDIO") +
+             cmake_checks.check_function_exists("fopen", "HAVE_FOPEN") +
+             cmake_checks.check_function_exists("cmake_no_such_function", "HAVE_NO_SUCH_FUNCTION") +
+             cmake_checks.check_symbol_exists("SEEK_SET", ["stdio.h"], "HAVE_SEEK_SET") +
+             cmake_checks.check_symbol_exists("fopen", ["stdio.h"], "HAVE_FOPEN_SYMBOL") +
+             cmake_checks.check_symbol_exists("cmake_no_such_symbol", ["stdio.h"], "HAVE_NO_SUCH_SYMBOL") +
+             cmake_checks.check_cxx_symbol_exists("std::fopen", ["cstdio"], "HAVE_STD_FOPEN") +
+             cmake_checks.check_struct_has_member("struct tm", "tm_sec", ["time.h"], "HAVE_TM_SEC") +
+             cmake_checks.check_struct_has_member("struct tm", "tm_no_such_member", ["time.h"], "HAVE_TM_NO_SUCH_MEMBER") +
+             cmake_checks.check_c_source_compiles("int main(void) { return 0; }\n", "C_COMPILES") +
+             cmake_checks.check_c_source_compiles("#error fails\nint main(void) { return 0; }\n", "C_FAILS") +
+             cmake_checks.check_cxx_source_compiles(
+                 "#include <vector>\nint main() { std::vector<int> v; return (int)v.size(); }\n",
+                 "CXX_COMPILES",
+             ) +
+             cmake_checks.check_library_exists("cmake_no_such_library", "main", "", "HAVE_NO_SUCH_LIBRARY") +
+             # A library every toolchain has: the maths library, or kernel32 on Windows.
+             select({
+                 "@platforms//os:windows": cmake_checks.check_library_exists("kernel32", "GetTickCount", "", "HAVE_LIBRARY_FUNCTION"),
+                 "//conditions:default": cmake_checks.check_library_exists("m", "cos", "", "HAVE_LIBRARY_FUNCTION"),
+             }) +
+             cmake_checks.check_variable_exists("cmake_no_such_variable", "HAVE_NO_SUCH_VARIABLE") +
+             cmake_checks.check_type_size("int", "SIZEOF_INT") +
+             cmake_checks.check_type_size("long long", "SIZEOF_LONG_LONG") +
+             cmake_checks.check_type_size("int64_t", "SIZEOF_INT64_T") +
+             cmake_checks.check_type_size("bool", "SIZEOF_BOOL", extra_include_files = ["stdbool.h"]) +
+             cmake_checks.check_type_size("cmake_no_such_type", "SIZEOF_NO_SUCH_TYPE") +
+             cmake_checks.test_big_endian("WORDS_BIGENDIAN") +
+             # A check that would pass, run only where an earlier result says so (`if(...)` in CMake).
+             cmake_checks.check_symbol_exists("SEEK_SET", ["stdio.h"], "HAVE_SEEK_SET_GATE_OPEN", requires = ["HAVE_STDIO_H"]) +
+             cmake_checks.check_symbol_exists("SEEK_SET", ["stdio.h"], "HAVE_SEEK_SET_GATE_SHUT", requires = ["HAVE_NO_SUCH_H"]) +
+             cmake_checks.check_symbol_exists("SEEK_SET", ["stdio.h"], "HAVE_SEEK_SET_GATE_NEGATED", requires = ["!HAVE_NO_SUCH_H"]),
+)
+
+cmake_configure_file(
+    name = "probes_h",
+    out = "probes.h",
+    template = "probes.h.in",
+    deps = [":probes"],
+)
+
+# What CMAKE_REQUIRED_LIBRARIES and CMAKE_REQUIRED_INCLUDES give the checks below.
+cc_library(
+    name = "inputs",
+    srcs = ["cmake_mode_variable.c"],
+    hdrs = [
+        "cmake_mode_first.h",
+        "cmake_mode_second.h",
+    ],
+    includes = ["."],
+)
+
+autoconf(
+    name = "linked",
+    applicable_licenses = _CMAKE_LICENSES,
+    cc_deps = [":inputs"],
+    checks = cmake_checks.check_variable_exists("cmake_mode_variable", "HAVE_MODE_VARIABLE") +
+             cmake_checks.check_include_files(["cmake_mode_first.h", "cmake_mode_second.h"], "HAVE_FIRST_AND_SECOND_H") +
+             cmake_checks.check_include_files(["cmake_mode_second.h", "cmake_mode_first.h"], "HAVE_SECOND_AND_FIRST_H") +
+             cmake_checks.check_include_file("cmake_mode_second.h", "HAVE_SECOND_H"),
+    deps = [":probes"],
+)
+
+# The template reads results one and two `deps` below the target it is given.
+autoconf(
+    name = "chain",
+    checks = [checks.AC_DEFINE("CHAIN_TOP", "top")],
+    deps = [":linked"],
+)
+
+cmake_configure_file(
+    name = "linked_h",
+    out = "linked.h",
+    template = "linked.h.in",
+    deps = [":chain"],
+)
+
+# FindThreads finds POSIX threads in libc on the Linux and macOS versions the module supports. Windows threads are
+# not covered by find_threads.
+_NOT_WINDOWS = select({
+    "@platforms//os:windows": ["@platforms//:incompatible"],
+    "//conditions:default": [],
+})
+
+autoconf(
+    name = "threads",
+    applicable_licenses = _CMAKE_LICENSES,
+    checks = cmake_checks.find_threads(prefer_pthread_flag = True),
+    target_compatible_with = _NOT_WINDOWS,
+)
+
+cmake_configure_file(
+    name = "threads_h",
+    out = "threads.h",
+    target_compatible_with = _NOT_WINDOWS,
+    template = "threads.h.in",
+    deps = [":threads"],
+)
+
+# Under MinGW-w64 one check reads "no" where CMake reads "yes", for reasons in rules_cc_autoconf's C++ link step, not
+# in the check. There probes_test compares with CMake's golden less exactly that line, so it passes now and goes red
+# once rules_cc_autoconf links C++ as CMake does; then drop the arm.
+# - CXX_COMPILES, with Bazel's own MinGW-w64 GCC toolchain: rules_cc_autoconf puts the toolchain's -lstdc++ ahead of
+#   the program's object file, and GNU ld then never takes the C++ runtime's symbols from that archive.
+# - CXX_COMPILES, with the llvm module's clang for Windows: that toolchain gives each link its libc++ as an input of the
+#   action, which rules_cc_autoconf's link command leaves out.
+# Both still hold in rules_cc_autoconf 0.39.0. HAVE_LIBRARY_FUNCTION, which read "no" with that clang before 0.35.0
+# (check_library_exists compiled and linked in one command, with the toolchain's compile flags), agrees from 0.35.0 on,
+# the module's floor.
+config_setting(
+    name = "mingw_gcc",
+    flag_values = {"@rules_cc//cc/compiler:compiler": "mingw-gcc"},
+)
+
+config_setting(
+    name = "windows_clang",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {"@rules_cc//cc/compiler:compiler": "clang"},
+)
+
+expand_template(
+    name = "probes_mingw",
+    out = "mingw/probes.h",
+    substitutions = {"#define CXX_COMPILES\n": "/* #undef CXX_COMPILES */\n"},
+    template = "golden/probes.h",
+)
+
+_EXPECTED = {
+    "probes": select({
+        ":mingw_gcc": ":probes_mingw",
+        ":windows_clang": ":probes_mingw",
+        "//conditions:default": "golden/probes.h",
+    }),
+}
+
+# Printed when probes_test fails under one of those toolchains (plain words: on Windows it lands in a batch file).
+_ARM_MESSAGE = ("Under this toolchain the expected file is golden/probes.h less the line that " +
+                "autoconf/tests/cmake/BUILD.bazel names for it. If only that line differs, rules_cc_autoconf now " +
+                "links C++ as CMake does: drop that arm.")
+
+_FAILURE_MESSAGE = {
+    "probes": select({
+        ":mingw_gcc": _ARM_MESSAGE,
+        ":windows_clang": _ARM_MESSAGE,
+        "//conditions:default": None,
+    }),
+}
+
+[
+    diff_test(
+        name = name + "_test",
+        size = "small",
+        failure_message = _FAILURE_MESSAGE.get(name),
+        file1 = name + ".h",
+        file2 = _EXPECTED.get(name, "golden/{}.h".format(name)),
+        target_compatible_with = _NOT_WINDOWS if name == "threads" else [],
+    )
+    for name in [
+        "linked",
+        "package",
+        "package_quoted",
+        "probes",
+        "semantics",
+        "semantics_at_only",
+        "semantics_escape_quotes",
+        "threads",
+    ]
+]
+
+# Last, so that it sees every rule above.
+case_check()

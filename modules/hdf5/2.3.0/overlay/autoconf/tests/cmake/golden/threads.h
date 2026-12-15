@@ -1,0 +1,7 @@
+/* find_threads results, with THREADS_PREFER_PTHREAD_FLAG. */
+#define CMAKE_HAVE_LIBC_PTHREAD 1
+/* #undef THREADS_HAVE_PTHREAD_ARG */
+/* #undef CMAKE_HAVE_PTHREADS_CREATE */
+/* #undef CMAKE_HAVE_PTHREAD_CREATE */
+#define CMAKE_USE_PTHREADS_INIT 1
+#define Threads_FOUND 1

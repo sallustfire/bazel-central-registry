@@ -1,0 +1,62 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("//:case_check.bzl", "case_check")
+
+_CXXOPTS = select({
+    "@rules_cc//cc/compiler:msvc-cl": ["/std:c++17"],
+    "//conditions:default": ["-std=c++17"],
+})
+
+_LINKOPTS = select({
+    "@rules_cc//cc/compiler:gcc": ["-lstdc++fs"],
+    "@rules_cc//cc/compiler:mingw-gcc": ["-lstdc++fs"],
+    "//conditions:default": [],
+})
+
+cc_library(
+    name = "configure",
+    srcs = ["configure.cc"],
+    hdrs = ["configure.h"],
+    cxxopts = _CXXOPTS,
+)
+
+cc_library(
+    name = "variables",
+    srcs = ["variables.cc"],
+    hdrs = ["variables.h"],
+    cxxopts = _CXXOPTS,
+    deps = ["@nlohmann_json//:json"],
+)
+
+cc_binary(
+    name = "cmake_configure_file",
+    srcs = ["main.cc"],
+    cxxopts = _CXXOPTS,
+    linkopts = _LINKOPTS,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":configure",
+        ":variables",
+    ],
+)
+
+cc_test(
+    name = "configure_test",
+    size = "small",
+    srcs = ["configure_test.cc"],
+    cxxopts = _CXXOPTS,
+    deps = [":configure"],
+)
+
+cc_test(
+    name = "variables_test",
+    size = "small",
+    srcs = ["variables_test.cc"],
+    cxxopts = _CXXOPTS,
+    linkopts = _LINKOPTS,
+    deps = [":variables"],
+)
+
+# Last, so that it sees every rule above.
+case_check()
