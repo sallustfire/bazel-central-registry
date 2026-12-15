@@ -1,0 +1,29 @@
+/* configure_file() semantics, from AC_DEFINE and AC_SUBST results. */
+#cmakedefine PROJECT_NAME "@PROJECT_NAME@"
+#cmakedefine PROJECT_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+#cmakedefine01 PROJECT_VERSION_MAJOR
+#cmakedefine EMPTY
+#cmakedefine01 EMPTY
+#cmakedefine OFF_WORD
+#cmakedefine NO_WORD
+#cmakedefine ZERO_STRING
+#cmakedefine NOTFOUND_WORD
+#cmakedefine NOTFOUND_LOWER
+#cmakedefine Y_WORD
+#cmakedefine BOOL_TRUE
+#cmakedefine BOOL_FALSE
+#cmakedefine01 BOOL_FALSE
+#cmakedefine NOT_SET
+#cmakedefine01 NOT_SET
+#  cmakedefine PROJECT_NAME keeps its indent
+#cmakedefine SUBST_ONLY @SUBST_ONLY@
+#define QUOTED "@QUOTED@"
+#define QUOTED_BRACES "${QUOTED}"
+#define VERSION_STRING "${PROJECT_NAME} ${PROJECT_VERSION_MAJOR}"
+#define BOTH "@BOTH@"
+#define AT_IN_VALUE "@AT_IN_VALUE@"
+#define UNSET_AT "@NOT_SET@"
+#define UNSET_BRACES "${NOT_SET}"
+#define NESTED "${NAME_${PROJECT_VERSION_MAJOR}}"
+#define GENERATOR_EXPRESSION "$<CONFIG>"
+#define LONE_MARKS "a @ b $ c"

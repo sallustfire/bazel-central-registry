@@ -1,0 +1,979 @@
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//licenses/rules:license_kind.bzl", "license_kind")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
+load("//autoconf:cmake_configure_file.bzl", "cmake_configure_file")
+
+license(
+    name = "uthash_license",
+    kind = "@package_metadata//licenses/spdx:BSD-1-Clause",
+    text = "LICENSE.uthash",
+)
+
+package_metadata(
+    name = "uthash_package_metadata",
+    attributes = [":uthash_license"],
+    purl = "pkg:github/troydhanson/uthash@2.3.0",  # UTHASH_VERSION in uthash.h
+)
+
+license_kind(
+    name = "public_domain_disclaimer",
+    full_name = "Public Domain Disclaimer",
+    identifier = "LicenseRef-scancode-public-domain-disclaimer",
+)
+
+# HDF5's copy keeps only lookup3's "any way you wish" lines, which name no licence. The kind is ScanCode's for the
+# dedication at the head of Bob Jenkins's own lookup3.c (https://burtleburtle.net/bob/c/lookup3.c): "It's in the
+# public domain. It has no warranty."
+license(
+    name = "lookup3_license",
+    kind = ":public_domain_disclaimer",
+)
+
+# H5checksum.c's H5_checksum_lookup3.
+package_metadata(
+    name = "lookup3_package_metadata",
+    attributes = [":lookup3_license"],
+    purl = "pkg:generic/lookup3",
+)
+
+license(
+    name = "cpp11_on_multicore_license",
+    kind = "@package_metadata//licenses/spdx:Zlib",
+    text = "LICENSE.cpp11-on-multicore",
+)
+
+# The lightweight semaphore of common/sema.h, which H5TSsemaphore.h names as its basis.
+package_metadata(
+    name = "cpp11_on_multicore_package_metadata",
+    attributes = [":cpp11_on_multicore_license"],
+    purl = "pkg:github/preshing/cpp11-on-multicore",
+)
+
+license(
+    name = "nspr_license",
+    kind = "@package_metadata//licenses/spdx:MPL-2.0",
+    text = "LICENSE.nspr",
+)
+
+# NSPR's pr/src/threads/prsem.c, which H5TSsemaphore.c names as the basis of its emulated semaphore. The emulation's
+# wait and post follow prsem.c in H5TSsemaphore.h.
+package_metadata(
+    name = "nspr_package_metadata",
+    attributes = [":nspr_license"],
+    purl = "pkg:generic/nspr",
+)
+
+license_kind(
+    name = "public_domain",
+    full_name = "Public Domain",
+    identifier = "LicenseRef-scancode-public-domain",
+)
+
+license(
+    name = "mingwex_gettimeofday_license",
+    kind = ":public_domain",
+)
+
+# H5system.c's Wgettimeofday, from the MinGW runtime's mingwex/gettimeofday.c as Cygwin distributed it.
+package_metadata(
+    name = "mingwex_gettimeofday_package_metadata",
+    attributes = [":mingwex_gettimeofday_license"],
+    purl = "pkg:generic/mingwex#gettimeofday.c",
+)
+
+# The C library: hdf5-static and hdf5-shared in src/CMakeLists.txt, as one archive. Sources and headers follow
+# upstream's lists, under upstream's variable names.
+cc_library(
+    name = "hdf5",
+    srcs = [
+        # H5_SOURCES
+        "H5.c",
+        ":H5checksum_c",
+        "H5dbg.c",
+        "H5mpi.c",
+        ":H5system_c",
+        "H5timer.c",
+        "H5trace.c",
+        # H5A_SOURCES
+        "H5A.c",
+        "H5Abtree2.c",
+        "H5Adense.c",
+        "H5Adeprec.c",
+        "H5Aint.c",
+        "H5Atest.c",
+        # H5AC_SOURCES
+        "H5AC.c",
+        "H5ACdbg.c",
+        "H5ACmpio.c",
+        "H5ACproxy_entry.c",
+        # H5B_SOURCES
+        "H5B.c",
+        "H5Bcache.c",
+        "H5Bdbg.c",
+        # H5B2_SOURCES
+        "H5B2.c",
+        "H5B2cache.c",
+        "H5B2dbg.c",
+        "H5B2hdr.c",
+        "H5B2int.c",
+        "H5B2internal.c",
+        "H5B2leaf.c",
+        "H5B2stat.c",
+        "H5B2test.c",
+        # H5C_SOURCES
+        "H5C.c",
+        "H5Cdbg.c",
+        "H5Centry.c",
+        "H5Cepoch.c",
+        "H5Cimage.c",
+        "H5Cint.c",
+        "H5Clog.c",
+        "H5Clog_json.c",
+        "H5Clog_trace.c",
+        "H5Cmpio.c",
+        "H5Cprefetched.c",
+        "H5Cquery.c",
+        "H5Ctag.c",
+        "H5Ctest.c",
+        # H5CX_SOURCES
+        "H5CX.c",
+        # H5D_SOURCES
+        "H5D.c",
+        "H5Dbtree.c",
+        "H5Dbtree2.c",
+        "H5Dchunk.c",
+        "H5Dcompact.c",
+        "H5Dcontig.c",
+        "H5Ddbg.c",
+        "H5Ddeprec.c",
+        "H5Dearray.c",
+        "H5Defl.c",
+        "H5Dfarray.c",
+        "H5Dfill.c",
+        "H5Dint.c",
+        "H5Dio.c",
+        "H5Dlayout.c",
+        "H5Dmpio.c",
+        "H5Dnone.c",
+        "H5Doh.c",
+        "H5Dscatgath.c",
+        "H5Dselect.c",
+        "H5Dsingle.c",
+        "H5Dtest.c",
+        "H5Dvirtual.c",
+        # H5E_SOURCES
+        "H5E.c",
+        "H5Edeprec.c",
+        "H5Eint.c",
+        # H5EA_SOURCES
+        "H5EA.c",
+        "H5EAcache.c",
+        "H5EAdbg.c",
+        "H5EAdblkpage.c",
+        "H5EAdblock.c",
+        "H5EAhdr.c",
+        "H5EAiblock.c",
+        "H5EAint.c",
+        "H5EAsblock.c",
+        "H5EAstat.c",
+        "H5EAtest.c",
+        # H5ES_SOURCES
+        "H5ES.c",
+        "H5ESevent.c",
+        "H5ESint.c",
+        "H5ESlist.c",
+        # H5F_SOURCES
+        "H5F.c",
+        "H5Faccum.c",
+        "H5Fcwfs.c",
+        "H5Fdbg.c",
+        "H5Fdeprec.c",
+        "H5Fefc.c",
+        "H5Ffake.c",
+        "H5Fint.c",
+        "H5Fio.c",
+        "H5Fmount.c",
+        "H5Fmpi.c",
+        "H5Fquery.c",
+        "H5Fsfile.c",
+        "H5Fspace.c",
+        "H5Fsuper.c",
+        "H5Fsuper_cache.c",
+        "H5Ftest.c",
+        # H5FA_SOURCES
+        "H5FA.c",
+        "H5FAcache.c",
+        "H5FAdbg.c",
+        "H5FAdblkpage.c",
+        "H5FAdblock.c",
+        "H5FAhdr.c",
+        "H5FAint.c",
+        "H5FAstat.c",
+        "H5FAtest.c",
+        # H5FD_SOURCES
+        "H5FD.c",
+        "H5FDcore.c",
+        "H5FDdirect.c",
+        "H5FDfamily.c",
+        "H5FDhdfs.c",
+        "H5FDint.c",
+        "H5FDlog.c",
+        "H5FDmirror.c",
+        "H5FDmpi.c",
+        "H5FDmpio.c",
+        "H5FDmulti.c",
+        "H5FDmulti_int.c",
+        "H5FDonion.c",
+        "H5FDonion_header.c",
+        "H5FDonion_history.c",
+        "H5FDonion_index.c",
+        "H5FDros3.c",
+        "H5FDros3_s3comms.c",
+        "H5FDsec2.c",
+        "H5FDspace.c",
+        "H5FDsplitter.c",
+        "H5FDstdio.c",
+        "H5FDstdio_int.c",
+        "H5FDtest.c",
+        "H5FDwindows.c",
+        # H5FL_SOURCES
+        "H5FL.c",
+        # H5FO_SOURCES
+        "H5FO.c",
+        # H5FS_SOURCES
+        "H5FS.c",
+        "H5FScache.c",
+        "H5FSdbg.c",
+        "H5FSint.c",
+        "H5FSsection.c",
+        "H5FSstat.c",
+        "H5FStest.c",
+        # H5G_SOURCES
+        "H5G.c",
+        "H5Gbtree2.c",
+        "H5Gcache.c",
+        "H5Gcompact.c",
+        "H5Gdense.c",
+        "H5Gdeprec.c",
+        "H5Gent.c",
+        "H5Gint.c",
+        "H5Glink.c",
+        "H5Gloc.c",
+        "H5Gname.c",
+        "H5Gnode.c",
+        "H5Gobj.c",
+        "H5Goh.c",
+        "H5Groot.c",
+        "H5Gstab.c",
+        "H5Gtest.c",
+        "H5Gtraverse.c",
+        # H5HF_SOURCES
+        "H5HF.c",
+        "H5HFbtree2.c",
+        "H5HFcache.c",
+        "H5HFdbg.c",
+        "H5HFdblock.c",
+        "H5HFdtable.c",
+        "H5HFhdr.c",
+        "H5HFhuge.c",
+        "H5HFiblock.c",
+        "H5HFiter.c",
+        "H5HFman.c",
+        "H5HFsection.c",
+        "H5HFspace.c",
+        "H5HFstat.c",
+        "H5HFtest.c",
+        "H5HFtiny.c",
+        # H5HG_SOURCES
+        "H5HG.c",
+        "H5HGcache.c",
+        "H5HGdbg.c",
+        "H5HGquery.c",
+        # H5HL_SOURCES
+        "H5HL.c",
+        "H5HLcache.c",
+        "H5HLdbg.c",
+        "H5HLdblk.c",
+        "H5HLint.c",
+        "H5HLprfx.c",
+        # H5I_SOURCES
+        "H5I.c",
+        "H5Idbg.c",
+        "H5Ideprec.c",
+        "H5Iint.c",
+        "H5Itest.c",
+        # H5L_SOURCES
+        "H5L.c",
+        "H5Ldeprec.c",
+        "H5Lexternal.c",
+        "H5Lint.c",
+        # H5M_SOURCES
+        "H5M.c",
+        # H5MF_SOURCES
+        "H5MF.c",
+        "H5MFaggr.c",
+        "H5MFdbg.c",
+        "H5MFsection.c",
+        # H5MM_SOURCES
+        "H5MM.c",
+        # H5O_SOURCES
+        "H5O.c",
+        "H5Oainfo.c",
+        "H5Oalloc.c",
+        "H5Oattr.c",
+        "H5Oattribute.c",
+        "H5Obogus.c",
+        "H5Obtreek.c",
+        "H5Ocache.c",
+        "H5Ocache_image.c",
+        "H5Ochunk.c",
+        "H5Ocont.c",
+        "H5Ocopy.c",
+        "H5Ocopy_ref.c",
+        "H5Odbg.c",
+        "H5Odeleted.c",
+        "H5Odeprec.c",
+        "H5Odrvinfo.c",
+        "H5Odtype.c",
+        "H5Oefl.c",
+        "H5Ofill.c",
+        "H5Oflush.c",
+        "H5Ofsinfo.c",
+        "H5Oginfo.c",
+        "H5Oint.c",
+        "H5Olayout.c",
+        "H5Olinfo.c",
+        "H5Olink.c",
+        "H5Omessage.c",
+        "H5Omtime.c",
+        "H5Oname.c",
+        "H5Onull.c",
+        "H5Opline.c",
+        "H5Orefcount.c",
+        "H5Osdspace.c",
+        "H5Oshared.c",
+        "H5Oshmesg.c",
+        "H5Ostab.c",
+        "H5Otest.c",
+        "H5Ounknown.c",
+        # H5P_SOURCES
+        "H5P.c",
+        "H5Pacpl.c",
+        "H5Pdapl.c",
+        "H5Pdcpl.c",
+        "H5Pdeprec.c",
+        "H5Pdxpl.c",
+        "H5Pencdec.c",
+        "H5Pfapl.c",
+        "H5Pfcpl.c",
+        "H5Pfmpl.c",
+        "H5Pgcpl.c",
+        "H5Pint.c",
+        "H5Plapl.c",
+        "H5Plcpl.c",
+        "H5Pmapl.c",
+        "H5Pmcpl.c",
+        "H5Pocpl.c",
+        "H5Pocpypl.c",
+        "H5Pstrcpl.c",
+        "H5Ptest.c",
+        # H5PB_SOURCES
+        "H5PB.c",
+        # H5PL_SOURCES
+        "H5PL.c",
+        "H5PLint.c",
+        "H5PLpath.c",
+        "H5PLplugin_cache.c",
+        "H5PLsig.c",
+        # H5R_SOURCES
+        "H5R.c",
+        "H5Rdeprec.c",
+        "H5Rint.c",
+        # H5UC_SOURCES
+        "H5UC.c",
+        # H5RS_SOURCES
+        "H5RS.c",
+        # H5RT_SOURCES
+        "H5RT.c",
+        # H5S_SOURCES
+        "H5S.c",
+        "H5Sall.c",
+        "H5Sdbg.c",
+        "H5Sdeprec.c",
+        "H5Shyper.c",
+        "H5Smpio.c",
+        "H5Snone.c",
+        "H5Spoint.c",
+        "H5Sselect.c",
+        "H5Stest.c",
+        # H5SL_SOURCES
+        "H5SL.c",
+        # H5SM_SOURCES
+        "H5SM.c",
+        "H5SMbtree2.c",
+        "H5SMcache.c",
+        "H5SMmessage.c",
+        "H5SMtest.c",
+        # H5T_SOURCES
+        "H5T.c",
+        "H5Tarray.c",
+        "H5Tbit.c",
+        "H5Tcommit.c",
+        "H5Tcomplex.c",
+        "H5Tcompound.c",
+        "H5Tconv.c",
+        "H5Tconv_array.c",
+        "H5Tconv_bitfield.c",
+        "H5Tconv_complex.c",
+        "H5Tconv_compound.c",
+        "H5Tconv_enum.c",
+        "H5Tconv_float.c",
+        "H5Tconv_integer.c",
+        "H5Tconv_reference.c",
+        "H5Tconv_string.c",
+        "H5Tconv_vlen.c",
+        "H5Tcset.c",
+        "H5Tdbg.c",
+        "H5Tdeprec.c",
+        "H5Tenum.c",
+        "H5Tfields.c",
+        "H5Tfixed.c",
+        "H5Tfloat.c",
+        "H5Tinit_float.c",
+        "H5Tnative.c",
+        "H5Toffset.c",
+        "H5Toh.c",
+        "H5Topaque.c",
+        "H5Torder.c",
+        "H5Tpad.c",
+        "H5Tprecis.c",
+        "H5Tref.c",
+        "H5Tstrpad.c",
+        "H5Tvisit.c",
+        "H5Tvlen.c",
+        # H5TS_SOURCES
+        "H5TS.c",
+        "H5TSatomic.c",
+        "H5TSbarrier.c",
+        "H5TSc11.c",
+        "H5TScond.c",
+        "H5TSint.c",
+        "H5TSkey.c",
+        "H5TSmutex.c",
+        "H5TSonce.c",
+        "H5TSpool.c",
+        "H5TSpthread.c",
+        "H5TSrec_rwlock.c",
+        "H5TSrwlock.c",
+        ":H5TSsemaphore_c",
+        "H5TSthread.c",
+        "H5TSwin.c",
+        # H5VL_SOURCES
+        "H5VL.c",
+        "H5VLcallback.c",
+        "H5VLdyn_ops.c",
+        "H5VLint.c",
+        "H5VLnative.c",
+        "H5VLnative_attr.c",
+        "H5VLnative_blob.c",
+        "H5VLnative_dataset.c",
+        "H5VLnative_datatype.c",
+        "H5VLnative_file.c",
+        "H5VLnative_group.c",
+        "H5VLnative_link.c",
+        "H5VLnative_introspect.c",
+        "H5VLnative_object.c",
+        "H5VLnative_token.c",
+        "H5VLpassthru.c",
+        "H5VLpassthru_int.c",
+        "H5VLquery.c",
+        "H5VLtest.c",
+        # H5VM_SOURCES
+        "H5VM.c",
+        # H5WB_SOURCES
+        "H5WB.c",
+        # H5Z_SOURCES
+        "H5Z.c",
+        "H5Zdeflate.c",
+        "H5Zfletcher32.c",
+        "H5Znbit.c",
+        "H5Zscaleoffset.c",
+        "H5Zshuffle.c",
+        "H5Zszip.c",
+        "H5Ztrans.c",
+        # configure_file output added to both library targets
+        ":H5build_settings_c",
+    ],
+    # H5_PUBLIC_HEADERS, H5_PUBLIC_GENERATED_HEADERS and H5pubconf.h, as upstream installs them, with the subfiling
+    # driver's two public headers that H5FDsubfiling/CMakeLists.txt adds to H5FD_PUBLIC_HDRS whether or not it builds
+    # the driver.
+    hdrs = [
+        # H5_PUBLIC_HDRS
+        "hdf5.h",
+        "H5api_adpt.h",
+        "H5public.h",
+        # H5A_PUBLIC_HDRS
+        "H5Apublic.h",
+        # H5AC_PUBLIC_HDRS
+        "H5ACpublic.h",
+        # H5C_PUBLIC_HDRS
+        "H5Cpublic.h",
+        # H5D_PUBLIC_HDRS
+        "H5Dpublic.h",
+        # H5E_PUBLIC_HDRS
+        "H5Epubgen.h",
+        "H5Epublic.h",
+        # H5ES_PUBLIC_HDRS
+        "H5ESdevelop.h",
+        "H5ESpublic.h",
+        # H5F_PUBLIC_HDRS
+        "H5Fpublic.h",
+        # H5FD_PUBLIC_HDRS
+        "H5FDcore.h",
+        "H5FDdevelop.h",
+        "H5FDdirect.h",
+        "H5FDfamily.h",
+        "H5FDhdfs.h",
+        "H5FDlog.h",
+        "H5FDmirror.h",
+        "H5FDmpi.h",
+        "H5FDmpio.h",
+        "H5FDmulti.h",
+        "H5FDonion.h",
+        "H5FDpublic.h",
+        "H5FDros3.h",
+        "H5FDsec2.h",
+        "H5FDsplitter.h",
+        "H5FDstdio.h",
+        "H5FDwindows.h",
+        # H5G_PUBLIC_HDRS
+        "H5Gpublic.h",
+        # H5I_PUBLIC_HDRS
+        "H5Idevelop.h",
+        "H5Ipublic.h",
+        # H5L_PUBLIC_HDRS
+        "H5Ldevelop.h",
+        "H5Lpublic.h",
+        # H5M_PUBLIC_HDRS
+        "H5Mpublic.h",
+        # H5MM_PUBLIC_HDRS
+        "H5MMpublic.h",
+        # H5O_PUBLIC_HDRS
+        "H5Opublic.h",
+        # H5P_PUBLIC_HDRS
+        "H5Ppublic.h",
+        # H5PL_PUBLIC_HDRS
+        "H5PLextern.h",
+        "H5PLpublic.h",
+        # H5R_PUBLIC_HDRS
+        "H5Rpublic.h",
+        # H5S_PUBLIC_HDRS
+        "H5Spublic.h",
+        # H5T_PUBLIC_HDRS
+        "H5Tdevelop.h",
+        "H5Tpublic.h",
+        # H5TS_PUBLIC_HDRS
+        "H5TSdevelop.h",
+        "H5TSpublic.h",
+        # H5VL_PUBLIC_HDRS
+        "H5VLconnector.h",
+        "H5VLconnector_passthru.h",
+        "H5VLnative.h",
+        "H5VLpassthru.h",
+        "H5VLpublic.h",
+        # H5Z_PUBLIC_HDRS
+        "H5Zdevelop.h",
+        "H5Zpublic.h",
+        "H5FDsubfiling/H5FDsubfiling.h",
+        "H5FDsubfiling/H5FDioc.h",
+        # H5_PUBLIC_GENERATED_HEADERS: H5Epubgen.h is in H5E_PUBLIC_HDRS above.
+        "H5version.h",
+        "H5overflow.h",
+        ":H5pubconf_h",
+    ],
+    # HDF_EXTRA_C_FLAGS in config/ConfigureChecks.cmake, which upstream compiles its library and every consumer
+    # with (PUBLIC in target_compile_definitions) when CMAKE_SYSTEM_NAME is Linux.
+    defines = select({
+        "@platforms//os:linux": [
+            "_POSIX_C_SOURCE=200809L",
+            "_GNU_SOURCE",
+            "_LARGEFILE_SOURCE",
+            "_FILE_OFFSET_BITS=64",
+        ],
+        "//conditions:default": [],
+    }),
+    # Upstream installs these headers into one include directory.
+    includes = [
+        ".",
+        "H5FDsubfiling",
+    ],
+    # Directory-wide definitions on Windows: _CRT_SECURE_NO_WARNINGS and, on MSVC, _BIND_TO_CURRENT_VCLIBS_VERSION
+    # and _CONSOLE (CMakeLists.txt); _CRT_SECURE_NO_DEPRECATE and _CRT_NONSTDC_NO_DEPRECATE for MSVC and clang-cl
+    # (config/flags/HDFCompilerFlags.cmake); _GNU_SOURCE for MinGW (config/ConfigureChecks.cmake).
+    local_defines = select({
+        "//:windows_clang_cl": [
+            "_CRT_SECURE_NO_WARNINGS",
+            "_BIND_TO_CURRENT_VCLIBS_VERSION=1",
+            "_CONSOLE",
+            "_CRT_SECURE_NO_DEPRECATE",
+            "_CRT_NONSTDC_NO_DEPRECATE",
+        ],
+        "//:windows_msvc": [
+            "_CRT_SECURE_NO_WARNINGS",
+            "_BIND_TO_CURRENT_VCLIBS_VERSION=1",
+            "_CONSOLE",
+            "_CRT_SECURE_NO_DEPRECATE",
+            "_CRT_NONSTDC_NO_DEPRECATE",
+        ],
+        "@platforms//os:windows": [
+            "_CRT_SECURE_NO_WARNINGS",
+            "_GNU_SOURCE",
+        ],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:public"],
+    implementation_deps = [
+        ":internal_hdrs",
+        # LINK_LIBS and LINK_PUB_LIBS, from the configuration's results.
+        "//:link_libs",
+    ],
+)
+
+# The headers the sources include that upstream does not install.
+cc_library(
+    name = "internal_hdrs",
+    hdrs = [
+        # H5_PRIVATE_HEADERS
+        # H5_PRIVATE_HDRS
+        "H5encode.h",
+        "H5private.h",
+        "H5timer.h",
+        "H5warnings.h",
+        "H5win32defs.h",
+        ":uthash_h",
+        # H5A_PRIVATE_HDRS
+        "H5Apkg.h",
+        "H5Aprivate.h",
+        # H5AC_PRIVATE_HDRS
+        "H5ACpkg.h",
+        "H5ACprivate.h",
+        # H5B_PRIVATE_HDRS
+        "H5Bpkg.h",
+        "H5Bprivate.h",
+        # H5B2_PRIVATE_HDRS
+        "H5B2pkg.h",
+        "H5B2private.h",
+        # H5C_PRIVATE_HDRS
+        "H5Clog.h",
+        "H5Cpkg.h",
+        "H5Cprivate.h",
+        # H5D_PRIVATE_HDRS
+        "H5Dpkg.h",
+        "H5Dprivate.h",
+        # H5E_PRIVATE_HDRS
+        "H5Edefin.h",
+        "H5Einit.h",
+        "H5Emajdef.h",
+        "H5Emindef.h",
+        "H5Epkg.h",
+        "H5Eprivate.h",
+        "H5Eterm.h",
+        # H5EA_PRIVATE_HDRS
+        "H5EApkg.h",
+        "H5EAprivate.h",
+        # H5ES_PRIVATE_HDRS
+        "H5ESpkg.h",
+        "H5ESprivate.h",
+        # H5F_PRIVATE_HDRS
+        "H5Fpkg.h",
+        "H5Fprivate.h",
+        # H5FA_PRIVATE_HDRS
+        "H5FApkg.h",
+        "H5FAprivate.h",
+        # H5FD_PRIVATE_HDRS
+        "H5FDmirror_priv.h",
+        "H5FDmulti_private.h",
+        "H5FDonion_header.h",
+        "H5FDonion_history.h",
+        "H5FDonion_index.h",
+        "H5FDonion_priv.h",
+        "H5FDpkg.h",
+        "H5FDprivate.h",
+        "H5FDros3_s3comms.h",
+        "H5FDstdio_private.h",
+        # H5FS_PRIVATE_HDRS
+        "H5FSpkg.h",
+        "H5FSprivate.h",
+        # H5G_PRIVATE_HDRS
+        "H5Gpkg.h",
+        "H5Gprivate.h",
+        # H5HF_PRIVATE_HDRS
+        "H5HFpkg.h",
+        "H5HFprivate.h",
+        # H5HG_PRIVATE_HDRS
+        "H5HGpkg.h",
+        "H5HGprivate.h",
+        # H5HL_PRIVATE_HDRS
+        "H5HLpkg.h",
+        "H5HLprivate.h",
+        # H5I_PRIVATE_HDRS
+        "H5Ipkg.h",
+        "H5Iprivate.h",
+        # H5L_PRIVATE_HDRS
+        "H5Lpkg.h",
+        "H5Lprivate.h",
+        # H5M_PRIVATE_HDRS
+        "H5Mpkg.h",
+        "H5Mprivate.h",
+        # H5MF_PRIVATE_HDRS
+        "H5MFpkg.h",
+        "H5MFprivate.h",
+        # H5MM_PRIVATE_HDRS
+        "H5MMprivate.h",
+        # H5O_PRIVATE_HDRS
+        "H5Opkg.h",
+        "H5Oprivate.h",
+        "H5Oshared.h",
+        # H5P_PRIVATE_HDRS
+        "H5Ppkg.h",
+        "H5Pprivate.h",
+        # H5PB_PRIVATE_HDRS
+        "H5PBprivate.h",
+        "H5PBpkg.h",
+        # H5PL_PRIVATE_HDRS
+        "H5PLpkg.h",
+        "H5PLprivate.h",
+        "H5PLsig.h",
+        # H5R_PRIVATE_HDRS
+        "H5Rpkg.h",
+        "H5Rprivate.h",
+        # H5RT_PRIVATE_HDRS
+        "H5RTpkg.h",
+        "H5RTprivate.h",
+        # H5S_PRIVATE_HDRS
+        "H5Spkg.h",
+        "H5Sprivate.h",
+        # H5SM_PRIVATE_HDRS
+        "H5SMpkg.h",
+        "H5SMprivate.h",
+        # H5T_PRIVATE_HDRS
+        "H5Tconv.h",
+        "H5Tconv_array.h",
+        "H5Tconv_bitfield.h",
+        "H5Tconv_complex.h",
+        "H5Tconv_compound.h",
+        "H5Tconv_enum.h",
+        "H5Tconv_float.h",
+        "H5Tconv_integer.h",
+        "H5Tconv_macros.h",
+        "H5Tconv_reference.h",
+        "H5Tconv_string.h",
+        "H5Tconv_vlen.h",
+        "H5Tpkg.h",
+        "H5Tprivate.h",
+        # H5TS_PRIVATE_HDRS
+        "H5TSpkg.h",
+        "H5TSprivate.h",
+        # H5VL_PRIVATE_HDRS
+        "H5VLnative_private.h",
+        "H5VLpkg.h",
+        "H5VLprivate.h",
+        # H5Z_PRIVATE_HDRS
+        "H5Zpkg.h",
+        "H5Zprivate.h",
+        # Private headers of packages that H5_PRIVATE_HEADERS leaves out.
+        "H5CXprivate.h",
+        "H5FLprivate.h",
+        "H5FOprivate.h",
+        "H5RSprivate.h",
+        "H5SLprivate.h",
+        "H5UCprivate.h",
+        "H5VMprivate.h",
+        "H5WBprivate.h",
+        # Headers in no list.
+        "H5TSatomic.h",
+        "H5TSbarrier.h",
+        "H5TScond.h",
+        "H5TSkey.h",
+        "H5TSmutex.h",
+        "H5TSpool.h",
+        "H5TSrwlock.h",
+        ":H5TSsemaphore_h",
+        "H5VLpassthru_private.h",
+        # H5_MODULE_HEADERS
+        "H5module.h",
+        "H5Amodule.h",
+        "H5ACmodule.h",
+        "H5Bmodule.h",
+        "H5B2module.h",
+        "H5Cmodule.h",
+        "H5CXmodule.h",
+        "H5Dmodule.h",
+        "H5Emodule.h",
+        "H5EAmodule.h",
+        "H5ESmodule.h",
+        "H5Fmodule.h",
+        "H5FAmodule.h",
+        "H5FDmodule.h",
+        "H5FLmodule.h",
+        "H5FSmodule.h",
+        "H5Gmodule.h",
+        "H5HFmodule.h",
+        "H5HGmodule.h",
+        "H5HLmodule.h",
+        "H5Imodule.h",
+        "H5Lmodule.h",
+        "H5Mmodule.h",
+        "H5MFmodule.h",
+        "H5Omodule.h",
+        "H5Pmodule.h",
+        "H5PBmodule.h",
+        "H5PLmodule.h",
+        "H5Rmodule.h",
+        "H5RSmodule.h",
+        "H5RTmodule.h",
+        "H5Smodule.h",
+        "H5SLmodule.h",
+        "H5SMmodule.h",
+        "H5Tmodule.h",
+        "H5TSmodule.h",
+        "H5VLmodule.h",
+        "H5Zmodule.h",
+    ],
+    includes = ["."],
+    # The high-level library includes H5private.h, as upstream's does through the C library's source directory, and
+    # HDF5's test programs include the library's private and package headers.
+    visibility = [
+        "//hl/src:__pkg__",
+        "//test:__pkg__",
+    ],
+)
+
+filegroup(
+    name = "uthash_h",
+    srcs = ["uthash.h"],
+    applicable_licenses = [":uthash_package_metadata"],
+)
+
+filegroup(
+    name = "H5checksum_c",
+    srcs = ["H5checksum.c"],
+    applicable_licenses = [
+        ":lookup3_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "H5TSsemaphore_c",
+    srcs = ["H5TSsemaphore.c"],
+    applicable_licenses = [
+        ":nspr_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "H5TSsemaphore_h",
+    srcs = ["H5TSsemaphore.h"],
+    applicable_licenses = [
+        ":cpp11_on_multicore_package_metadata",
+        ":nspr_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "H5system_c",
+    srcs = ["H5system.c"],
+    applicable_licenses = [
+        ":mingwex_gettimeofday_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+# configure_file (H5pubconf.h.in H5pubconf.h @ONLY) in src/CMakeLists.txt.
+cmake_configure_file(
+    name = "H5pubconf_h",
+    out = "H5pubconf.h",
+    at_only = True,
+    template = "H5pubconf.h.in",
+    # //:package_info stores C string literals; CMake sets the bare text.
+    unquote = [
+        "HDF5_PACKAGE",
+        "HDF5_PACKAGE_BUGREPORT",
+        "HDF5_PACKAGE_NAME",
+        "HDF5_PACKAGE_STRING",
+        "HDF5_PACKAGE_TARNAME",
+        "HDF5_PACKAGE_URL",
+        "HDF5_PACKAGE_VERSION_STRING",
+    ],
+    deps = [
+        "//:config",
+        "//:package_info",
+    ],
+)
+
+# What H5build_settings.c reports of a default CMake configure: the options at upstream's defaults, and the target's
+# system name. What describes the build host and its toolchain (date, host, generator, install prefix, compilers,
+# flags, archiver, libraries) is left empty, as Bazel's toolchain decides it; the byte order is empty in upstream's
+# own output too. Tools are reported off, since this module builds none.
+autoconf(
+    name = "build_settings",
+    checks = [
+        checks.AC_DEFINE(name, value)
+        for name, value in [
+            ("HDF5_ENABLE_SYMBOLS", "OFF"),
+            ("HDF5_ENABLE_ASSERTS", "OFF"),
+            ("HDF5_ENABLE_PROFILING", "OFF"),
+            ("HDF5_ENABLE_OPTIMIZATION", "OFF"),
+            ("BUILD_STATIC_EXECS", "OFF"),
+            ("H5_ENABLE_SHARED_LIB", "YES"),
+            ("H5_ENABLE_STATIC_LIB", "YES"),
+            ("HDF5_BUILD_FORTRAN", "OFF"),
+            ("H5_FORTRAN_SHARED_LIB", "NO"),
+            ("H5_FORTRAN_STATIC_LIB", "NO"),
+            ("HDF5_BUILD_CPP_LIB", "OFF"),
+            ("H5_CPP_SHARED_LIB", "NO"),
+            ("H5_CPP_STATIC_LIB", "NO"),
+            ("HDF5_BUILD_JAVA", "OFF"),
+            ("HDF5_ENABLE_PARALLEL", "OFF"),
+            ("HDF5_BUILD_HL_LIB", "ON"),
+            ("HDF5_DIMENSION_SCALES_NEW_REF", "OFF"),
+            ("BUILD_TESTING", "ON"),
+            ("HDF5_BUILD_TOOLS", "OFF"),
+            ("HDF5_ENABLE_THREADSAFE", "OFF"),
+            ("HDF5_ENABLE_CONCURRENCY", "OFF"),
+            ("HDF5_DEFAULT_API_VERSION", "v200"),
+            ("HDF5_ENABLE_DEPRECATED_SYMBOLS", "ON"),
+            ("HDF5_ENABLE_NONSTANDARD_FEATURE_FLOAT16", "ON"),
+            ("HDF5_ENABLE_TRACE", "OFF"),
+            ("HDF5_ENABLE_USING_MEMCHECKER", "OFF"),
+            ("HDF5_FILE_LOCKING_SETTING", "best-effort"),
+            ("HDF5_STRICT_FORMAT_CHECKS", "OFF"),
+        ]
+    ] + select({
+        "@platforms//os:linux": [checks.AC_DEFINE("CMAKE_SYSTEM_NAME", "Linux")],
+        "@platforms//os:macos": [checks.AC_DEFINE("CMAKE_SYSTEM_NAME", "Darwin")],
+        "@platforms//os:windows": [checks.AC_DEFINE("CMAKE_SYSTEM_NAME", "Windows")],
+        "//conditions:default": [],
+    }),
+)
+
+# configure_file (H5build_settings.cmake.c.in H5build_settings.c ESCAPE_QUOTES @ONLY) in src/CMakeLists.txt.
+cmake_configure_file(
+    name = "H5build_settings_c",
+    out = "H5build_settings.c",
+    at_only = True,
+    escape_quotes = True,
+    template = "H5build_settings.cmake.c.in",
+    unquote = ["HDF5_PACKAGE_VERSION_STRING"],
+    deps = [
+        ":build_settings",
+        "//:config",
+        "//:package_info",
+    ],
+)
