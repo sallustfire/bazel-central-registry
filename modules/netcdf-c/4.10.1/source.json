@@ -4,7 +4,7 @@
     "url": "https://downloads.unidata.ucar.edu/netcdf-c/4.10.1/netcdf-c-4.10.1.tar.gz",
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
-        "BUILD.bazel": "sha256-bdxFdDpubR8i1B/zOWD96K0wOtA3FlBvDoRd0dZgJeA=",
+        "BUILD.bazel": "sha256-DV4mW1ZF7BUyivPNtBPQBNOul3DQaXirySpbGS/q0xU=",
         "MODULE.bazel": "sha256-i76YHC60B0poU0luWcF8V4s8NSHyT43x2ER3bKF7zv8=",
         "bcr_test/BUILD.bazel": "sha256-CRtqFxoxCOIyfJY1RIQzMCNdIiht7Df/7QN7Mg7E4mI=",
         "bcr_test/MODULE.bazel": "sha256-mn5YGMiSKLkAP2InqaWUFJO+pRyy1OPA3te07DY6mIY=",
@@ -14,7 +14,7 @@
         "libdap4/BUILD.bazel": "sha256-2U9BiUsO8ZWfZC61TdLR3ZXbsUqrI+jyQQAqWGXhOJU=",
         "libdispatch/BUILD.bazel": "sha256-2cyY3ty9urDnRwaC0XWpFnFBjP5N1nmdi78X7TbIOQ4=",
         "libhdf5/BUILD.bazel": "sha256-MheqabkCWLpmFK01USoEg8nrUFQVlVjHxww9mlVunys=",
-        "liblib/BUILD.bazel": "sha256-Kapd+VXf7UR33ITibwg1l/Sf6VLgua4tBc5QZV534lQ=",
+        "liblib/BUILD.bazel": "sha256-92BmFaZa+jHyCk7ROiRUIzIaRLR5MqxZJciwTxELd70=",
         "libncxml/BUILD.bazel": "sha256-LojP2S7uA4mZeS8sFtMkh9DwYG/JRI/ibhjNXEdSvo4=",
         "libnczarr/BUILD.bazel": "sha256-Gv/bwpJOLsw7Kk+BIP5kTWBq78CcakPfKn0WfEMftNc=",
         "libsrc/BUILD.bazel": "sha256-2rt9TmO+9Y53nQt3rfKpqNRKCTCDb1eU0kDwpeZassA=",
