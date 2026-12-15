@@ -729,14 +729,32 @@ cc_binary(
     name = "chunk_info",
     testonly = True,
     srcs = ["chunk_info.c"],
-    deps = [":h5test"],
+    # H5_ZLIB_HEADER as for the library's H5Zdeflate.c (src/BUILD.bazel).
+    local_defines = select({
+        "//:zlib_on": ["H5_ZLIB_HEADER=<zlib.h>"],
+        "//conditions:default": [],
+    }),
+    deps = [":h5test"] + select({
+        # With the deflate filter it compresses chunks itself, with zlib (LINK_COMP_LIBS).
+        "//:zlib_on": ["@zlib"],
+        "//conditions:default": [],
+    }),
 )
 
 cc_binary(
     name = "direct_chunk",
     testonly = True,
     srcs = ["direct_chunk.c"],
-    deps = [":h5test"],
+    # H5_ZLIB_HEADER as for the library's H5Zdeflate.c (src/BUILD.bazel).
+    local_defines = select({
+        "//:zlib_on": ["H5_ZLIB_HEADER=<zlib.h>"],
+        "//conditions:default": [],
+    }),
+    deps = [":h5test"] + select({
+        # With the deflate filter it compresses chunks itself, with zlib (LINK_COMP_LIBS).
+        "//:zlib_on": ["@zlib"],
+        "//conditions:default": [],
+    }),
 )
 
 cc_binary(

@@ -26,6 +26,19 @@ tasks:
     bazel: ${{ bazel }}
     test_targets:
       - "@hdf5//..."
+  # Every flag at its other value, one job: the tasks above build the defaults only, so
+  # nothing else in this file evaluates the other arm of any select() on a flag.
+  flags_non_default:
+    name: "Run test targets with every flag at its non-default value"
+    platform: ubuntu2404
+    bazel: 9.x
+    build_flags: &flags_non_default
+      - "--@hdf5//:zlib=false"
+    test_flags: *flags_non_default
+    build_targets:
+      - "@hdf5//..."
+    test_targets:
+      - "@hdf5//..."
 bcr_test_module:
   module_path: bcr_test
   matrix:

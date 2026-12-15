@@ -4,8 +4,8 @@
     "url": "https://github.com/HDFGroup/hdf5/releases/download/2.3.0/hdf5-2.3.0.tar.gz",
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
-        "BUILD.bazel": "sha256-uHDpYQguKqEKXvdo5YuiSvSFIEgapN7dsAcETEr4r9E=",
-        "MODULE.bazel": "sha256-bNJK6hvr+T93imfwM/A5dViE7UZnFvouKxJmZu/2N9s=",
+        "BUILD.bazel": "sha256-uPxbRCMpj4z6jLjRGzr43q+pNPDjsaFR3p81irEpmUo=",
+        "MODULE.bazel": "sha256-NGw57Pcb3LLih5F4iSg4IYihZV9Mv3EVsEUe1ZyNcbQ=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
         "autoconf/BUILD.bazel": "sha256-SUbSL76TWuc3wN505LHkV7FUNp53reS1+45cPLS8wVU=",
         "autoconf/LICENSE.cmake": "sha256-Gwxk67Je2oL/DVeX//kPF20raAtrh+Bf14vBAEiMe8U=",
@@ -38,9 +38,9 @@
         "autoconf/tests/cmake/probes.h.in": "sha256-txZm/sJPVWD4U7Dk8rt1OYnX19wGm+tmNUv7CPM9WXo=",
         "autoconf/tests/cmake/semantics.h.in": "sha256-xZ/lvFa14+J/3XAF1L9tLOfW5jXKQBpSpYsc3q15ASQ=",
         "autoconf/tests/cmake/threads.h.in": "sha256-k+3N7n45vtkeISEGXoKfMWUPsp4KNVsLSpGeUAtabnI=",
-        "bcr_test/BUILD.bazel": "sha256-3W/xold6x+fKUW4HU+543H/h+FICT0QVLAJ1F3OwN0M=",
+        "bcr_test/BUILD.bazel": "sha256-9UiuRzxcsYPU6Q9ayoxNYMSKBpKAE43c4ILXfWvCLHQ=",
         "bcr_test/MODULE.bazel": "sha256-zneq/2Gm/A6KsrwaNLo0jsvg0SQR+kdysqLNe8iHtvg=",
-        "bcr_test/main.cc": "sha256-R5tiFDCryFanwHPQ0+3WvssSVcQryyFuLg0w4rSWpis=",
+        "bcr_test/main.cc": "sha256-qX3neznoiBY6xkUNDI8IcjkODuQOvisZwlGn9yEj6vw=",
         "c++/src/BUILD.bazel": "sha256-Y2dHKI2JknifujkHQw8BspacFcFmyduPmJS5wKzfddE=",
         "c++/test/BUILD.bazel": "sha256-R8J7A0JXSZ+AQG7tAPCqc5ziRVfRCb4SvwFn+Dtmazo=",
         "case_check.bzl": "sha256-FswVON5UCPfx7vseVhXL5mZZPmZcT3g0Uby5e0c5ny4=",
@@ -50,12 +50,12 @@
         "hl/src/BUILD.bazel": "sha256-eNSp84xhMDBnOgBz3UJ033Zzl50AHBrJU/572JpwVD4=",
         "hl/src/LICENSE.bison": "sha256-3Xtb0EcyUPKWMM40UUy1m3qtx6RnSRJ8Pc+Ud88QHqc=",
         "hl/test/BUILD.bazel": "sha256-1An4Rw7ACDTKnfl1LBHEhd9CruQQxLHfFvW+b2/wres=",
-        "src/BUILD.bazel": "sha256-8MYc4q+WPjZ/nSxPyy2D4DolbFlL1e8dREQYL/3n9rI=",
+        "src/BUILD.bazel": "sha256-YYTNie2YVQHAdwqjfiIHuUSKFkq58kGDfC4Mlkw4edM=",
         "src/LICENSE.cpp11-on-multicore": "sha256-H2kNpy2wHqNmPhc9Y7BE/FL5EFQ5CWYurB97F815YQE=",
         "src/LICENSE.nspr": "sha256-Pz2eACSxkhsGfW9/iN60pgy+enjnbGTj8df8O3ebnQQ=",
         "src/LICENSE.uthash": "sha256-tJZ73GwwEgwtnFl9UHIoD3SZ+Q3lahWl/0bncMVv/0U=",
         "test/API/BUILD.bazel": "sha256-W7EaUYOZm5O8OFBUcVOVExtgf0cSt6bJV7tzFnblJFY=",
-        "test/BUILD.bazel": "sha256-82Lzrg46Qpa3LrSYKnmJMkFubdcdXwQI+3wyDGyVSn0=",
+        "test/BUILD.bazel": "sha256-HBOHJUz0cL+ytqtwFswdim+HHhpwkHsSOn3Vj19IcyA=",
         "test/run_test.c": "sha256-Z2rpNL+ES2txjutpDRvYXGxIuRRjLvNYP8sFzU8JyRo="
     }
 }

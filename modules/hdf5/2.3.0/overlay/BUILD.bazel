@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@package_metadata//licenses/rules:license.bzl", "license")
 load("@package_metadata//licenses/rules:license_kind.bzl", "license_kind")
 load("@package_metadata//purl:purl.bzl", "purl")
@@ -34,6 +35,15 @@ package_metadata(
         module_name(),
         module_version(),
     ),
+    visibility = ["//visibility:public"],
+)
+
+# HDF5_ENABLE_ZLIB_SUPPORT (CMakeBuildOptions.cmake): the deflate (gzip) filter, with the registry's zlib. Off, HDF5
+# can neither read nor write a dataset compressed with it, and netCDF-4 refuses to configure against it, so it is on
+# here where a default configure has it off.
+bool_flag(
+    name = "zlib",
+    build_setting_default = True,
     visibility = ["//visibility:public"],
 )
 
@@ -74,6 +84,12 @@ config_setting(
     name = "windows_msvc",
     constraint_values = ["@platforms//os:windows"],
     flag_values = {"@rules_cc//cc/compiler:compiler": "msvc-cl"},
+    visibility = ["//:__subpackages__"],
+)
+
+config_setting(
+    name = "zlib_on",
+    flag_values = {":zlib": "true"},
     visibility = ["//:__subpackages__"],
 )
 
@@ -637,6 +653,15 @@ autoconf(
     }) + [
         checks.AC_DEFINE("H5_HAVE_STDATOMIC_H", condition = "HAVE_STDATOMIC_H", if_false = None),
     ] + select({
+        # config/HDF5UseZLIB.cmake runs no check: once find_package finds zlib it sets these three, and where it finds
+        # none the configure stops. Here the zlib module is the package found.
+        ":zlib_on": [
+            checks.AC_DEFINE("H5_HAVE_FILTER_DEFLATE", 1),
+            checks.AC_DEFINE("H5_HAVE_ZLIB_H", 1),
+            checks.AC_DEFINE("H5_HAVE_LIBZ", 1),
+        ],
+        "//conditions:default": [],
+    }) + select({
         # LINK_LIBS, as upstream builds it from the results above, for :link_libs. MSVC runs only the ucb check
         # behind it.
         ":windows_clang_cl": [

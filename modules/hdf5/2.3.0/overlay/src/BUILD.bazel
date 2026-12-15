@@ -634,13 +634,23 @@ cc_library(
             "_GNU_SOURCE",
         ],
         "//conditions:default": [],
+    }) + select({
+        # H5_ZLIB_HEADER, which upstream passes to H5Zdeflate.c, in angle brackets: quoted, the include would find the
+        # zlib module's private copy of zlib.h in its repository root (on the -iquote path) before its public one,
+        # which clang's layering_check rejects.
+        "//:zlib_on": ["H5_ZLIB_HEADER=<zlib.h>"],
+        "//conditions:default": [],
     }),
     visibility = ["//visibility:public"],
     implementation_deps = [
         ":internal_hdrs",
         # LINK_LIBS and LINK_PUB_LIBS, from the configuration's results.
         "//:link_libs",
-    ],
+    ] + select({
+        # LINK_COMP_LIBS: H5Zdeflate.c includes zlib.h and calls it.
+        "//:zlib_on": ["@zlib"],
+        "//conditions:default": [],
+    }),
 )
 
 # The headers the sources include that upstream does not install.
@@ -918,10 +928,11 @@ cmake_configure_file(
     ],
 )
 
-# What H5build_settings.c reports of a default CMake configure: the options at upstream's defaults, and the target's
-# system name. What describes the build host and its toolchain (date, host, generator, install prefix, compilers,
-# flags, archiver, libraries) is left empty, as Bazel's toolchain decides it; the byte order is empty in upstream's
-# own output too. Tools are reported off, since this module builds none.
+# What H5build_settings.c reports of a CMake configure with this module's options: upstream's defaults but for the
+# external filters, which follow //:zlib, and the target's system name. What describes the build host and its toolchain
+# (date, host, generator, install prefix, compilers, flags, archiver, libraries) is left empty, as Bazel's toolchain
+# decides it; the byte order is empty in upstream's own output too. Tools are reported off, since this module builds
+# none.
 autoconf(
     name = "build_settings",
     checks = [
@@ -957,6 +968,10 @@ autoconf(
             ("HDF5_STRICT_FORMAT_CHECKS", "OFF"),
         ]
     ] + select({
+        # HDF5UseZLIB.cmake's entry in the list of filters that use outside libraries.
+        "//:zlib_on": [checks.AC_DEFINE("SETTINGS_EXTERNAL_FILTERS", "DEFLATE(ZLIB)")],
+        "//conditions:default": [],
+    }) + select({
         "@platforms//os:linux": [checks.AC_DEFINE("CMAKE_SYSTEM_NAME", "Linux")],
         "@platforms//os:macos": [checks.AC_DEFINE("CMAKE_SYSTEM_NAME", "Darwin")],
         "@platforms//os:windows": [checks.AC_DEFINE("CMAKE_SYSTEM_NAME", "Windows")],

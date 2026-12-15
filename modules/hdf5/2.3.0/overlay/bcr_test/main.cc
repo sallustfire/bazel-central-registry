@@ -1,6 +1,7 @@
 // What a consumer of hdf5's four public libraries relies on: a file written through the C++ library, the high-level
 // library's DDL parser and the high-level C++ packet table reads back, value for value, through the C library, the
-// high-level C library and the C++ library, and the C++ library reports a failure by throwing.
+// high-level C library and the C++ library, and the C++ library reports a failure by throwing. The C library has the
+// deflate filter exactly when --@hdf5//:zlib is on, as it is by default.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -31,6 +32,8 @@ int Packet(int i) { return 1000 - 37 * i; }
 }  // namespace
 
 int Run() {
+    CHECK((H5Zfilter_avail(H5Z_FILTER_DEFLATE) > 0) == (EXPECT_DEFLATE == 1));
+
     const char *tmp = std::getenv("TEST_TMPDIR");
     const std::string path = std::string(tmp ? tmp : ".") + "/consumer.h5";
 

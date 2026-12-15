@@ -1,9 +1,19 @@
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 
+# What --@hdf5//:zlib asks for, so the test checks that the library has the deflate filter exactly when it should.
+config_setting(
+    name = "zlib_off",
+    flag_values = {"@hdf5//:zlib": "false"},
+)
+
 cc_test(
     name = "consumer_test",
     size = "small",
     srcs = ["main.cc"],
+    local_defines = select({
+        ":zlib_off": ["EXPECT_DEFLATE=0"],
+        "//conditions:default": ["EXPECT_DEFLATE=1"],
+    }),
     deps = [
         "@hdf5",
         "@hdf5//:hdf5_cpp",
