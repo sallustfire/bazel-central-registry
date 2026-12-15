@@ -1,0 +1,8 @@
+# nc_test4's tst_xplatform reads them from here, as ../ncdump/ from its own directory.
+exports_files(
+    [
+        "ref_tst_compounds3.nc",
+        "ref_tst_compounds4.nc",
+    ],
+    visibility = ["//nc_test4:__pkg__"],
+)

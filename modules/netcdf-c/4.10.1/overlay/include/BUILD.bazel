@@ -43,13 +43,13 @@ filegroup(
     visibility = ["//liblib:__pkg__"],
 )
 
-# noinst_HEADERS (Makefile.am), with those of DAP and byte-range access.
+# noinst_HEADERS (Makefile.am), with those of DAP and byte-range access, but for the two test
+# headers in :test_hdrs.
 cc_library(
     name = "internal_hdrs",
     hdrs = [
         # do not sort
         "nc_logging.h",
-        "nc_tests.h",
         "fbits.h",
         "nc.h",
         "nclist.h",
@@ -58,7 +58,6 @@ cc_library(
         "ncdispatch.h",
         "ncdimscale.h",
         "netcdf_f.h",
-        "err_macros.h",
         "ncbytes.h",
         "nchashmap.h",
         "ceconstraints.h",
@@ -98,5 +97,35 @@ cc_library(
         "nchttp.h",
     ],
     strip_include_prefix = "/include",
-    visibility = ["//liblib:__pkg__"],
+    # The programs include these themselves, so clang's layering_check wants this as a direct
+    # dependency.
+    visibility = [
+        "//:__pkg__",
+        "//h5_test:__pkg__",
+        "//liblib:__pkg__",
+        "//nc_test:__pkg__",
+        "//nc_test4:__pkg__",
+        "//nctest:__pkg__",
+        "//nczarr_test:__pkg__",
+        "//unit_test:__pkg__",
+    ],
+)
+
+# noinst_HEADERS' two test headers, which only the tests include.
+cc_library(
+    name = "test_hdrs",
+    testonly = True,
+    hdrs = [
+        "err_macros.h",
+        "nc_tests.h",
+    ],
+    strip_include_prefix = "/include",
+    visibility = [
+        "//h5_test:__pkg__",
+        "//nc_test:__pkg__",
+        "//nc_test4:__pkg__",
+        "//nctest:__pkg__",
+        "//nczarr_test:__pkg__",
+        "//unit_test:__pkg__",
+    ],
 )

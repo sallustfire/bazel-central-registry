@@ -4,12 +4,14 @@
     "url": "https://downloads.unidata.ucar.edu/netcdf-c/4.10.1/netcdf-c-4.10.1.tar.gz",
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
-        "BUILD.bazel": "sha256-DV4mW1ZF7BUyivPNtBPQBNOul3DQaXirySpbGS/q0xU=",
+        "BUILD.bazel": "sha256-csmrbi0wDK7jue+HL9ucjKyMTNV9L9H3MbXSB7VjuCo=",
         "MODULE.bazel": "sha256-i76YHC60B0poU0luWcF8V4s8NSHyT43x2ER3bKF7zv8=",
         "bcr_test/BUILD.bazel": "sha256-CRtqFxoxCOIyfJY1RIQzMCNdIiht7Df/7QN7Mg7E4mI=",
         "bcr_test/MODULE.bazel": "sha256-mn5YGMiSKLkAP2InqaWUFJO+pRyy1OPA3te07DY6mIY=",
         "bcr_test/main.c": "sha256-f5RaB5g0Zz7jgJylqyj4Toh34JwBxehO7YqoupnV6as=",
-        "include/BUILD.bazel": "sha256-CAsnIHXyOwifirMbV90SDRrjwdBNF9NwgqYcJN1TaTY=",
+        "examples/C/BUILD.bazel": "sha256-96OGxEqvTA5uUOtKYokjF8uMg8Kl7iNPXA1hE0Uf8O8=",
+        "h5_test/BUILD.bazel": "sha256-mYi54BLRMtQ2OEWNs9cpdeY6ZtXDreTr3wboEKF9rlw=",
+        "include/BUILD.bazel": "sha256-ttiQYI4RREgc7U3ZtbKT5j3m94ruNUf1OCAycKGQpqI=",
         "libdap2/BUILD.bazel": "sha256-GTiOB6hfFeesvt5wOHDtRxUvCByp1X6huwhqxVbjK14=",
         "libdap4/BUILD.bazel": "sha256-2U9BiUsO8ZWfZC61TdLR3ZXbsUqrI+jyQQAqWGXhOJU=",
         "libdispatch/BUILD.bazel": "sha256-2cyY3ty9urDnRwaC0XWpFnFBjP5N1nmdi78X7TbIOQ4=",
@@ -19,7 +21,15 @@
         "libnczarr/BUILD.bazel": "sha256-Gv/bwpJOLsw7Kk+BIP5kTWBq78CcakPfKn0WfEMftNc=",
         "libsrc/BUILD.bazel": "sha256-2rt9TmO+9Y53nQt3rfKpqNRKCTCDb1eU0kDwpeZassA=",
         "libsrc4/BUILD.bazel": "sha256-JaXERliplAHvLukwzsRA1OKrlt/vkMbEtcGXbIUlT/g=",
-        "oc2/BUILD.bazel": "sha256-ZzgMrzw80w+Ww+d3q7qMuch4CdpJJ4vTh5QX5BkZmZw="
+        "nc_test/BUILD.bazel": "sha256-xwZgHD9P/tZUhtniuNqhtrFsVAp7Z6kbU5u8g3lOtvA=",
+        "nc_test4/BUILD.bazel": "sha256-9LCS//P7C5cgSGfu8Kl2HZ8flzd938TXPsVvg92nIis=",
+        "ncdap_test/BUILD.bazel": "sha256-1sQc9dBctNPg8rU+X6NkZRZ2fdMt6oxee5xgq6MxoPM=",
+        "ncdump/BUILD.bazel": "sha256-FfnM0BxeYzUndqm1O1thQ+18odJaYKVIn/K6igTeCAE=",
+        "nctest/BUILD.bazel": "sha256-ohfLgD7KxOcFeGHYNBNmmsiIzFgIUNT/WNqflPphnkM=",
+        "nczarr_test/BUILD.bazel": "sha256-/raOS0sEPaRPGliYHTV9M4W1AdJV+uFG1AOhr0O370E=",
+        "oc2/BUILD.bazel": "sha256-ZzgMrzw80w+Ww+d3q7qMuch4CdpJJ4vTh5QX5BkZmZw=",
+        "run_test.c": "sha256-+LZcspHcVWtir2TWlcbmLHiCCjOzk7pjGhKWDWsVX5U=",
+        "unit_test/BUILD.bazel": "sha256-CNG39vIz/prxhGgyYG/Qodp+yy1EN6tpwEOAmdBG7vE="
     },
     "patches": {
         "nczarr_attribute_names.patch": "sha256-mb1ekKhxery3SipTsGwFmIlRY7SQxFQGxP6V7KPPgFY="
