@@ -1,0 +1,692 @@
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//licenses/rules:license_kind.bzl", "license_kind")
+load("@package_metadata//purl:purl.bzl", "purl")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+load("@rules_cc_autoconf//autoconf:autoconf_linkopts.bzl", "autoconf_linkopts")
+load("@rules_cc_autoconf//autoconf:autoconf_package_info.bzl", "autoconf_package_info")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
+load("//autoconf:cmake_checks.bzl", "cmake_checks")
+
+# ConfigureChecks.cmake runs before config/flags/HDFCompilerFlags.cmake puts the C11 option in CMAKE_C_FLAGS, so the
+# checks here compile without the toolchain's default C standard (/std:c17 from rules_cc's MSVC toolchain).
+package(features = ["-default_c_std"])
+
+# HDF5's LICENSE since 2.0.0: SPDX's HDF5 entry and ScanCode's hdf5 key are the earlier text, which had HDF5's own
+# disclaimer where this one has BSD-3-Clause's, and neither matches this one.
+license_kind(
+    name = "hdf5_2_x",
+    full_name = "HDF5 License (2.x)",
+    identifier = "LicenseRef-HDF5-2.x",
+)
+
+license(
+    name = "license",
+    kind = ":hdf5_2_x",
+    text = "LICENSE",
+)
+
+package_metadata(
+    name = "package_metadata",
+    attributes = [":license"],
+    purl = purl.bazel(
+        module_name(),
+        module_version(),
+    ),
+    visibility = ["//visibility:public"],
+)
+
+# The C library, which lives in src/ as upstream's does.
+alias(
+    name = "hdf5",
+    actual = "//src:hdf5",
+    visibility = ["//visibility:public"],
+)
+
+# The C++ library, in c++/src as upstream's is.
+alias(
+    name = "hdf5_cpp",
+    actual = "//c++/src:hdf5_cpp",
+    visibility = ["//visibility:public"],
+)
+
+# The high-level C library, in hl/src as upstream's is.
+alias(
+    name = "hdf5_hl",
+    actual = "//hl/src:hdf5_hl",
+    visibility = ["//visibility:public"],
+)
+
+# The high-level C++ library, in hl/c++/src as upstream's is.
+alias(
+    name = "hdf5_hl_cpp",
+    actual = "//hl/c++/src:hdf5_hl_cpp",
+    visibility = ["//visibility:public"],
+)
+
+# The configuration below follows config/ConfigureChecks.cmake and CMakeLists.txt in upstream's order and under
+# upstream's variable names. A check target ends where CMake changes the flags its checks compile with
+# (CMAKE_REQUIRED_FLAGS and CMAKE_REQUIRED_DEFINITIONS), since a target's `copts` are those flags here. Windows has
+# two configurations upstream: MSVC's (MSVC and clang-cl, both MSVC to CMake) and MinGW's (WINDOWS and MINGW).
+
+config_setting(
+    name = "windows_msvc",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {"@rules_cc//cc/compiler:compiler": "msvc-cl"},
+    visibility = ["//:__subpackages__"],
+)
+
+config_setting(
+    name = "windows_clang_cl",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {"@rules_cc//cc/compiler:compiler": "clang-cl"},
+    visibility = ["//:__subpackages__"],
+)
+
+# HDF5 reads its version from src/H5public.h; here it comes from MODULE.bazel.
+autoconf_package_info(
+    name = "package_info",
+    aliases = {
+        "HDF5_PACKAGE": "PACKAGE_TARNAME",
+        "HDF5_PACKAGE_BUGREPORT": "PACKAGE_BUGREPORT",
+        "HDF5_PACKAGE_NAME": "PACKAGE_NAME",
+        "HDF5_PACKAGE_STRING": "PACKAGE_STRING",
+        "HDF5_PACKAGE_TARNAME": "PACKAGE_TARNAME",
+        "HDF5_PACKAGE_URL": "PACKAGE_URL",
+        "HDF5_PACKAGE_VERSION_STRING": "PACKAGE_VERSION",
+    },
+    module_bazel = "MODULE.bazel",
+    package_bugreport = "help@hdfgroup.org",
+    package_name = "HDF5",
+    package_tarname = "hdf5",
+    package_url = "https://www.hdfgroup.org",
+    strip_bcr_version = True,
+    visibility = [
+        "//autoconf/tests/cmake:__pkg__",
+        "//src:__pkg__",
+    ],
+)
+
+# CMAKE_REQUIRED_FLAGS, which every check compiles with, the HDFTests.c programs included. Both drivers take `-D`.
+_CMAKE_REQUIRED_FLAGS = select({
+    "@platforms//os:windows": [
+        "-DWIN32_LEAN_AND_MEAN=1",
+        "-DNOGDI=1",
+    ],
+    "//conditions:default": [],
+})
+
+# CMAKE_REQUIRED_DEFINITIONS from the type sizes on, for :config_types and :config alike: their checks must compile
+# with the same flags, as CMake's do, or the standard-header results of their type sizes disagree.
+_CMAKE_REQUIRED_DEFINITIONS = select({
+    ":windows_clang_cl": [],
+    ":windows_msvc": [],
+    "@platforms//os:linux": [
+        "-D_POSIX_C_SOURCE=200809L",
+        "-D_GNU_SOURCE",
+        "-D_LARGEFILE_SOURCE",
+        "-D_FILE_OFFSET_BITS=64",
+    ],
+    "@platforms//os:windows": [
+        "-D_GNU_SOURCE",
+        "-D_FILE_OFFSET_BITS=64",
+        "-D_LARGEFILE_SOURCE",
+    ],
+    "//conditions:default": [],
+})
+
+# HDF_FUNCTION_TEST: HDFTests.c built with -D<TEST>, and -DHAVE_SYS_TIME_H, -DHAVE_UNISTD_H and -DHAVE_SYS_SOCKET_H
+# for each of those headers found. HDF5_REQUIRED_LIBRARIES (m and dl on Linux) is not linked: in rules_cc_autoconf a
+# check's libraries can't depend on earlier results.
+_HDF_FUNCTION_TEST = """\
+#define {} 1
+#if H5_HAVE_SYS_TIME_H
+#define HAVE_SYS_TIME_H 1
+#endif
+#if H5_HAVE_UNISTD_H
+#define HAVE_UNISTD_H 1
+#endif
+#if H5_HAVE_SYS_SOCKET_H
+#define HAVE_SYS_SOCKET_H 1
+#endif
+#include "config/HDFTests.c"
+"""
+
+_HDF_FUNCTION_TEST_DEFINES = [
+    "H5_HAVE_SYS_TIME_H",
+    "H5_HAVE_UNISTD_H",
+    "H5_HAVE_SYS_SOCKET_H",
+]
+
+# CHECK_INCLUDE_FILE_CONCAT: each header is checked after windows.h on Windows and every header found before it.
+_CONCAT_HEADERS = [
+    ("sys/file.h", "H5_HAVE_SYS_FILE_H"),
+    ("sys/ioctl.h", "H5_HAVE_SYS_IOCTL_H"),
+    ("sys/resource.h", "H5_HAVE_SYS_RESOURCE_H"),
+    ("sys/socket.h", "H5_HAVE_SYS_SOCKET_H"),
+    ("sys/stat.h", "H5_HAVE_SYS_STAT_H"),
+    ("sys/time.h", "H5_HAVE_SYS_TIME_H"),
+    ("dirent.h", "H5_HAVE_DIRENT_H"),
+    ("unistd.h", "H5_HAVE_UNISTD_H"),
+    ("pwd.h", "H5_HAVE_PWD_H"),
+    ("pthread.h", "H5_HAVE_PTHREAD_H"),
+    ("dlfcn.h", "H5_HAVE_DLFCN_H"),
+    ("netinet/in.h", "H5_HAVE_NETINET_IN_H"),
+    ("netdb.h", "H5_HAVE_NETDB_H"),
+    ("arpa/inet.h", "H5_HAVE_ARPA_INET_H"),
+]
+
+# Byte order, then the headers.
+autoconf(
+    name = "config_headers",
+    applicable_licenses = [
+        ":package_metadata",
+        "//autoconf:cmake_package_metadata",
+    ],
+    checks = select({
+        "@platforms//os:windows": [],
+        "//conditions:default": cmake_checks.test_big_endian("H5_WORDS_BIGENDIAN"),
+    }) + [
+        check
+        for index, (header, variable) in enumerate(_CONCAT_HEADERS)
+        for check in cmake_checks.check_include_files(
+            ["#ifdef _WIN32\n#include <windows.h>\n#endif"] +
+            ["#if {}\n#include <{}>\n#endif".format(found, found_header) for found_header, found in _CONCAT_HEADERS[:index]] +
+            [header],
+            variable,
+            compile_defines = [found for _, found in _CONCAT_HEADERS[:index]],
+        )
+    ] + select({
+        "@platforms//os:windows": cmake_checks.check_include_files(
+            ["windows.h"] +
+            ["#if {}\n#include <{}>\n#endif".format(found, found_header) for found_header, found in _CONCAT_HEADERS] +
+            ["shlwapi.h"],
+            "H5_HAVE_SHLWAPI_H",
+            compile_defines = [found for _, found in _CONCAT_HEADERS],
+        ),
+        "//conditions:default": [],
+    }),
+    copts = _CMAKE_REQUIRED_FLAGS,
+)
+
+# CHECK_LIBRARY_EXISTS_CONCAT. Each library is linked alone, where upstream also links the libraries found before it.
+# On Windows upstream sets H5_HAVE_LIBM, H5_HAVE_LIBWS2_32 and H5_HAVE_LIBWSOCK32 itself, so CMake skips those checks;
+# MSVC skips the dl check too.
+autoconf(
+    name = "config_libraries",
+    applicable_licenses = [
+        ":package_metadata",
+        "//autoconf:cmake_package_metadata",
+    ],
+    checks = select({
+        "@platforms//os:windows": [
+            checks.AC_DEFINE("H5_HAVE_LIBM", 1),
+        ],
+        "//conditions:default": cmake_checks.check_library_exists("m", "ceil", "", "H5_HAVE_LIBM"),
+    }) + select({
+        ":windows_clang_cl": [],
+        ":windows_msvc": [],
+        "//conditions:default": cmake_checks.check_library_exists("dl", "dlopen", "", "H5_HAVE_LIBDL"),
+    }) + select({
+        "@platforms//os:windows": [
+            checks.AC_DEFINE("H5_HAVE_LIBWS2_32", 1),
+            checks.AC_DEFINE("H5_HAVE_LIBWSOCK32", 1),
+        ],
+        "//conditions:default": cmake_checks.check_library_exists("ws2_32", "WSAStartup", "", "H5_HAVE_LIBWS2_32") +
+                                cmake_checks.check_library_exists("wsock32", "gethostbyname", "", "H5_HAVE_LIBWSOCK32"),
+    }) + cmake_checks.check_library_exists("ucb", "gethostname", "", "H5_HAVE_LIBUCB"),
+    # MinGW adds -D_GNU_SOURCE to CMAKE_REQUIRED_DEFINITIONS here.
+    copts = _CMAKE_REQUIRED_FLAGS + select({
+        ":windows_clang_cl": [],
+        ":windows_msvc": [],
+        "@platforms//os:windows": ["-D_GNU_SOURCE"],
+        "//conditions:default": [],
+    }),
+    deps = [":config_headers"],
+)
+
+# The HDFTests.c checks that need only the header results. They compile with CMAKE_REQUIRED_FLAGS, not
+# CMAKE_REQUIRED_DEFINITIONS.
+autoconf(
+    name = "config_hdf_tests",
+    applicable_licenses = [
+        ":package_metadata",
+        "//autoconf:cmake_package_metadata",
+    ],
+    cc_deps = ["//config:test_programs"],
+    checks = select({
+        # Windows sets H5_HAVE_TIMEZONE itself and skips the test.
+        "@platforms//os:windows": [checks.AC_DEFINE("H5_HAVE_TIMEZONE", 1)],
+        "//conditions:default": cmake_checks.check_c_source_compiles(
+            _HDF_FUNCTION_TEST.format("HAVE_TIMEZONE"),
+            "H5_HAVE_TIMEZONE",
+            compile_defines = _HDF_FUNCTION_TEST_DEFINES,
+        ),
+    }) + cmake_checks.check_c_source_compiles(
+        _HDF_FUNCTION_TEST.format("HAVE_ATTRIBUTE"),
+        "H5_HAVE_ATTRIBUTE",
+        compile_defines = _HDF_FUNCTION_TEST_DEFINES,
+    ) + cmake_checks.check_c_source_compiles(
+        _HDF_FUNCTION_TEST.format("HAVE_STDC_NO_COMPLEX"),
+        "H5_HAVE_STDC_NO_COMPLEX",
+        compile_defines = _HDF_FUNCTION_TEST_DEFINES,
+    ),
+    copts = _CMAKE_REQUIRED_FLAGS,
+    deps = [":config_libraries"],
+)
+
+# MSVC's complex types (ConfigureChecks.cmake: "Using MSVC complex number types"), for MSVC and clang-cl.
+_MSVC_COMPLEX_CHECKS = cmake_checks.check_type_size(
+    "_Fcomplex",
+    "H5_SIZEOF__FCOMPLEX",
+    extra_include_files = ["complex.h"],
+    requires = ["H5_HAVE_COMPLEX_H"],
+) + cmake_checks.check_type_size(
+    "_Dcomplex",
+    "H5_SIZEOF__DCOMPLEX",
+    extra_include_files = ["complex.h"],
+    requires = ["H5_HAVE_COMPLEX_H"],
+) + cmake_checks.check_type_size(
+    "_Lcomplex",
+    "H5_SIZEOF__LCOMPLEX",
+    extra_include_files = ["complex.h"],
+    requires = ["H5_HAVE_COMPLEX_H"],
+) + [
+    checks.AC_DEFINE(
+        "h5_have_msvc_complex_numbers",
+        condition = "!h5_have_c99_complex_numbers && H5_SIZEOF__FCOMPLEX && H5_SIZEOF__DCOMPLEX && H5_SIZEOF__LCOMPLEX",
+        if_false = 0,
+    ),
+]
+
+# Upstream copies the sizes of the types the complex test passed with into the final names. There is no copy here,
+# so each is measured as char[<that size>], whose size it is, from the results above at build time.
+_MSVC_COMPLEX_SIZES = [
+    check
+    for final, c99, msvc in [
+        ("H5_SIZEOF_FLOAT_COMPLEX", "H5_SIZEOF_C99_FLOAT_COMPLEX", "H5_SIZEOF__FCOMPLEX"),
+        ("H5_SIZEOF_DOUBLE_COMPLEX", "H5_SIZEOF_C99_DOUBLE_COMPLEX", "H5_SIZEOF__DCOMPLEX"),
+        ("H5_SIZEOF_LONG_DOUBLE_COMPLEX", "H5_SIZEOF_C99_LONG_DOUBLE_COMPLEX", "H5_SIZEOF__LCOMPLEX"),
+    ]
+    for check in cmake_checks.check_type_size(
+        "char[h5_have_c99_complex_numbers ? {} : {}]".format(c99, msvc),
+        final,
+        builtin_types_only = True,
+        compile_defines = ["h5_have_c99_complex_numbers", c99, msvc],
+        requires = ["H5_HAVE_COMPLEX_NUMBERS"],
+    )
+]
+
+# HDF_CHECK_TYPE_SIZE stores 0 for a type not found where CMake leaves the size unset; #cmakedefine renders both as
+# not defined.
+autoconf(
+    name = "config_types",
+    applicable_licenses = [
+        ":package_metadata",
+        "//autoconf:cmake_package_metadata",
+    ],
+    checks = cmake_checks.check_type_size("char", "H5_SIZEOF_CHAR") +
+             cmake_checks.check_type_size("short", "H5_SIZEOF_SHORT") +
+             cmake_checks.check_type_size("int", "H5_SIZEOF_INT") +
+             cmake_checks.check_type_size("unsigned", "H5_SIZEOF_UNSIGNED") +
+             select({
+                 # H5pubconf.h.in fixes the size of long on Apple.
+                 "@platforms//os:macos": [],
+                 "//conditions:default": cmake_checks.check_type_size("long", "H5_SIZEOF_LONG"),
+             }) +
+             cmake_checks.check_type_size("long long", "H5_SIZEOF_LONG_LONG") +
+             cmake_checks.check_type_size("float", "H5_SIZEOF_FLOAT") +
+             cmake_checks.check_type_size("double", "H5_SIZEOF_DOUBLE") +
+             cmake_checks.check_type_size("long double", "H5_SIZEOF_LONG_DOUBLE") +
+             cmake_checks.check_type_size("int8_t", "H5_SIZEOF_INT8_T") +
+             cmake_checks.check_type_size("uint8_t", "H5_SIZEOF_UINT8_T") +
+             cmake_checks.check_type_size("int_least8_t", "H5_SIZEOF_INT_LEAST8_T") +
+             cmake_checks.check_type_size("uint_least8_t", "H5_SIZEOF_UINT_LEAST8_T") +
+             cmake_checks.check_type_size("int_fast8_t", "H5_SIZEOF_INT_FAST8_T") +
+             cmake_checks.check_type_size("uint_fast8_t", "H5_SIZEOF_UINT_FAST8_T") +
+             cmake_checks.check_type_size("int16_t", "H5_SIZEOF_INT16_T") +
+             cmake_checks.check_type_size("uint16_t", "H5_SIZEOF_UINT16_T") +
+             cmake_checks.check_type_size("int_least16_t", "H5_SIZEOF_INT_LEAST16_T") +
+             cmake_checks.check_type_size("uint_least16_t", "H5_SIZEOF_UINT_LEAST16_T") +
+             cmake_checks.check_type_size("int_fast16_t", "H5_SIZEOF_INT_FAST16_T") +
+             cmake_checks.check_type_size("uint_fast16_t", "H5_SIZEOF_UINT_FAST16_T") +
+             cmake_checks.check_type_size("int32_t", "H5_SIZEOF_INT32_T") +
+             cmake_checks.check_type_size("uint32_t", "H5_SIZEOF_UINT32_T") +
+             cmake_checks.check_type_size("int_least32_t", "H5_SIZEOF_INT_LEAST32_T") +
+             cmake_checks.check_type_size("uint_least32_t", "H5_SIZEOF_UINT_LEAST32_T") +
+             cmake_checks.check_type_size("int_fast32_t", "H5_SIZEOF_INT_FAST32_T") +
+             cmake_checks.check_type_size("uint_fast32_t", "H5_SIZEOF_UINT_FAST32_T") +
+             cmake_checks.check_type_size("int64_t", "H5_SIZEOF_INT64_T") +
+             cmake_checks.check_type_size("uint64_t", "H5_SIZEOF_UINT64_T") +
+             cmake_checks.check_type_size("int_least64_t", "H5_SIZEOF_INT_LEAST64_T") +
+             cmake_checks.check_type_size("uint_least64_t", "H5_SIZEOF_UINT_LEAST64_T") +
+             cmake_checks.check_type_size("int_fast64_t", "H5_SIZEOF_INT_FAST64_T") +
+             cmake_checks.check_type_size("uint_fast64_t", "H5_SIZEOF_UINT_FAST64_T") +
+             cmake_checks.check_type_size("size_t", "H5_SIZEOF_SIZE_T") +
+             cmake_checks.check_type_size("ssize_t", "H5_SIZEOF_SSIZE_T") +
+             select({
+                 ":windows_clang_cl": [],
+                 ":windows_msvc": [],
+                 "//conditions:default": cmake_checks.check_type_size("ptrdiff_t", "H5_SIZEOF_PTRDIFF_T"),
+             }) +
+             select({
+                 ":windows_clang_cl": cmake_checks.check_type_size("off_t", "H5_SIZEOF_OFF_T"),
+                 ":windows_msvc": cmake_checks.check_type_size("off_t", "H5_SIZEOF_OFF_T"),
+                 "@platforms//os:windows": [checks.AC_DEFINE("H5_SIZEOF_OFF_T", 4)],
+                 "//conditions:default": cmake_checks.check_type_size("off_t", "H5_SIZEOF_OFF_T"),
+             }) +
+             cmake_checks.check_type_size("time_t", "H5_SIZEOF_TIME_T") +
+             # set (CMAKE_EXTRA_INCLUDE_FILES stdbool.h)
+             cmake_checks.check_type_size("_Bool", "H5_SIZEOF_BOOL", extra_include_files = ["stdbool.h"]) +
+             cmake_checks.check_struct_has_member("struct tm", "tm_gmtoff", ["time.h"], "H5_HAVE_TM_GMTOFF") +
+             select({
+                 "@platforms//os:windows": [checks.AC_DEFINE("H5_HAVE_GETTIMEOFDAY", 1)],
+                 "//conditions:default": cmake_checks.check_function_exists("gettimeofday", "H5_HAVE_GETTIMEOFDAY"),
+             }) +
+             cmake_checks.check_struct_has_member("struct stat", "st_blocks", ["sys/types.h", "sys/stat.h"], "H5_HAVE_STAT_ST_BLOCKS") +
+             cmake_checks.check_function_exists("ioctl", "H5_HAVE_IOCTL") +
+             cmake_checks.check_struct_has_member("struct videoconfig", "numtextcols", [], "H5_HAVE_STRUCT_VIDEOCONFIG") +
+             cmake_checks.check_struct_has_member("struct text_info", "screenwidth", [], "H5_HAVE_STRUCT_TEXT_INFO") +
+             cmake_checks.check_function_exists("_getvideoconfig", "H5_HAVE__GETVIDEOCONFIG") +
+             cmake_checks.check_function_exists("gettextinfo", "H5_HAVE_GETTEXTINFO") +
+             cmake_checks.check_function_exists("_scrsize", "H5_HAVE__SCRSIZE") +
+             select({
+                 "@platforms//os:windows": [checks.AC_DEFINE("H5_HAVE_GETCONSOLESCREENBUFFERINFO", 1)],
+                 "//conditions:default": cmake_checks.check_function_exists("GetConsoleScreenBufferInfo", "H5_HAVE_GETCONSOLESCREENBUFFERINFO"),
+             }) +
+             cmake_checks.check_symbol_exists("TIOCGWINSZ", ["sys/ioctl.h"], "H5_HAVE_TIOCGWINSZ") +
+             cmake_checks.check_symbol_exists("TIOCGETD", ["sys/ioctl.h"], "H5_HAVE_TIOCGETD") +
+             select({
+                 "@platforms//os:windows": [],
+                 "//conditions:default": cmake_checks.check_function_exists("alarm", "H5_HAVE_ALARM"),
+             }) +
+             cmake_checks.check_function_exists("fcntl", "H5_HAVE_FCNTL") +
+             cmake_checks.check_function_exists("flock", "H5_HAVE_FLOCK") +
+             cmake_checks.check_function_exists("fork", "H5_HAVE_FORK") +
+             select({
+                 ":windows_clang_cl": [checks.AC_DEFINE("H5_HAVE_GETHOSTNAME", 1)],
+                 ":windows_msvc": [checks.AC_DEFINE("H5_HAVE_GETHOSTNAME", 1)],
+                 "//conditions:default": cmake_checks.check_function_exists("gethostname", "H5_HAVE_GETHOSTNAME"),
+             }) +
+             cmake_checks.check_function_exists("getrusage", "H5_HAVE_GETRUSAGE") +
+             cmake_checks.check_function_exists("pread", "H5_HAVE_PREAD") +
+             cmake_checks.check_function_exists("pwrite", "H5_HAVE_PWRITE") +
+             cmake_checks.check_function_exists("strcasestr", "H5_HAVE_STRCASESTR") +
+             select({
+                 "@platforms//os:windows": [checks.AC_DEFINE("H5_HAVE_STRDUP", 1)],
+                 "//conditions:default": cmake_checks.check_function_exists("strdup", "H5_HAVE_STRDUP"),
+             }) +
+             cmake_checks.check_function_exists("symlink", "H5_HAVE_SYMLINK") +
+             # tmpfile is checked, then H5_HAVE_TMPFILE is set to 1 (:config).
+             cmake_checks.check_function_exists("asprintf", "H5_HAVE_ASPRINTF") +
+             cmake_checks.check_function_exists("vasprintf", "H5_HAVE_VASPRINTF") +
+             cmake_checks.check_function_exists("waitpid", "H5_HAVE_WAITPID") +
+             cmake_checks.check_function_exists("qsort_r", "_HAVE_QSORT_R_TMP") +
+             cmake_checks.check_function_exists("qsort_s", "_HAVE_QSORT_S_TMP") +
+             select({
+                 ":windows_clang_cl": [],
+                 ":windows_msvc": [],
+                 "//conditions:default": cmake_checks.check_function_exists("clock_gettime", "CLOCK_GETTIME_IN_LIBC") +
+                                         cmake_checks.check_library_exists("rt", "clock_gettime", "", "CLOCK_GETTIME_IN_LIBRT") +
+                                         cmake_checks.check_library_exists("posix4", "clock_gettime", "", "CLOCK_GETTIME_IN_LIBPOSIX4"),
+             }) +
+             cmake_checks.check_include_file("complex.h", "H5_HAVE_COMPLEX_H", requires = ["!H5_HAVE_STDC_NO_COMPLEX"]) +
+             cmake_checks.check_type_size("float _Complex", "H5_SIZEOF_C99_FLOAT_COMPLEX", requires = ["H5_HAVE_COMPLEX_H"]) +
+             cmake_checks.check_type_size("double _Complex", "H5_SIZEOF_C99_DOUBLE_COMPLEX", requires = ["H5_HAVE_COMPLEX_H"]) +
+             cmake_checks.check_type_size("long double _Complex", "H5_SIZEOF_C99_LONG_DOUBLE_COMPLEX", requires = ["H5_HAVE_COMPLEX_H"]) + [
+                 # 0 where it stays unset upstream, so the sizes in :config can read it.
+                 checks.AC_DEFINE(
+                     "h5_have_c99_complex_numbers",
+                     condition = "H5_SIZEOF_C99_FLOAT_COMPLEX && H5_SIZEOF_C99_DOUBLE_COMPLEX && H5_SIZEOF_C99_LONG_DOUBLE_COMPLEX",
+                     if_false = 0,
+                 ),
+             ] + select({
+                 # if (MSVC AND NOT h5_have_c99_complex_numbers): MSVC's own types, with complex.h as
+                 # CMAKE_EXTRA_INCLUDE_FILES. Their sizes are found whenever complex.h is, so that :config can read
+                 # them; NOT h5_have_c99_complex_numbers gates h5_have_msvc_complex_numbers instead.
+                 ":windows_clang_cl": _MSVC_COMPLEX_CHECKS,
+                 ":windows_msvc": _MSVC_COMPLEX_CHECKS,
+                 # Not MSVC to CMake.
+                 "//conditions:default": [checks.AC_DEFINE("h5_have_msvc_complex_numbers", 0)],
+             }) +
+             # HDF5_ENABLE_NONSTANDARD_FEATURE_FLOAT16, on by default. The size is stored under its own name:
+             # H5_SIZEOF__FLOAT16 is set in :config, 0 where _Float16 is missing, as HDF_CHECK_TYPE_SIZE sets it.
+             cmake_checks.check_type_size("_Float16", "H5_SIZEOF__FLOAT16_FOUND") +
+             [
+                 check
+                 for symbol in [
+                     "FLT16_EPSILON",
+                     "FLT16_MIN",
+                     "FLT16_MAX",
+                     "FLT16_MIN_10_EXP",
+                     "FLT16_MAX_10_EXP",
+                     "FLT16_MANT_DIG",
+                 ]
+                 for check in cmake_checks.check_symbol_exists(
+                     symbol,
+                     ["float.h"],
+                     "h5_have_" + symbol.lower(),
+                     copts = ["-D__STDC_WANT_IEC_60559_TYPES_EXT__"],
+                     requires = ["H5_SIZEOF__FLOAT16_FOUND"],
+                 )
+             ],
+    copts = _CMAKE_REQUIRED_FLAGS + _CMAKE_REQUIRED_DEFINITIONS,
+    deps = [":config_hdf_tests"],
+)
+
+# The test programs that need type results: HDFTests.c's complex numbers and ConversionTests.c's _Float16 casts.
+autoconf(
+    name = "config_hdf_programs",
+    applicable_licenses = [
+        ":package_metadata",
+        "//autoconf:cmake_package_metadata",
+    ],
+    cc_deps = ["//config:test_programs"],
+    checks = cmake_checks.check_c_source_compiles(
+        _HDF_FUNCTION_TEST.format("HAVE_COMPLEX_NUMBERS"),
+        "H5_HAVE_COMPLEX_NUMBERS",
+        compile_defines = _HDF_FUNCTION_TEST_DEFINES,
+        requires = ["h5_have_c99_complex_numbers || h5_have_msvc_complex_numbers"],
+    ),
+    copts = _CMAKE_REQUIRED_FLAGS,
+    deps = [":config_types"],
+)
+
+# H5ConversionTests is a try_run, with only -D<TEST>_TEST. The _Float16 cast test always exits 0, so linking it is the
+# whole test; upstream runs it twice, with and without CMAKE_C_FLAGS, which Bazel does not set, so it is linked once.
+autoconf(
+    name = "config_conversion_tests",
+    applicable_licenses = [
+        ":package_metadata",
+        "//autoconf:cmake_package_metadata",
+    ],
+    cc_deps = ["//config:test_programs"],
+    checks = cmake_checks.check_c_source_compiles(
+        "#define H5_FLOAT16_CONVERSION_FUNCS_LINK_TEST 1\n#include \"config/ConversionTests.c\"\n",
+        "H5_FLOAT16_CONVERSION_FUNCS_LINK",
+        requires = [
+            "h5_have_flt16_epsilon",
+            "h5_have_flt16_min",
+            "h5_have_flt16_max",
+            "h5_have_flt16_min_10_exp",
+            "h5_have_flt16_max_10_exp",
+            "h5_have_flt16_mant_dig",
+        ],
+    ),
+    deps = [":config_types"],
+)
+
+autoconf(
+    name = "config",
+    applicable_licenses = [
+        ":package_metadata",
+        "//autoconf:cmake_package_metadata",
+    ],
+    checks = [
+        # Derived values; H5_HAVE_PREADWRITE is HDF5_ENABLE_PREADWRITE's, on by default.
+        checks.AC_DEFINE("H5_HAVE_QSORT_REENTRANT", condition = "_HAVE_QSORT_R_TMP || _HAVE_QSORT_S_TMP", if_false = None),
+        checks.AC_DEFINE("H5_HAVE_PREADWRITE", condition = "H5_HAVE_PREAD && H5_HAVE_PWRITE", if_false = None),
+        checks.AC_DEFINE("H5_HAVE_TMPFILE", 1),
+        # Complex numbers: the sizes are stored under their final names only when HDFTests.c's complex test passed.
+        checks.AC_DEFINE(
+            "H5_HAVE_C99_COMPLEX_NUMBERS",
+            condition = "H5_HAVE_COMPLEX_NUMBERS && h5_have_c99_complex_numbers",
+            if_false = None,
+        ),
+    ] + select({
+        ":windows_clang_cl": [],
+        ":windows_msvc": [],
+        "//conditions:default": [
+            checks.AC_DEFINE(
+                "H5_HAVE_CLOCK_GETTIME",
+                condition = "CLOCK_GETTIME_IN_LIBC || CLOCK_GETTIME_IN_LIBRT || CLOCK_GETTIME_IN_LIBPOSIX4",
+                if_false = None,
+            ),
+        ],
+    }) + select({
+        # The C99 sizes, or else MSVC's, as upstream sets them (set (... ${...})).
+        ":windows_clang_cl": _MSVC_COMPLEX_SIZES,
+        ":windows_msvc": _MSVC_COMPLEX_SIZES,
+        # Not MSVC: the C99 types, the only ones the complex test can have passed with.
+        "//conditions:default": cmake_checks.check_type_size("float _Complex", "H5_SIZEOF_FLOAT_COMPLEX", requires = ["H5_HAVE_COMPLEX_NUMBERS"]) +
+                                cmake_checks.check_type_size("double _Complex", "H5_SIZEOF_DOUBLE_COMPLEX", requires = ["H5_HAVE_COMPLEX_NUMBERS"]) +
+                                cmake_checks.check_type_size("long double _Complex", "H5_SIZEOF_LONG_DOUBLE_COMPLEX", requires = ["H5_HAVE_COMPLEX_NUMBERS"]),
+    }) + [
+        # ISO/IEC TS 18661-3 makes _Float16 2 bytes.
+        checks.AC_DEFINE("H5_SIZEOF__FLOAT16", condition = "H5_SIZEOF__FLOAT16_FOUND==2", if_true = 2, if_false = 0),
+        checks.AC_DEFINE("H5_HAVE__FLOAT16", condition = "H5_FLOAT16_CONVERSION_FUNCS_LINK", if_false = None),
+    ] + cmake_checks.check_function_exists(
+        "fabsf16",
+        "H5_HAVE_FABSF16",
+        copts = ["-D__STDC_WANT_IEC_60559_TYPES_EXT__"],
+        requires = ["H5_HAVE__FLOAT16"],
+    ) + [
+        # Run tests, asserted at upstream's cross-compiling answers: TRUE for these two; FALSE, so not defined, for
+        # H5_LDOUBLE_TO_LONG_SPECIAL, H5_LONG_TO_LDOUBLE_SPECIAL and H5_DISABLE_SOME_LDOUBLE_CONV, which only HDF5's
+        # tests read. H5_LDOUBLE_TO_FLOAT16_CORRECT is left not defined: upstream's own comment on it in
+        # ConfigureChecks.cmake says the conversion is wrong on macOS 13, and not defined is always correct, only
+        # slower.
+        checks.AC_DEFINE("H5_LDOUBLE_TO_LLONG_ACCURATE", 1),
+        checks.AC_DEFINE("H5_LLONG_TO_LDOUBLE_CORRECT", 1),
+        # Options at upstream's defaults.
+        checks.AC_DEFINE("H5_WANT_DATA_ACCURACY", 1),
+        checks.AC_DEFINE("H5_WANT_DCONV_EXCEPTION", 1),
+        checks.AC_DEFINE("H5_USE_FILE_LOCKING", 1),
+        checks.AC_DEFINE("H5_IGNORE_DISABLED_FILE_LOCKS", 1),
+        checks.AC_DEFINE("H5_NO_DEPRECATED_SYMBOLS", 0),
+        checks.AC_DEFINE("H5_HAVE_EMBEDDED_LIBINFO", 0),
+        checks.AC_DEFINE("H5_INCLUDE_HL", 1),
+        # Fortran is off.
+        checks.AC_DEFINE("H5_FC_FUNC", "H5_FC_FUNC(name,NAME) name ## _"),
+        checks.AC_DEFINE("H5_FC_FUNC_", "H5_FC_FUNC_(name,NAME) name ## _"),
+    ] + select({
+        # Windows: ConfigureChecks.cmake's hard-coded values, the default plugin directory under CMake's default
+        # install prefix for 64-bit Windows (HDFMacros.cmake), and Windows threads, which FindThreads always finds.
+        ":windows_clang_cl": [
+            checks.AC_DEFINE(
+                "H5_DEFAULT_PLUGINDIR",
+                "C:/Program Files/HDF_Group/HDF5/{}\\\\lib\\\\plugin;%ALLUSERSPROFILE%\\\\hdf5\\\\lib\\\\plugin".format(module_version().split(".bcr.")[0]),
+            ),
+            checks.AC_DEFINE("H5_HAVE_WINDOWS", 1),
+            checks.AC_DEFINE("H5_HAVE_WINDOW_PATH", 1),
+            checks.AC_DEFINE("H5_HAVE_VISUAL_STUDIO", 1),
+            checks.AC_DEFINE("H5_HAVE_WIN32_API", 1),
+            checks.AC_DEFINE("H5_HAVE_THREADS", 1),
+            checks.AC_DEFINE("H5_HAVE_WIN_THREADS", 1),
+        ] + cmake_checks.check_include_file("stdatomic.h", "HAVE_STDATOMIC_H"),
+        ":windows_msvc": [
+            checks.AC_DEFINE(
+                "H5_DEFAULT_PLUGINDIR",
+                "C:/Program Files/HDF_Group/HDF5/{}\\\\lib\\\\plugin;%ALLUSERSPROFILE%\\\\hdf5\\\\lib\\\\plugin".format(module_version().split(".bcr.")[0]),
+            ),
+            checks.AC_DEFINE("H5_HAVE_WINDOWS", 1),
+            checks.AC_DEFINE("H5_HAVE_WINDOW_PATH", 1),
+            checks.AC_DEFINE("H5_HAVE_VISUAL_STUDIO", 1),
+            checks.AC_DEFINE("H5_HAVE_WIN32_API", 1),
+            checks.AC_DEFINE("H5_HAVE_THREADS", 1),
+            checks.AC_DEFINE("H5_HAVE_WIN_THREADS", 1),
+        ] + cmake_checks.check_include_file("stdatomic.h", "HAVE_STDATOMIC_H"),
+        "@platforms//os:windows": [
+            checks.AC_DEFINE(
+                "H5_DEFAULT_PLUGINDIR",
+                "C:/Program Files/HDF_Group/HDF5/{}\\\\lib\\\\plugin;%ALLUSERSPROFILE%\\\\hdf5\\\\lib\\\\plugin".format(module_version().split(".bcr.")[0]),
+            ),
+            checks.AC_DEFINE("H5_HAVE_WINDOWS", 1),
+            checks.AC_DEFINE("H5_HAVE_WINDOW_PATH", 1),
+            checks.AC_DEFINE("H5_HAVE_MINGW", 1),
+            checks.AC_DEFINE("H5_HAVE_WIN32_API", 1),
+            checks.AC_DEFINE("H5_HAVE_THREADS", 1),
+            checks.AC_DEFINE("H5_HAVE_WIN_THREADS", 1),
+        ] + cmake_checks.check_include_file("stdatomic.h", "HAVE_STDATOMIC_H"),
+        # HDF5_ENABLE_THREADS, on by default: FindThreads with THREADS_PREFER_PTHREAD_FLAG.
+        "//conditions:default": [
+            checks.AC_DEFINE(
+                "H5_DEFAULT_PLUGINDIR",
+                "/usr/local/HDF_Group/HDF5/{}/lib/plugin:/usr/local/hdf5/lib/plugin".format(module_version().split(".bcr.")[0]),
+            ),
+            checks.AC_DEFINE("H5_HAVE_THREADS", condition = "Threads_FOUND", if_false = None),
+        ] + cmake_checks.find_threads(prefer_pthread_flag = True) + cmake_checks.check_include_file(
+            "stdatomic.h",
+            "HAVE_STDATOMIC_H",
+            requires = ["H5_HAVE_THREADS"],
+        ),
+    }) + select({
+        "@platforms//os:macos": [checks.AC_DEFINE("H5_HAVE_DARWIN", 1)],
+        "//conditions:default": [],
+    }) + [
+        checks.AC_DEFINE("H5_HAVE_STDATOMIC_H", condition = "HAVE_STDATOMIC_H", if_false = None),
+    ] + select({
+        # LINK_LIBS, as upstream builds it from the results above, for :link_libs. MSVC runs only the ucb check
+        # behind it.
+        ":windows_clang_cl": [
+            checks.AC_SUBST("LINK_LIBS_UCB", condition = "H5_HAVE_LIBUCB", if_true = "-lucb", if_false = ""),
+        ],
+        ":windows_msvc": [
+            checks.AC_SUBST("LINK_LIBS_UCB", condition = "H5_HAVE_LIBUCB", if_true = "-lucb", if_false = ""),
+        ],
+        "//conditions:default": [
+            checks.AC_SUBST("LINK_LIBS_M", condition = "H5_HAVE_LIBM", if_true = "-lm", if_false = ""),
+            checks.AC_SUBST("LINK_LIBS_DL", condition = "H5_HAVE_LIBDL", if_true = "-ldl", if_false = ""),
+            checks.AC_SUBST("LINK_LIBS_WS2_32", condition = "H5_HAVE_LIBWS2_32", if_true = "-lws2_32", if_false = ""),
+            checks.AC_SUBST("LINK_LIBS_WSOCK32", condition = "H5_HAVE_LIBWSOCK32", if_true = "-lwsock32", if_false = ""),
+            checks.AC_SUBST("LINK_LIBS_UCB", condition = "H5_HAVE_LIBUCB", if_true = "-lucb", if_false = ""),
+            checks.AC_SUBST("LINK_LIBS_RT", condition = "!CLOCK_GETTIME_IN_LIBC && CLOCK_GETTIME_IN_LIBRT", if_true = "-lrt", if_false = ""),
+            checks.AC_SUBST(
+                "LINK_LIBS_POSIX4",
+                condition = "!CLOCK_GETTIME_IN_LIBC && !CLOCK_GETTIME_IN_LIBRT && CLOCK_GETTIME_IN_LIBPOSIX4",
+                if_true = "-lposix4",
+                if_false = "",
+            ),
+        ],
+    }) + select({
+        # LINK_PUB_LIBS.
+        "@platforms//os:windows": [checks.AC_SUBST("LINK_PUB_LIBS_SHLWAPI", "-lshlwapi")],
+        "//conditions:default": [],
+    }),
+    copts = _CMAKE_REQUIRED_FLAGS + _CMAKE_REQUIRED_DEFINITIONS,
+    visibility = ["//src:__pkg__"],
+    deps = [
+        ":config_conversion_tests",
+        ":config_hdf_programs",
+    ],
+)
+
+# The -l spelling serves MSVC and clang-cl too: there each flag becomes a `#pragma comment(lib, ...)`.
+autoconf_linkopts(
+    name = "link_libs",
+    vars = [
+        "LINK_LIBS_M",
+        "LINK_LIBS_DL",
+        "LINK_LIBS_WS2_32",
+        "LINK_LIBS_WSOCK32",
+        "LINK_LIBS_UCB",
+        "LINK_LIBS_RT",
+        "LINK_LIBS_POSIX4",
+        "CMAKE_THREAD_LIBS_INIT_THREADS_HAVE_PTHREAD_ARG",
+        "CMAKE_THREAD_LIBS_INIT_CMAKE_HAVE_PTHREADS_CREATE",
+        "CMAKE_THREAD_LIBS_INIT_CMAKE_HAVE_PTHREAD_CREATE",
+        "LINK_PUB_LIBS_SHLWAPI",
+    ],
+    visibility = ["//src:__pkg__"],
+    deps = [":config"],
+)

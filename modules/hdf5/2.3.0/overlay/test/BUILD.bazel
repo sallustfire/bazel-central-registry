@@ -1,0 +1,1928 @@
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//autoconf:cmake_configure_file.bzl", "cmake_configure_file")
+
+# HDF5's serial C tests, as test/CMakeLists.txt builds them and test/CMakeTests.cmake runs them: one test per CTest
+# entry, under CTest's name. Each runs through run_test.sh, which gives it a working directory of its own and points
+# $srcdir at its input files.
+
+# An overlay file can arrive without the execute bit (it does on Bazel 7.4.0 from a file:// registry), and sh_test
+# refuses a source that is not executable.
+copy_file(
+    name = "run_test",
+    src = "run_test.sh",
+    out = "run_test_exe.sh",
+    is_executable = True,
+    # The C++ and high-level tests run through it too.
+    visibility = [
+        "//c++/test:__pkg__",
+        "//hl/c++/test:__pkg__",
+        "//hl/test:__pkg__",
+    ],
+)
+
+# HDF5_TEST_LIB_TARGET: TEST_LIB_SOURCES and TEST_LIB_HEADERS.
+cc_library(
+    name = "h5test",
+    testonly = True,
+    srcs = [
+        "cache_common.c",
+        "external_common.c",
+        "h5test.c",
+        "swmr_common.c",
+        "testframe.c",
+        # swmr_common.c includes it; upstream finds it on the test directory's include path.
+        "vds_swmr.h",
+    ],
+    hdrs = [
+        "H5srcdir.h",
+        "cache_common.h",
+        "external_common.h",
+        "external_fname.h",
+        "h5test.h",
+        "swmr_common.h",
+        # testhdf5.h and io_perf.c include it; upstream finds it on the test directory's include path.
+        "testframe.h",
+    ],
+    # ws2_32.lib on Windows, for h5test.c's WSAStartup and gethostname. On MinGW the C library's LINK_LIBS carries it.
+    linkopts = select({
+        "//:windows_clang_cl": ["ws2_32.lib"],
+        "//:windows_msvc": ["ws2_32.lib"],
+        "//conditions:default": [],
+    }),
+    # H5_TEST_EXPRESS_LEVEL_DEFAULT is HDF_TEST_EXPRESS's default in CMakeTests.cmake. HDF5TestExpress in the
+    # environment overrides it at run time.
+    local_defines = ["H5_TEST_EXPRESS_LEVEL_DEFAULT=3"],
+    implementation_deps = [":srcdir_str"],
+    # The C++ and high-level tests include h5test.h and testframe.h from their own directories; upstream's test library
+    # target carries this directory on its include path.
+    includes = ["."],
+    visibility = [
+        "//c++/test:__pkg__",
+        "//hl/c++/test:__pkg__",
+        "//hl/test:__pkg__",
+    ],
+    deps = [
+        "//src:hdf5",
+        "//src:internal_hdrs",
+    ],
+)
+
+# CMake sets srcdir to the source directory at configure time; here every test gets $srcdir from run_test.sh, which
+# H5_get_srcdir() reads first, so the fallback is the working directory.
+autoconf(
+    name = "srcdir",
+    checks = [checks.AC_DEFINE("srcdir", ".")],
+)
+
+# configure_file (H5srcdir_str.h.in H5srcdir_str.h @ONLY) in test/CMakeLists.txt.
+cmake_configure_file(
+    name = "H5srcdir_str_h",
+    out = "H5srcdir_str.h",
+    at_only = True,
+    template = "H5srcdir_str.h.in",
+    deps = [":srcdir"],
+)
+
+# h5test.c includes the rendered header by its bare name, as CMake puts the test build directory on its include path.
+cc_library(
+    name = "srcdir_str",
+    testonly = True,
+    hdrs = [":H5srcdir_str_h"],
+    includes = ["."],
+)
+
+# The input files that CMakeTests.cmake copies into the tests' testfiles/ directory, other than the expected outputs
+# of the tests whose output CTest compares.
+filegroup(
+    name = "testfiles",
+    testonly = True,
+    srcs = [
+        # HDF5_TEST_FILES
+        "testfiles/tnullspace.h5",
+        # HDF5_REFERENCE_PLIST_FILES, each with its def_ twin
+        "testfiles/plist_files/acpl_32be",
+        "testfiles/plist_files/def_acpl_32be",
+        "testfiles/plist_files/acpl_32le",
+        "testfiles/plist_files/def_acpl_32le",
+        "testfiles/plist_files/acpl_64be",
+        "testfiles/plist_files/def_acpl_64be",
+        "testfiles/plist_files/acpl_64le",
+        "testfiles/plist_files/def_acpl_64le",
+        "testfiles/plist_files/dapl_32be",
+        "testfiles/plist_files/def_dapl_32be",
+        "testfiles/plist_files/dapl_32le",
+        "testfiles/plist_files/def_dapl_32le",
+        "testfiles/plist_files/dapl_64be",
+        "testfiles/plist_files/def_dapl_64be",
+        "testfiles/plist_files/dapl_64le",
+        "testfiles/plist_files/def_dapl_64le",
+        "testfiles/plist_files/dcpl_32be",
+        "testfiles/plist_files/def_dcpl_32be",
+        "testfiles/plist_files/dcpl_32le",
+        "testfiles/plist_files/def_dcpl_32le",
+        "testfiles/plist_files/dcpl_64be",
+        "testfiles/plist_files/def_dcpl_64be",
+        "testfiles/plist_files/dcpl_64le",
+        "testfiles/plist_files/def_dcpl_64le",
+        "testfiles/plist_files/dxpl_32be",
+        "testfiles/plist_files/def_dxpl_32be",
+        "testfiles/plist_files/dxpl_32le",
+        "testfiles/plist_files/def_dxpl_32le",
+        "testfiles/plist_files/dxpl_64be",
+        "testfiles/plist_files/def_dxpl_64be",
+        "testfiles/plist_files/dxpl_64le",
+        "testfiles/plist_files/def_dxpl_64le",
+        "testfiles/plist_files/fapl_32be",
+        "testfiles/plist_files/def_fapl_32be",
+        "testfiles/plist_files/fapl_32le",
+        "testfiles/plist_files/def_fapl_32le",
+        "testfiles/plist_files/fapl_64be",
+        "testfiles/plist_files/def_fapl_64be",
+        "testfiles/plist_files/fapl_64le",
+        "testfiles/plist_files/def_fapl_64le",
+        "testfiles/plist_files/fcpl_32be",
+        "testfiles/plist_files/def_fcpl_32be",
+        "testfiles/plist_files/fcpl_32le",
+        "testfiles/plist_files/def_fcpl_32le",
+        "testfiles/plist_files/fcpl_64be",
+        "testfiles/plist_files/def_fcpl_64be",
+        "testfiles/plist_files/fcpl_64le",
+        "testfiles/plist_files/def_fcpl_64le",
+        "testfiles/plist_files/gcpl_32be",
+        "testfiles/plist_files/def_gcpl_32be",
+        "testfiles/plist_files/gcpl_32le",
+        "testfiles/plist_files/def_gcpl_32le",
+        "testfiles/plist_files/gcpl_64be",
+        "testfiles/plist_files/def_gcpl_64be",
+        "testfiles/plist_files/gcpl_64le",
+        "testfiles/plist_files/def_gcpl_64le",
+        "testfiles/plist_files/lapl_32be",
+        "testfiles/plist_files/def_lapl_32be",
+        "testfiles/plist_files/lapl_32le",
+        "testfiles/plist_files/def_lapl_32le",
+        "testfiles/plist_files/lapl_64be",
+        "testfiles/plist_files/def_lapl_64be",
+        "testfiles/plist_files/lapl_64le",
+        "testfiles/plist_files/def_lapl_64le",
+        "testfiles/plist_files/lcpl_32be",
+        "testfiles/plist_files/def_lcpl_32be",
+        "testfiles/plist_files/lcpl_32le",
+        "testfiles/plist_files/def_lcpl_32le",
+        "testfiles/plist_files/lcpl_64be",
+        "testfiles/plist_files/def_lcpl_64be",
+        "testfiles/plist_files/lcpl_64le",
+        "testfiles/plist_files/def_lcpl_64le",
+        "testfiles/plist_files/ocpl_32be",
+        "testfiles/plist_files/def_ocpl_32be",
+        "testfiles/plist_files/ocpl_32le",
+        "testfiles/plist_files/def_ocpl_32le",
+        "testfiles/plist_files/ocpl_64be",
+        "testfiles/plist_files/def_ocpl_64be",
+        "testfiles/plist_files/ocpl_64le",
+        "testfiles/plist_files/def_ocpl_64le",
+        "testfiles/plist_files/ocpypl_32be",
+        "testfiles/plist_files/def_ocpypl_32be",
+        "testfiles/plist_files/ocpypl_32le",
+        "testfiles/plist_files/def_ocpypl_32le",
+        "testfiles/plist_files/ocpypl_64be",
+        "testfiles/plist_files/def_ocpypl_64be",
+        "testfiles/plist_files/ocpypl_64le",
+        "testfiles/plist_files/def_ocpypl_64le",
+        "testfiles/plist_files/strcpl_32be",
+        "testfiles/plist_files/def_strcpl_32be",
+        "testfiles/plist_files/strcpl_32le",
+        "testfiles/plist_files/def_strcpl_32le",
+        "testfiles/plist_files/strcpl_64be",
+        "testfiles/plist_files/def_strcpl_64be",
+        "testfiles/plist_files/strcpl_64le",
+        "testfiles/plist_files/def_strcpl_64le",
+        # HDF5_REFERENCE_TEST_FILES
+        "testfiles/aggr.h5",
+        "testfiles/bad_chunk_ndims.h5",
+        "testfiles/bad_compound.h5",
+        "testfiles/bad_fill_value.h5",
+        "testfiles/bad_fletcher32.h5",
+        "testfiles/bad_nbit_decompress.h5",
+        "testfiles/bad_nbit_params.h5",
+        "testfiles/bad_nbit_parms_walk.h5",
+        "testfiles/bad_offset.h5",
+        "testfiles/be_data.h5",
+        "testfiles/be_extlink1.h5",
+        "testfiles/be_extlink2.h5",
+        "testfiles/btree_idx_1_6.h5",
+        "testfiles/btree_idx_1_8.h5",
+        "testfiles/corrupt_stab_msg.h5",
+        "testfiles/cve_2020_10812.h5",
+        "testfiles/deflate.h5",
+        "testfiles/family_v16-000000.h5",
+        "testfiles/family_v16-000001.h5",
+        "testfiles/family_v16-000002.h5",
+        "testfiles/family_v16-000003.h5",
+        "testfiles/file_image_core_test.h5",
+        "testfiles/filespace_1_6.h5",
+        "testfiles/filespace_1_8.h5",
+        "testfiles/fill_old.h5",
+        "testfiles/fill18.h5",
+        "testfiles/filter_error.h5",
+        "testfiles/fsm_aggr_nopersist.h5",
+        "testfiles/fsm_aggr_persist.h5",
+        "testfiles/group_old.h5",
+        "testfiles/h5fc_ext1_i.h5",
+        "testfiles/h5fc_ext1_f.h5",
+        "testfiles/h5fc_ext2_if.h5",
+        "testfiles/h5fc_ext2_sf.h5",
+        "testfiles/h5fc_ext3_isf.h5",
+        "testfiles/h5fc_ext_none.h5",
+        "testfiles/heap_corrupt_prfx.h5",
+        "testfiles/le_data.h5",
+        "testfiles/le_extlink1.h5",
+        "testfiles/le_extlink2.h5",
+        "testfiles/memleak_H5O_dtype_decode_helper_H5Odtype.h5",
+        "testfiles/mergemsg.h5",
+        "testfiles/multi_file_v16-r.h5",
+        "testfiles/multi_file_v16-s.h5",
+        "testfiles/noencoder.h5",
+        "testfiles/none.h5",
+        "testfiles/paged_nopersist.h5",
+        "testfiles/paged_persist.h5",
+        "testfiles/specmetaread.h5",
+        "testfiles/tarrold.h5",
+        "testfiles/tbad_msg_count.h5",
+        "testfiles/tbogus.h5",
+        "testfiles/test_filters_be.h5",
+        "testfiles/test_filters_le.h5",
+        "testfiles/th5s.h5",
+        "testfiles/tlayouto.h5",
+        "testfiles/tmisc38a.h5",
+        "testfiles/tmisc38b.h5",
+        "testfiles/tmtimen.h5",
+        "testfiles/tmtimeo.h5",
+        "testfiles/tsizeslheap.h5",
+    ],
+)
+
+cc_binary(
+    name = "cache_tagging",
+    testonly = True,
+    srcs = ["cache_tagging.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "lheap",
+    testonly = True,
+    srcs = ["lheap.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "ohdr",
+    testonly = True,
+    srcs = ["ohdr.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "stab",
+    testonly = True,
+    srcs = ["stab.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "gheap",
+    testonly = True,
+    srcs = ["gheap.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "evict_on_close",
+    testonly = True,
+    srcs = ["evict_on_close.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "accum",
+    testonly = True,
+    srcs = ["accum.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "hyperslab",
+    testonly = True,
+    srcs = ["hyperslab.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "istore",
+    testonly = True,
+    srcs = ["istore.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "bittests",
+    testonly = True,
+    srcs = ["bittests.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "dt_arith",
+    testonly = True,
+    srcs = ["dt_arith.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "page_buffer",
+    testonly = True,
+    srcs = ["page_buffer.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "dtypes",
+    testonly = True,
+    srcs = ["dtypes.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "dsets",
+    testonly = True,
+    srcs = ["dsets.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "select_io_dset",
+    testonly = True,
+    srcs = ["select_io_dset.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "cmpd_dset",
+    testonly = True,
+    srcs = ["cmpd_dset.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "mdset",
+    testonly = True,
+    srcs = ["mdset.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "filter_fail",
+    testonly = True,
+    srcs = ["filter_fail.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "extend",
+    testonly = True,
+    srcs = ["extend.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "external",
+    testonly = True,
+    srcs = ["external.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "external_env",
+    testonly = True,
+    srcs = ["external_env.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "efc",
+    testonly = True,
+    srcs = ["efc.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "links",
+    testonly = True,
+    srcs = ["links.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "unlink",
+    testonly = True,
+    srcs = ["unlink.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "twriteorder",
+    testonly = True,
+    srcs = ["twriteorder.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "big",
+    testonly = True,
+    srcs = ["big.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "mtime",
+    testonly = True,
+    srcs = ["mtime.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "fillval",
+    testonly = True,
+    srcs = ["fillval.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "mount",
+    testonly = True,
+    srcs = ["mount.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "flush1",
+    testonly = True,
+    srcs = ["flush1.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "flush2",
+    testonly = True,
+    srcs = ["flush2.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "app_ref",
+    testonly = True,
+    srcs = ["app_ref.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "enum",
+    testonly = True,
+    srcs = ["enum.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "set_extent",
+    testonly = True,
+    srcs = ["set_extent.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "enc_dec_plist",
+    testonly = True,
+    srcs = ["enc_dec_plist.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "enc_dec_plist_cross_platform",
+    testonly = True,
+    srcs = ["enc_dec_plist_cross_platform.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "getname",
+    testonly = True,
+    srcs = ["getname.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "vfd",
+    testonly = True,
+    srcs = ["vfd.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "ntypes",
+    testonly = True,
+    srcs = ["ntypes.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "dangle",
+    testonly = True,
+    srcs = ["dangle.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "dtransform",
+    testonly = True,
+    srcs = ["dtransform.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "cross_read",
+    testonly = True,
+    srcs = ["cross_read.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "freespace",
+    testonly = True,
+    srcs = ["freespace.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "mf",
+    testonly = True,
+    srcs = ["mf.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "vds",
+    testonly = True,
+    srcs = ["vds.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "vds_env",
+    testonly = True,
+    srcs = ["vds_env.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "file_image",
+    testonly = True,
+    srcs = ["file_image.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "unregister",
+    testonly = True,
+    srcs = ["unregister.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "cache_logging",
+    testonly = True,
+    srcs = ["cache_logging.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "cork",
+    testonly = True,
+    srcs = ["cork.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "swmr",
+    testonly = True,
+    srcs = ["swmr.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "vol",
+    testonly = True,
+    srcs = ["vol.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "timer",
+    testonly = True,
+    srcs = ["timer.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "cmpd_dtransform",
+    testonly = True,
+    srcs = ["cmpd_dtransform.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "event_set",
+    testonly = True,
+    srcs = ["event_set.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "onion",
+    testonly = True,
+    srcs = ["onion.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "cache",
+    testonly = True,
+    srcs = ["cache.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "cache_api",
+    testonly = True,
+    srcs = ["cache_api.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "btree2",
+    testonly = True,
+    srcs = ["btree2.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "farray",
+    testonly = True,
+    srcs = ["farray.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "earray",
+    testonly = True,
+    srcs = ["earray.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "fheap",
+    testonly = True,
+    srcs = ["fheap.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "rtree",
+    testonly = True,
+    srcs = ["rtree.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "objcopy_ref",
+    testonly = True,
+    srcs = ["objcopy_ref.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "objcopy",
+    testonly = True,
+    srcs = ["objcopy.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "io_perf",
+    testonly = True,
+    srcs = ["io_perf.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "chunk_info",
+    testonly = True,
+    srcs = ["chunk_info.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "direct_chunk",
+    testonly = True,
+    srcs = ["direct_chunk.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "testhdf5",
+    testonly = True,
+    srcs = [
+        "testhdf5.h",
+        "testhdf5.c",
+        "tarray.c",
+        "tattr.c",
+        "tchecksum.c",
+        "tconfig.c",
+        "th5_system.c",
+        "tcoords.c",
+        "tfile.c",
+        "tgenprop.c",
+        "th5o.c",
+        "th5s.c",
+        "tid.c",
+        "titerate.c",
+        "tmeta.c",
+        "tmisc.c",
+        "trefer.c",
+        "trefer_deprec.c",
+        "trefstr.c",
+        "tselect.c",
+        "tskiplist.c",
+        "tsohm.c",
+        "ttime.c",
+        "tunicode.c",
+        "tvltypes.c",
+        "tvlstr.c",
+    ],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "cache_image",
+    testonly = True,
+    srcs = [
+        "cache_image.c",
+        "genall5.c",
+        "genall5.h",
+    ],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "ttsafe",
+    testonly = True,
+    srcs = [
+        "ttsafe.h",
+        "testhdf5.h",
+        "ttsafe.c",
+        "ttsafe_acreate.c",
+        "ttsafe_atomic.c",
+        "ttsafe_attr_vlen.c",
+        "ttsafe_cancel.c",
+        "ttsafe_dcreate.c",
+        "ttsafe_develop.c",
+        "ttsafe_error.c",
+        "ttsafe_rwlock.c",
+        "ttsafe_rec_rwlock.c",
+        "ttsafe_semaphore.c",
+        "ttsafe_thread_id.c",
+        "ttsafe_thread_pool.c",
+        "ttsafe_error_stacks.c",
+    ],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "error_test",
+    testonly = True,
+    srcs = ["error_test.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "err_compat",
+    testonly = True,
+    srcs = ["err_compat.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "tcheck_version",
+    testonly = True,
+    srcs = ["tcheck_version.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "links_env",
+    testonly = True,
+    srcs = ["links_env.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "filenotclosed",
+    testonly = True,
+    srcs = ["filenotclosed.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "del_many_dense_attrs",
+    testonly = True,
+    srcs = ["del_many_dense_attrs.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "tapi_version_default_v16",
+    testonly = True,
+    srcs = ["tapi_version_default.c"],
+    local_defines = [
+        "H5_USE_16_API",
+        "TEST_API_VERSION=16",
+    ],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "tapi_version_default_v18",
+    testonly = True,
+    srcs = ["tapi_version_default.c"],
+    local_defines = [
+        "H5_USE_18_API",
+        "TEST_API_VERSION=18",
+    ],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "tapi_version_default_v110",
+    testonly = True,
+    srcs = ["tapi_version_default.c"],
+    local_defines = [
+        "H5_USE_110_API",
+        "TEST_API_VERSION=110",
+    ],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "tapi_version_default_v112",
+    testonly = True,
+    srcs = ["tapi_version_default.c"],
+    local_defines = [
+        "H5_USE_112_API",
+        "TEST_API_VERSION=112",
+    ],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "tapi_version_default_v114",
+    testonly = True,
+    srcs = ["tapi_version_default.c"],
+    local_defines = [
+        "H5_USE_114_API",
+        "TEST_API_VERSION=114",
+    ],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "tapi_version_default_v200",
+    testonly = True,
+    srcs = ["tapi_version_default.c"],
+    local_defines = [
+        "H5_USE_200_API",
+        "TEST_API_VERSION=200",
+    ],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "accum_swmr_reader",
+    testonly = True,
+    srcs = ["accum_swmr_reader.c"],
+    deps = [":h5test"],
+)
+
+sh_test(
+    name = "H5TEST-testhdf5-base",
+    srcs = [":run_test"],
+    args = [
+        "$(rlocationpath :testhdf5)",
+        "-x",
+        "file",
+        "-x",
+        "select",
+    ],
+    data = [
+        ":testhdf5",
+        ":testfiles",
+    ],
+    env = {
+        "HDF5_ALARM_SECONDS": "3600",
+    },
+)
+
+sh_test(
+    name = "H5TEST-testhdf5-file",
+    size = "small",
+    srcs = [":run_test"],
+    args = [
+        "$(rlocationpath :testhdf5)",
+        "-o",
+        "file",
+    ],
+    data = [
+        ":testhdf5",
+        ":testfiles",
+    ],
+    env = {
+        "HDF5_ALARM_SECONDS": "3600",
+    },
+)
+
+sh_test(
+    name = "H5TEST-testhdf5-select",
+    srcs = [":run_test"],
+    args = [
+        "$(rlocationpath :testhdf5)",
+        "-o",
+        "select",
+    ],
+    data = [
+        ":testhdf5",
+        ":testfiles",
+    ],
+    env = {
+        "HDF5_ALARM_SECONDS": "3600",
+    },
+)
+
+sh_test(
+    name = "H5TESTXPR-cache_api",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :cache_api)"],
+    data = [
+        ":cache_api",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TESTXPR-btree2",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :btree2)"],
+    data = [
+        ":btree2",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TESTXPR-farray",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :farray)"],
+    data = [
+        ":farray",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TESTXPR-earray",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :earray)"],
+    data = [
+        ":earray",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TESTXPR-fheap",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :fheap)"],
+    data = [
+        ":fheap",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TESTXPR-rtree",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :rtree)"],
+    data = [
+        ":rtree",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TESTXPR-objcopy_ref",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :objcopy_ref)"],
+    data = [
+        ":objcopy_ref",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TESTXPR-objcopy",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :objcopy)"],
+    data = [
+        ":objcopy",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TESTXPR-io_perf",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :io_perf)"],
+    data = [
+        ":io_perf",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-cache_tagging",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :cache_tagging)"],
+    data = [
+        ":cache_tagging",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-lheap",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :lheap)"],
+    data = [
+        ":lheap",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-ohdr",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :ohdr)"],
+    data = [
+        ":ohdr",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-stab",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :stab)"],
+    data = [
+        ":stab",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-gheap",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :gheap)"],
+    data = [
+        ":gheap",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-evict_on_close",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :evict_on_close)"],
+    data = [
+        ":evict_on_close",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-accum",
+    size = "small",
+    srcs = [":run_test"],
+    args = [
+        "--link",
+        "$(rlocationpath :accum_swmr_reader)",
+        "$(rlocationpath :accum)",
+    ],
+    data = [
+        ":accum",
+        ":accum_swmr_reader",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-hyperslab",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :hyperslab)"],
+    data = [
+        ":hyperslab",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-istore",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :istore)"],
+    data = [
+        ":istore",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-bittests",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :bittests)"],
+    data = [
+        ":bittests",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-dt_arith",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :dt_arith)"],
+    data = [
+        ":dt_arith",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-page_buffer",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :page_buffer)"],
+    data = [
+        ":page_buffer",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-dtypes",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :dtypes)"],
+    data = [
+        ":dtypes",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-dsets",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :dsets)"],
+    data = [
+        ":dsets",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-select_io_dset",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :select_io_dset)"],
+    data = [
+        ":select_io_dset",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-chunk_info",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :chunk_info)"],
+    data = [
+        ":chunk_info",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-cmpd_dset",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :cmpd_dset)"],
+    data = [
+        ":cmpd_dset",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-mdset",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :mdset)"],
+    data = [
+        ":mdset",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-filter_fail",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :filter_fail)"],
+    data = [
+        ":filter_fail",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-extend",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :extend)"],
+    data = [
+        ":extend",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-direct_chunk",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :direct_chunk)"],
+    data = [
+        ":direct_chunk",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-external",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :external)"],
+    data = [
+        ":external",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-efc",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :efc)"],
+    data = [
+        ":efc",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-links",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :links)"],
+    data = [
+        ":links",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-unlink",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :unlink)"],
+    data = [
+        ":unlink",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-twriteorder",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :twriteorder)"],
+    data = [
+        ":twriteorder",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-big",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :big)"],
+    data = [
+        ":big",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-mtime",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :mtime)"],
+    data = [
+        ":mtime",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-fillval",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :fillval)"],
+    data = [
+        ":fillval",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-mount",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :mount)"],
+    data = [
+        ":mount",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-app_ref",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :app_ref)"],
+    data = [
+        ":app_ref",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-enum",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :enum)"],
+    data = [
+        ":enum",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-set_extent",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :set_extent)"],
+    data = [
+        ":set_extent",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-ttsafe",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :ttsafe)"],
+    data = [
+        ":ttsafe",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-enc_dec_plist",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :enc_dec_plist)"],
+    data = [
+        ":enc_dec_plist",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-enc_dec_plist_cross_platform",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :enc_dec_plist_cross_platform)"],
+    data = [
+        ":enc_dec_plist_cross_platform",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-getname",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :getname)"],
+    data = [
+        ":getname",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-vfd",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :vfd)"],
+    data = [
+        ":vfd",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-ntypes",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :ntypes)"],
+    data = [
+        ":ntypes",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-dangle",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :dangle)"],
+    data = [
+        ":dangle",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-dtransform",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :dtransform)"],
+    data = [
+        ":dtransform",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-cross_read",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :cross_read)"],
+    data = [
+        ":cross_read",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-freespace",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :freespace)"],
+    data = [
+        ":freespace",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-mf",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :mf)"],
+    data = [
+        ":mf",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-vds",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :vds)"],
+    data = [
+        ":vds",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-file_image",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :file_image)"],
+    data = [
+        ":file_image",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-unregister",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :unregister)"],
+    data = [
+        ":unregister",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-cache_logging",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :cache_logging)"],
+    data = [
+        ":cache_logging",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-cork",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :cork)"],
+    data = [
+        ":cork",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-swmr",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :swmr)"],
+    data = [
+        ":swmr",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-vol",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :vol)"],
+    data = [
+        ":vol",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-timer",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :timer)"],
+    data = [
+        ":timer",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-cmpd_dtransform",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :cmpd_dtransform)"],
+    data = [
+        ":cmpd_dtransform",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-event_set",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :event_set)"],
+    data = [
+        ":event_set",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-onion",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :onion)"],
+    data = [
+        ":onion",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-cache",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :cache)"],
+    data = [
+        ":cache",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-cache_image",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :cache_image)"],
+    data = [
+        ":cache_image",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-external_env",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :external_env)"],
+    data = [
+        ":external_env",
+        ":testfiles",
+    ],
+    env = {
+        "HDF5_EXTFILE_PREFIX": "$${ORIGIN}",
+    },
+)
+
+sh_test(
+    name = "H5TEST-vds_env",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :vds_env)"],
+    data = [
+        ":vds_env",
+        ":testfiles",
+    ],
+    env = {
+        "HDF5_VDS_PREFIX": "$${ORIGIN}/tmp_vds_env",
+    },
+)
+
+sh_test(
+    name = "H5TEST-flush1",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :flush1)"],
+    data = [
+        ":flush1",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-flush2",
+    size = "small",
+    srcs = [":run_test"],
+    args = [
+        "--before",
+        "$(rlocationpath :flush1)",
+        "$(rlocationpath :flush2)",
+    ],
+    data = [
+        ":flush2",
+        ":flush1",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-tcheck_version-major",
+    size = "small",
+    srcs = [":run_test"],
+    args = [
+        "--will-fail",
+        "$(rlocationpath :tcheck_version)",
+        "-tM",
+    ],
+    data = [
+        ":tcheck_version",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-tcheck_version-minor",
+    size = "small",
+    srcs = [":run_test"],
+    args = [
+        "--will-fail",
+        "$(rlocationpath :tcheck_version)",
+        "-tm",
+    ],
+    data = [
+        ":tcheck_version",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-tcheck_version-release",
+    size = "small",
+    srcs = [":run_test"],
+    args = [
+        "$(rlocationpath :tcheck_version)",
+        "-tr",
+    ],
+    data = [
+        ":tcheck_version",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-filenotclosed",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :filenotclosed)"],
+    data = [
+        ":filenotclosed",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-del_many_dense_attrs",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :del_many_dense_attrs)"],
+    data = [
+        ":del_many_dense_attrs",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-err_compat",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :err_compat)"],
+    data = [
+        ":err_compat",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-error_test",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :error_test)"],
+    data = [
+        ":error_test",
+        ":testfiles",
+    ],
+    env = {
+        "HDF5_PLUGIN_PRELOAD": "::",
+    },
+)
+
+sh_test(
+    name = "H5TEST-tapi_version_default_v16",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :tapi_version_default_v16)"],
+    data = [
+        ":tapi_version_default_v16",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-tapi_version_default_v18",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :tapi_version_default_v18)"],
+    data = [
+        ":tapi_version_default_v18",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-tapi_version_default_v110",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :tapi_version_default_v110)"],
+    data = [
+        ":tapi_version_default_v110",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-tapi_version_default_v112",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :tapi_version_default_v112)"],
+    data = [
+        ":tapi_version_default_v112",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-tapi_version_default_v114",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :tapi_version_default_v114)"],
+    data = [
+        ":tapi_version_default_v114",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-tapi_version_default_v200",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :tapi_version_default_v200)"],
+    data = [
+        ":tapi_version_default_v200",
+        ":testfiles",
+    ],
+)
+
+sh_test(
+    name = "H5TEST-links_env",
+    size = "small",
+    srcs = [":run_test"],
+    args = ["$(rlocationpath :links_env)"],
+    data = [
+        ":links_env",
+        ":testfiles",
+    ],
+    env = {
+        "HDF5_EXT_PREFIX": ".:tmp_links_env",
+    },
+)

@@ -1,0 +1,47 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+# The high-level C++ library's test, as hl/c++/test/CMakeLists.txt builds it and hl/c++/test/CMakeTests.cmake runs it:
+# HL_CPP_ptableTest, through the C tests' launcher (//test:run_test.sh), in a working directory of its own, so
+# HL_CPP_ptableTest-clear-objects and -clean-objects, which only delete the file it writes, have nothing to do.
+
+# hl_ptableTest, linked to the C library, the test library, the C++ library, the high-level library and the
+# high-level C++ library.
+cc_binary(
+    name = "hl_ptableTest",
+    testonly = True,
+    srcs = [
+        "ptableTest.cpp",
+        "ptableTest.h",
+    ],
+    # /EHsc and C++14 on MSVC and clang-cl, as for the high-level C++ library (//hl/c++/src:hdf5_hl_cpp): h5hltest.h
+    # includes H5private.h, which includes complex.h, and at the toolchain's C++17 the Windows SDK's complex.h declares
+    # none of the types H5win32defs.h maps HDF5's complex types onto.
+    copts = select({
+        "//:windows_clang_cl": [
+            "/EHsc",
+            "/std:c++14",
+        ],
+        "//:windows_msvc": [
+            "/EHsc",
+            "/std:c++14",
+        ],
+        "//conditions:default": [],
+    }),
+    deps = [
+        "//c++/src:hdf5_cpp",
+        "//hl/c++/src:hdf5_hl_cpp",
+        "//hl/src:hdf5_hl",
+        "//hl/test:h5hltest",
+        "//src:hdf5",
+        "//test:h5test",
+    ],
+)
+
+sh_test(
+    name = "HL_CPP_ptableTest",
+    size = "small",
+    srcs = ["//test:run_test"],
+    args = ["$(rlocationpath :hl_ptableTest)"],
+    data = [":hl_ptableTest"],
+)

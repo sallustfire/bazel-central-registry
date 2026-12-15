@@ -1,0 +1,123 @@
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//licenses/rules:license_kind.bzl", "license_kind")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+# H5LTparse.c and H5LTparse.h are Bison output: the parser skeleton's notice is GPL-3.0-or-later with the Bison
+# exception, which package_metadata has no kind for.
+license_kind(
+    name = "gpl_3_0_or_later_with_bison_exception",
+    full_name = "GNU General Public License v3.0 or later WITH Bison exception 2.2",
+    identifier = "GPL-3.0-or-later WITH Bison-exception-2.2",
+)
+
+license(
+    name = "bison_license",
+    kind = ":gpl_3_0_or_later_with_bison_exception",
+    text = "LICENSE.bison",
+)
+
+package_metadata(
+    name = "bison_package_metadata",
+    attributes = [":bison_license"],
+    purl = "pkg:generic/bison@3.8.2",  # "made by GNU Bison 3.8.2" in H5LTparse.c
+)
+
+# The high-level C library: hdf5_hl-static and hdf5_hl-shared in hl/src/CMakeLists.txt, as one archive.
+cc_library(
+    name = "hdf5_hl",
+    srcs = [
+        # HL_SOURCES
+        "H5DO.c",
+        "H5DS.c",
+        "H5IM.c",
+        "H5LT.c",
+        "H5LTanalyze.c",
+        ":H5LTparse_c",
+        "H5PT.c",
+        "H5TB.c",
+        "H5LD.c",
+    ],
+    hdrs = [
+        # HL_HEADERS
+        "H5DOpublic.h",
+        "H5DSpublic.h",
+        "H5IMpublic.h",
+        "H5LTpublic.h",
+        "H5PTpublic.h",
+        "H5TBpublic.h",
+        "H5LDpublic.h",
+        "hdf5_hl.h",
+    ],
+    # Upstream installs these headers into the C library's include directory.
+    includes = ["."],
+    # Directory-wide definitions on Windows, as for the C library (//src:hdf5).
+    local_defines = select({
+        "//:windows_clang_cl": [
+            "_CRT_SECURE_NO_WARNINGS",
+            "_BIND_TO_CURRENT_VCLIBS_VERSION=1",
+            "_CONSOLE",
+            "_CRT_SECURE_NO_DEPRECATE",
+            "_CRT_NONSTDC_NO_DEPRECATE",
+        ],
+        "//:windows_msvc": [
+            "_CRT_SECURE_NO_WARNINGS",
+            "_BIND_TO_CURRENT_VCLIBS_VERSION=1",
+            "_CONSOLE",
+            "_CRT_SECURE_NO_DEPRECATE",
+            "_CRT_NONSTDC_NO_DEPRECATE",
+        ],
+        "@platforms//os:windows": [
+            "_CRT_SECURE_NO_WARNINGS",
+            "_GNU_SOURCE",
+        ],
+        "//conditions:default": [],
+    }),
+    visibility = ["//visibility:public"],
+    implementation_deps = [
+        ":internal_hdrs",
+        # H5LTanalyze.c and H5LTparse.c include H5private.h themselves.
+        "//src:internal_hdrs",
+    ],
+    deps = ["//src:hdf5"],
+)
+
+# HL_PRIVATE_HEADERS, which the high-level C++ library includes too. Upstream lists H5PTprivate.h twice.
+cc_library(
+    name = "internal_hdrs",
+    hdrs = [
+        ":H5LTparse_h",
+        "H5DSprivate.h",
+        "H5IMprivate.h",
+        "H5PTprivate.h",
+        "H5HLprivate2.h",
+        "H5LTprivate.h",
+        "H5TBprivate.h",
+        "H5LDprivate.h",
+    ],
+    includes = ["."],
+    # The high-level tests' h5hltest.h includes H5HLprivate2.h.
+    visibility = [
+        "//hl/c++/src:__pkg__",
+        "//hl/test:__pkg__",
+    ],
+    deps = ["//src:internal_hdrs"],
+)
+
+filegroup(
+    name = "H5LTparse_c",
+    srcs = ["H5LTparse.c"],
+    applicable_licenses = [
+        ":bison_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "H5LTparse_h",
+    srcs = ["H5LTparse.h"],
+    applicable_licenses = [
+        ":bison_package_metadata",
+        "//:package_metadata",
+    ],
+)
