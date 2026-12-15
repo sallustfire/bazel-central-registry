@@ -101,3 +101,89 @@ cc_test(
         "MSYS_NO_PATHCONV": "1",
     },
 )
+
+# Upstream's script tests, each run as make check runs it: through run_test.c, in a copy of the tree
+# with the utilities and helper programs where an in-tree build puts them. Like make check, a script
+# needs sh and the POSIX tools of the machine it runs on, which bazel test does not provide, so each
+# is a testonly program here, run by bazel run rather than bazel test.
+
+# check_PROGRAMS (Makefile.am) that the scripts below run.
+
+cc_binary(
+    name = "test_auxmisc",
+    testonly = True,
+    srcs = ["test_auxmisc.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:internal_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_reclaim",
+    testonly = True,
+    srcs = ["tst_reclaim.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:internal_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+filegroup(
+    name = "test_files",
+    testonly = True,
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+)
+
+cc_binary(
+    name = "unit_test_run_auxmisc_sh",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :test_auxmisc)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_auxmisc.sh)",
+    ],
+    data = [
+        "run_auxmisc.sh",
+        ":test_auxmisc",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+    ],
+)
+
+cc_binary(
+    name = "unit_test_run_reclaim_tests_sh",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :tst_reclaim)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_reclaim_tests.sh)",
+    ],
+    data = [
+        "run_reclaim_tests.sh",
+        ":test_files",
+        ":tst_reclaim",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncdump",
+        "//ncgen",
+    ],
+)

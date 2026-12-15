@@ -1,3 +1,5 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
 # libdap4_la_SOURCES (Makefile.am): $(SRC) $(HDRS).
 filegroup(
     name = "libdap4",
@@ -35,4 +37,29 @@ filegroup(
         "d4includes.h",
     ],
     visibility = ["//liblib:__pkg__"],
+)
+
+# The headers of $(HDRS), which dap4_test's Makefile.am puts on its include path. d4includes.h
+# includes curl/curl.h.
+cc_library(
+    name = "internal_hdrs",
+    testonly = True,
+    hdrs = [
+        # do not sort
+        "ncd4dispatch.h",
+        "ncd4types.h",
+        "ncd4.h",
+        "d4chunk.h",
+        "d4http.h",
+        "d4read.h",
+        "d4curlfunctions.h",
+        "d4util.h",
+        "d4debug.h",
+        "d4odom.h",
+        "d4bytes.h",
+        "d4includes.h",
+    ],
+    includes = ["."],
+    visibility = ["//dap4_test:__pkg__"],
+    deps = ["@curl"],
 )

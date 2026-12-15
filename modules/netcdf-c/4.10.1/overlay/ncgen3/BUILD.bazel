@@ -1,0 +1,73 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+# HAZARD: ncgeny.c, ncgeny.h and ncgenl.c are bison's and flex's outputs, which the tarball ships.
+# Makefile.am's makeparser target remakes them, and no build does by default, so these are the
+# shipped files.
+cc_binary(
+    name = "ncgen3",
+    srcs = [
+        # do not sort
+        "main.c",
+        "load.c",
+        "escapes.c",
+        "getfill.c",
+        "init.c",
+        "genlib.c",
+        "generic.h",
+        "ncgen.h",
+        "genlib.h",
+        "ncgeny.h",
+        "ncgeny.c",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":ncgenl",
+        "//:config",
+        "//:lib_flags",
+        "//include:internal_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+# The scanner, which ncgeny.c includes.
+cc_library(
+    name = "ncgenl",
+    textual_hdrs = ["ncgenl.c"],
+    visibility = ["//visibility:private"],
+)
+
+# Upstream's script tests, each run as make check runs it: through run_test.c, in a copy of the tree
+# with the utilities and helper programs where an in-tree build puts them. Like make check, a script
+# needs sh and the POSIX tools of the machine it runs on, which bazel test does not provide, so each
+# is a testonly program here, run by bazel run rather than bazel test.
+
+filegroup(
+    name = "test_files",
+    testonly = True,
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+)
+
+cc_binary(
+    name = "ncgen3_run_nc4_tests_sh",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncgen3)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_nc4_tests.sh)",
+    ],
+    data = [
+        "run_nc4_tests.sh",
+        ":ncgen3",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+    ],
+)

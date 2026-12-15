@@ -48,5 +48,8 @@ cc_library(
         "xxdr.h",
     ],
     includes = ["."],
-    visibility = ["//liblib:__pkg__"],
+    visibility = [
+        "//liblib:__pkg__",
+        "//ncdump:__pkg__",
+    ],
 )

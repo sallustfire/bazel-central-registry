@@ -1,0 +1,148 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+# Upstream's script tests, each run as make check runs it: through run_test.c, in a copy of the tree
+# with the utilities and helper programs where an in-tree build puts them. Like make check, a script
+# needs sh and the POSIX tools of the machine it runs on, which bazel test does not provide, so each
+# is a testonly program here, run by bazel run rather than bazel test.
+
+# check_PROGRAMS (Makefile.am).
+
+cc_binary(
+    name = "test_parse",
+    testonly = True,
+    srcs = [
+        "test_parse.c",
+        "test_common.h",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//libdap4:internal_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "test_meta",
+    testonly = True,
+    srcs = [
+        "test_meta.c",
+        "test_common.h",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//libdap4:internal_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "test_data",
+    testonly = True,
+    srcs = [
+        "test_data.c",
+        "test_common.h",
+    ],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//libdap4:internal_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+filegroup(
+    name = "test_files",
+    testonly = True,
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+)
+
+cc_binary(
+    name = "dap4_test_test_data",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :test_data)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath test_data.sh)",
+    ],
+    data = [
+        "test_data.sh",
+        ":test_data",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncdump",
+    ],
+)
+
+cc_binary(
+    name = "dap4_test_test_meta",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :test_meta)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath test_meta.sh)",
+    ],
+    data = [
+        "test_meta.sh",
+        ":test_files",
+        ":test_meta",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncdump",
+    ],
+)
+
+cc_binary(
+    name = "dap4_test_test_parse",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :test_parse)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath test_parse.sh)",
+    ],
+    data = [
+        "test_parse.sh",
+        ":test_files",
+        ":test_parse",
+        "//:config_h",
+        "//:test_common_sh",
+    ],
+)
+
+cc_binary(
+    name = "dap4_test_test_raw",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath test_raw.sh)",
+    ],
+    data = [
+        "test_raw.sh",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncdump",
+    ],
+)

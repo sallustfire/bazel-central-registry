@@ -526,3 +526,202 @@ cc_test(
         ":tst_open_cdf5",
     ],
 )
+
+# Upstream's script tests, each run as make check runs it: through run_test.c, in a copy of the tree
+# with the utilities and helper programs where an in-tree build puts them. Like make check, a script
+# needs sh and the POSIX tools of the machine it runs on, which bazel test does not provide, so each
+# is a testonly program here, run by bazel run rather than bazel test.
+
+# check_PROGRAMS (Makefile.am) that the scripts below run, with those of USE_HDF5.
+
+cc_binary(
+    name = "tst_diskless",
+    testonly = True,
+    srcs = ["tst_diskless.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_diskless2",
+    testonly = True,
+    srcs = ["tst_diskless2.c"],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_diskless3",
+    testonly = True,
+    srcs = ["tst_diskless3.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_diskless5",
+    testonly = True,
+    srcs = ["tst_diskless5.c"],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_inmemory",
+    testonly = True,
+    srcs = ["tst_inmemory.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:internal_hdrs",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_open_mem",
+    testonly = True,
+    srcs = ["tst_open_mem.c"],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//include:internal_hdrs",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+filegroup(
+    name = "test_files",
+    testonly = True,
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+)
+
+cc_binary(
+    name = "nc_test_run_diskless",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :tst_diskless)",
+        "$(rlocationpath :tst_diskless2)",
+        "$(rlocationpath :tst_diskless3)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_diskless.sh)",
+    ],
+    data = [
+        "run_diskless.sh",
+        ":test_files",
+        ":tst_diskless",
+        ":tst_diskless2",
+        ":tst_diskless3",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncdump",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "nc_test_run_diskless5",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :tst_diskless5)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_diskless5.sh)",
+    ],
+    data = [
+        "run_diskless5.sh",
+        ":test_files",
+        ":tst_diskless5",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "nc_test_run_inmemory",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :tst_inmemory)",
+        "$(rlocationpath :tst_open_mem)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_inmemory.sh)",
+    ],
+    data = [
+        "run_inmemory.sh",
+        ":test_files",
+        ":tst_inmemory",
+        ":tst_open_mem",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncdump",
+    ],
+)
+
+cc_binary(
+    name = "nc_test_run_mmap",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "--before",
+        "$(rlocationpath run_diskless.sh)",
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :tst_diskless)",
+        "$(rlocationpath :tst_diskless2)",
+        "$(rlocationpath :tst_diskless3)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_mmap.sh)",
+    ],
+    data = [
+        "run_diskless.sh",
+        "run_mmap.sh",
+        ":test_files",
+        ":tst_diskless",
+        ":tst_diskless2",
+        ":tst_diskless3",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncdump",
+        "//ncgen",
+    ],
+)

@@ -1,3 +1,480 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# bin_PROGRAMS (Makefile.am): ncdump, nccopy, and with HDF5 and DAP, nc4print and ocprint.
+
+cc_binary(
+    name = "ncdump",
+    srcs = [
+        # do not sort
+        "ncdump.c",
+        "vardata.c",
+        "dumplib.c",
+        "indent.c",
+        "nctime0.c",
+        "ncdump.h",
+        "vardata.h",
+        "dumplib.h",
+        "indent.h",
+        "nctime0.h",
+        "cdl.h",
+        "utils.h",
+        "utils.c",
+        "nciter.h",
+        "nciter.c",
+        "nccomps.h",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:internal_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "nccopy",
+    srcs = [
+        # do not sort
+        "nccopy.c",
+        "nciter.c",
+        "nciter.h",
+        "chunkspec.h",
+        "chunkspec.c",
+        "utils.h",
+        "utils.c",
+        "dimmap.h",
+        "dimmap.c",
+        "list.c",
+        "list.h",
+        # Not in nccopy_SOURCES; nccopy.c includes it from its own directory.
+        "nccomps.h",
+    ],
+    # Against a toolchain that defines DEBUG, which nccopy.c reads.
+    copts = ["-UDEBUG"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:internal_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "nc4print",
+    srcs = [
+        "nc4print.c",
+        "nc4printer.c",
+    ],
+    # Against a toolchain that defines DEBUG, which nc4printer.c reads.
+    copts = ["-UDEBUG"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:internal_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "ocprint",
+    srcs = ["ocprint.c"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:internal_hdrs",
+        "//liblib:netcdf",
+        "//oc2:internal_hdrs",
+    ],
+)
+
+# noinst_PROGRAMS (Makefile.am), which make builds and the tests use.
+
+cc_binary(
+    name = "ncvalidator",
+    srcs = ["ncvalidator.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "echon",
+    srcs = ["echon.c"],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "ncpathcvt",
+    srcs = ["ncpathcvt.c"],
+    visibility = ["//nctest:__pkg__"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:internal_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "ncfilteravail",
+    srcs = ["ncfilteravail.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:internal_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "printfqn",
+    srcs = ["printfqn.c"],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "nchdf5version",
+    srcs = ["nchdf5version.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+# check_PROGRAMS (Makefile.am), which the scripts below run, with those USE_HDF5 adds.
+
+cc_binary(
+    name = "rewrite-scalar",
+    testonly = True,
+    srcs = ["rewrite-scalar.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "ref_ctest",
+    testonly = True,
+    srcs = ["ref_ctest.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "ref_ctest64",
+    testonly = True,
+    srcs = ["ref_ctest64.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_utf8",
+    testonly = True,
+    srcs = ["tst_utf8.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "bom",
+    testonly = True,
+    srcs = ["bom.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_dimsizes",
+    testonly = True,
+    srcs = ["tst_dimsizes.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "nctrunc",
+    testonly = True,
+    srcs = ["nctrunc.c"],
+    deps = [
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_rcmerge",
+    testonly = True,
+    srcs = ["tst_rcmerge.c"],
+    deps = [
+        "//:lib_flags",
+        "//include:internal_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_rcapi",
+    testonly = True,
+    srcs = ["tst_rcapi.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_fileinfo",
+    testonly = True,
+    srcs = ["tst_fileinfo.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:internal_hdrs",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_create_files",
+    testonly = True,
+    srcs = ["tst_create_files.c"],
+    deps = [
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_rdc0",
+    testonly = True,
+    srcs = ["tst_h_rdc0.c"],
+    deps = [
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_group_data",
+    testonly = True,
+    srcs = ["tst_group_data.c"],
+    deps = [
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_enum_data",
+    testonly = True,
+    srcs = ["tst_enum_data.c"],
+    deps = [
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_opaque_data",
+    testonly = True,
+    srcs = ["tst_opaque_data.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_string_data",
+    testonly = True,
+    srcs = ["tst_string_data.c"],
+    deps = [
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_vlen_data",
+    testonly = True,
+    srcs = ["tst_vlen_data.c"],
+    deps = [
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_comp",
+    testonly = True,
+    srcs = ["tst_comp.c"],
+    deps = [
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_comp2",
+    testonly = True,
+    srcs = ["tst_comp2.c"],
+    deps = [
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_nans",
+    testonly = True,
+    srcs = ["tst_nans.c"],
+    deps = [
+        "//:lib_flags",
+        "//include:internal_hdrs",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_special_atts",
+    testonly = True,
+    srcs = ["tst_special_atts.c"],
+    deps = [
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_unicode",
+    testonly = True,
+    srcs = ["tst_unicode.c"],
+    deps = [
+        "//:lib_flags",
+        "//include:internal_hdrs",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_fillbug",
+    testonly = True,
+    srcs = ["tst_fillbug.c"],
+    deps = [
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_compress",
+    testonly = True,
+    srcs = ["tst_compress.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_chunking",
+    testonly = True,
+    srcs = ["tst_chunking.c"],
+    deps = [
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_scalar",
+    testonly = True,
+    srcs = ["tst_h_scalar.c"],
+    deps = [
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_enum_undef",
+    testonly = True,
+    srcs = ["tst_enum_undef.c"],
+    deps = [
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_vlen_demo",
+    testonly = True,
+    srcs = ["tst_vlen_demo.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
 # nc_test4's tst_xplatform reads them from here, as ../ncdump/ from its own directory.
 exports_files(
     [
@@ -5,4 +482,1357 @@ exports_files(
         "ref_tst_compounds4.nc",
     ],
     visibility = ["//nc_test4:__pkg__"],
+)
+
+# nczarr_test builds its own test_chunking and two of its scripts from these (Makefile.am's
+# BUILT_SOURCES).
+exports_files(
+    [
+        "tst_chunking.c",
+        "tst_mud.sh",
+        "tst_nccopy5.sh",
+    ],
+    visibility = ["//nczarr_test:__pkg__"],
+)
+
+# Upstream's script tests, each run as make check runs it: through run_test.c, in a copy of the tree
+# with the utilities and helper programs where an in-tree build puts them. Like make check, a script
+# needs sh and the POSIX tools of the machine it runs on, which bazel test does not provide, so each
+# is a testonly program here, run by bazel run rather than bazel test.
+
+filegroup(
+    name = "test_files",
+    testonly = True,
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = [
+        "//nczarr_test:__pkg__",
+    ],
+)
+
+cc_test(
+    name = "ncdump_ref_ctest",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ref_ctest)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath :ref_ctest)",
+    ],
+    data = [
+        ":ref_ctest",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+    ],
+)
+
+cc_test(
+    name = "ncdump_ref_ctest64",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ref_ctest64)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath :ref_ctest64)",
+    ],
+    data = [
+        ":ref_ctest64",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_run_back_comp_tests",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_back_comp_tests.sh)",
+    ],
+    data = [
+        "run_back_comp_tests.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_run_ncgen_nc4_tests",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "$(rlocationpaths //ncgen:test_files)",
+        "--",
+        "$(rlocationpath run_ncgen_nc4_tests.sh)",
+    ],
+    data = [
+        "run_ncgen_nc4_tests.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+        "//ncgen:test_files",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_run_ncgen_tests",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "$(rlocationpaths //ncgen:test_files)",
+        "--",
+        "$(rlocationpath run_ncgen_tests.sh)",
+    ],
+    data = [
+        "run_ncgen_tests.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+        "//ncgen:test_files",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_run_tests",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_tests.sh)",
+    ],
+    data = [
+        "run_tests.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_run_utf8_nc4_tests",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_utf8_nc4_tests.sh)",
+    ],
+    data = [
+        "run_utf8_nc4_tests.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_run_utf8_tests",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath :tst_unicode)",
+        "$(rlocationpath :tst_utf8)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_utf8_tests.sh)",
+    ],
+    data = [
+        "run_utf8_tests.sh",
+        ":ncdump",
+        ":test_files",
+        ":tst_unicode",
+        ":tst_utf8",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_test_keywords",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath test_keywords.sh)",
+    ],
+    data = [
+        "test_keywords.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_test_radix",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath test_radix.sh)",
+    ],
+    data = [
+        "test_radix.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_test_rcmerge",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :tst_rcapi)",
+        "$(rlocationpath :tst_rcmerge)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath test_rcmerge.sh)",
+    ],
+    data = [
+        "test_rcmerge.sh",
+        ":test_files",
+        ":tst_rcapi",
+        ":tst_rcmerge",
+        "//:config_h",
+        "//:test_common_sh",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_test_scope",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :nccopy)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath :printfqn)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath test_scope.sh)",
+    ],
+    data = [
+        "test_scope.sh",
+        ":nccopy",
+        ":ncdump",
+        ":printfqn",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_test_unicode_directory",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath test_unicode_directory.sh)",
+    ],
+    data = [
+        "test_unicode_directory.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_test_unicode_path",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :nccopy)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath test_unicode_path.sh)",
+    ],
+    data = [
+        "test_unicode_path.sh",
+        ":nccopy",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_testpathcvt",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :echon)",
+        "$(rlocationpath :ncpathcvt)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath testpathcvt.sh)",
+    ],
+    data = [
+        "testpathcvt.sh",
+        ":echon",
+        ":ncpathcvt",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_64bit",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_64bit.sh)",
+    ],
+    data = [
+        "tst_64bit.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_bom",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :bom)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_bom.sh)",
+    ],
+    data = [
+        "tst_bom.sh",
+        ":bom",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_calendars",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_calendars.sh)",
+    ],
+    data = [
+        "tst_calendars.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_calendars_nc4",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_calendars_nc4.sh)",
+    ],
+    data = [
+        "tst_calendars_nc4.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_charfill",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_charfill.sh)",
+    ],
+    data = [
+        "tst_charfill.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_ctests",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_ctests.sh)",
+    ],
+    data = [
+        "tst_ctests.sh",
+        ":test_files",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_dimsizes",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath :tst_dimsizes)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_dimsizes.sh)",
+    ],
+    data = [
+        "tst_dimsizes.sh",
+        ":ncdump",
+        ":test_files",
+        ":tst_dimsizes",
+        "//:config_h",
+        "//:test_common_sh",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_fileinfo",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath :tst_fileinfo)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_fileinfo.sh)",
+    ],
+    data = [
+        "tst_fileinfo.sh",
+        ":ncdump",
+        ":test_files",
+        ":tst_fileinfo",
+        "//:config_h",
+        "//:test_common_sh",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_fillbug",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath :tst_fillbug)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_fillbug.sh)",
+    ],
+    data = [
+        "tst_fillbug.sh",
+        ":ncdump",
+        ":test_files",
+        ":tst_fillbug",
+        "//:config_h",
+        "//:test_common_sh",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_formatx3",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_formatx3.sh)",
+    ],
+    data = [
+        "tst_formatx3.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_formatx4",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_formatx4.sh)",
+    ],
+    data = [
+        "tst_formatx4.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_grp_spec",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_grp_spec.sh)",
+    ],
+    data = [
+        "tst_grp_spec.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_h_scalar",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath :tst_h_scalar)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_h_scalar.sh)",
+    ],
+    data = [
+        "tst_h_scalar.sh",
+        ":ncdump",
+        ":test_files",
+        ":tst_h_scalar",
+        "//:config_h",
+        "//:test_common_sh",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_hdf5_offset",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_hdf5_offset.sh)",
+    ],
+    data = [
+        "tst_hdf5_offset.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_inmemory_nc3",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_inmemory_nc3.sh)",
+    ],
+    data = [
+        "tst_inmemory_nc3.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_inmemory_nc4",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_inmemory_nc4.sh)",
+    ],
+    data = [
+        "tst_inmemory_nc4.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_inttags",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_inttags.sh)",
+    ],
+    data = [
+        "tst_inttags.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_inttags4",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_inttags4.sh)",
+    ],
+    data = [
+        "tst_inttags4.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_iter",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_iter.sh)",
+    ],
+    data = [
+        "tst_iter.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_lengths",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :nctrunc)",
+        "$(rlocationpath :rewrite-scalar)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_lengths.sh)",
+    ],
+    data = [
+        "tst_lengths.sh",
+        ":nctrunc",
+        ":rewrite-scalar",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_mud",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_mud.sh)",
+    ],
+    data = [
+        "tst_mud.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_nccopy3",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "--before",
+        "$(rlocationpath tst_calendars.sh)",
+        "--before",
+        "$(rlocationpath run_utf8_tests.sh)",
+        "--before",
+        "$(rlocationpath :ref_ctest)",
+        "--before",
+        "$(rlocationpath :ref_ctest64)",
+        "--before",
+        "$(rlocationpath tst_output.sh)",
+        "--before",
+        "$(rlocationpath tst_64bit.sh)",
+        "--before",
+        "$(rlocationpath run_tests.sh)",
+        "--before",
+        "$(rlocationpath tst_lengths.sh)",
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :nccopy)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath :nctrunc)",
+        "$(rlocationpath :ref_ctest)",
+        "$(rlocationpath :ref_ctest64)",
+        "$(rlocationpath :rewrite-scalar)",
+        "$(rlocationpath :tst_unicode)",
+        "$(rlocationpath :tst_utf8)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "$(rlocationpaths //ncgen:test_files)",
+        "--",
+        "$(rlocationpath tst_nccopy3.sh)",
+    ],
+    data = [
+        "run_tests.sh",
+        "run_utf8_tests.sh",
+        "tst_64bit.sh",
+        "tst_calendars.sh",
+        "tst_lengths.sh",
+        "tst_nccopy3.sh",
+        "tst_output.sh",
+        ":nccopy",
+        ":ncdump",
+        ":nctrunc",
+        ":ref_ctest",
+        ":ref_ctest64",
+        ":rewrite-scalar",
+        ":test_files",
+        ":tst_unicode",
+        ":tst_utf8",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+        "//ncgen:test_files",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_nccopy3_subset",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :nccopy)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_nccopy3_subset.sh)",
+    ],
+    data = [
+        "tst_nccopy3_subset.sh",
+        ":nccopy",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_nccopy4",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "--before",
+        "$(rlocationpath run_ncgen_tests.sh)",
+        "--before",
+        "$(rlocationpath :ref_ctest)",
+        "--before",
+        "$(rlocationpath :ref_ctest64)",
+        "--before",
+        "$(rlocationpath tst_output.sh)",
+        "--before",
+        "$(rlocationpath tst_ncgen4.sh)",
+        "--before",
+        "$(rlocationpath tst_fillbug.sh)",
+        "--before",
+        "$(rlocationpath tst_netcdf4_4.sh)",
+        "--before",
+        "$(rlocationpath tst_h_scalar.sh)",
+        "--before",
+        "$(rlocationpath tst_netcdf4.sh)",
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :nccopy)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath :ref_ctest)",
+        "$(rlocationpath :ref_ctest64)",
+        "$(rlocationpath :tst_chunking)",
+        "$(rlocationpath :tst_comp)",
+        "$(rlocationpath :tst_comp2)",
+        "$(rlocationpath :tst_compress)",
+        "$(rlocationpath :tst_create_files)",
+        "$(rlocationpath :tst_enum_data)",
+        "$(rlocationpath :tst_enum_undef)",
+        "$(rlocationpath :tst_fillbug)",
+        "$(rlocationpath :tst_group_data)",
+        "$(rlocationpath :tst_h_rdc0)",
+        "$(rlocationpath :tst_h_scalar)",
+        "$(rlocationpath :tst_nans)",
+        "$(rlocationpath :tst_opaque_data)",
+        "$(rlocationpath :tst_special_atts)",
+        "$(rlocationpath :tst_string_data)",
+        "$(rlocationpath :tst_vlen_data)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "$(rlocationpaths //ncgen:test_files)",
+        "--",
+        "$(rlocationpath tst_nccopy4.sh)",
+    ],
+    data = [
+        "run_ncgen_tests.sh",
+        "tst_fillbug.sh",
+        "tst_h_scalar.sh",
+        "tst_nccopy4.sh",
+        "tst_ncgen4.sh",
+        "tst_netcdf4.sh",
+        "tst_netcdf4_4.sh",
+        "tst_output.sh",
+        ":nccopy",
+        ":ncdump",
+        ":ref_ctest",
+        ":ref_ctest64",
+        ":test_files",
+        ":tst_chunking",
+        ":tst_comp",
+        ":tst_comp2",
+        ":tst_compress",
+        ":tst_create_files",
+        ":tst_enum_data",
+        ":tst_enum_undef",
+        ":tst_fillbug",
+        ":tst_group_data",
+        ":tst_h_rdc0",
+        ":tst_h_scalar",
+        ":tst_nans",
+        ":tst_opaque_data",
+        ":tst_special_atts",
+        ":tst_string_data",
+        ":tst_vlen_data",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+        "//ncgen:test_files",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_nccopy5",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "--before",
+        "$(rlocationpath run_ncgen_tests.sh)",
+        "--before",
+        "$(rlocationpath :ref_ctest)",
+        "--before",
+        "$(rlocationpath :ref_ctest64)",
+        "--before",
+        "$(rlocationpath tst_output.sh)",
+        "--before",
+        "$(rlocationpath tst_ncgen4.sh)",
+        "--before",
+        "$(rlocationpath tst_fillbug.sh)",
+        "--before",
+        "$(rlocationpath tst_netcdf4_4.sh)",
+        "--before",
+        "$(rlocationpath tst_h_scalar.sh)",
+        "--before",
+        "$(rlocationpath tst_netcdf4.sh)",
+        "--before",
+        "$(rlocationpath tst_nccopy4.sh)",
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :nccopy)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath :ref_ctest)",
+        "$(rlocationpath :ref_ctest64)",
+        "$(rlocationpath :tst_chunking)",
+        "$(rlocationpath :tst_comp)",
+        "$(rlocationpath :tst_comp2)",
+        "$(rlocationpath :tst_compress)",
+        "$(rlocationpath :tst_create_files)",
+        "$(rlocationpath :tst_enum_data)",
+        "$(rlocationpath :tst_enum_undef)",
+        "$(rlocationpath :tst_fillbug)",
+        "$(rlocationpath :tst_group_data)",
+        "$(rlocationpath :tst_h_rdc0)",
+        "$(rlocationpath :tst_h_scalar)",
+        "$(rlocationpath :tst_nans)",
+        "$(rlocationpath :tst_opaque_data)",
+        "$(rlocationpath :tst_special_atts)",
+        "$(rlocationpath :tst_string_data)",
+        "$(rlocationpath :tst_vlen_data)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "$(rlocationpaths //ncgen:test_files)",
+        "--",
+        "$(rlocationpath tst_nccopy5.sh)",
+    ],
+    data = [
+        "run_ncgen_tests.sh",
+        "tst_fillbug.sh",
+        "tst_h_scalar.sh",
+        "tst_nccopy4.sh",
+        "tst_nccopy5.sh",
+        "tst_ncgen4.sh",
+        "tst_netcdf4.sh",
+        "tst_netcdf4_4.sh",
+        "tst_output.sh",
+        ":nccopy",
+        ":ncdump",
+        ":ref_ctest",
+        ":ref_ctest64",
+        ":test_files",
+        ":tst_chunking",
+        ":tst_comp",
+        ":tst_comp2",
+        ":tst_compress",
+        ":tst_create_files",
+        ":tst_enum_data",
+        ":tst_enum_undef",
+        ":tst_fillbug",
+        ":tst_group_data",
+        ":tst_h_rdc0",
+        ":tst_h_scalar",
+        ":tst_nans",
+        ":tst_opaque_data",
+        ":tst_special_atts",
+        ":tst_string_data",
+        ":tst_vlen_data",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+        "//ncgen:test_files",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_nccopy_w3",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :nccopy)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_nccopy_w3.sh)",
+    ],
+    data = [
+        "tst_nccopy_w3.sh",
+        ":nccopy",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_nccopy_w4",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :nccopy)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_nccopy_w4.sh)",
+    ],
+    data = [
+        "tst_nccopy_w4.sh",
+        ":nccopy",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_ncgen4",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_ncgen4.sh)",
+    ],
+    data = [
+        "tst_ncgen4.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_ncgen4_classic",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_ncgen4_classic.sh)",
+    ],
+    data = [
+        "tst_ncgen4_classic.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_netcdf4",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath :tst_comp)",
+        "$(rlocationpath :tst_comp2)",
+        "$(rlocationpath :tst_create_files)",
+        "$(rlocationpath :tst_enum_data)",
+        "$(rlocationpath :tst_enum_undef)",
+        "$(rlocationpath :tst_fillbug)",
+        "$(rlocationpath :tst_group_data)",
+        "$(rlocationpath :tst_h_rdc0)",
+        "$(rlocationpath :tst_nans)",
+        "$(rlocationpath :tst_opaque_data)",
+        "$(rlocationpath :tst_special_atts)",
+        "$(rlocationpath :tst_string_data)",
+        "$(rlocationpath :tst_vlen_data)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "$(rlocationpaths //ncgen:test_files)",
+        "--",
+        "$(rlocationpath tst_netcdf4.sh)",
+    ],
+    data = [
+        "tst_netcdf4.sh",
+        ":ncdump",
+        ":test_files",
+        ":tst_comp",
+        ":tst_comp2",
+        ":tst_create_files",
+        ":tst_enum_data",
+        ":tst_enum_undef",
+        ":tst_fillbug",
+        ":tst_group_data",
+        ":tst_h_rdc0",
+        ":tst_nans",
+        ":tst_opaque_data",
+        ":tst_special_atts",
+        ":tst_string_data",
+        ":tst_vlen_data",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+        "//ncgen:test_files",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_netcdf4_4",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath :tst_string_data)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_netcdf4_4.sh)",
+    ],
+    data = [
+        "tst_netcdf4_4.sh",
+        ":ncdump",
+        ":test_files",
+        ":tst_string_data",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_null_byte_padding",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_null_byte_padding.sh)",
+    ],
+    data = [
+        "tst_null_byte_padding.sh",
+        ":ncdump",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+    ],
+)
+
+cc_binary(
+    name = "ncdump_tst_output",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "--before",
+        "$(rlocationpath :ref_ctest)",
+        "--before",
+        "$(rlocationpath :ref_ctest64)",
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :ncdump)",
+        "$(rlocationpath :ref_ctest)",
+        "$(rlocationpath :ref_ctest64)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "$(rlocationpaths //ncgen:test_files)",
+        "--",
+        "$(rlocationpath tst_output.sh)",
+    ],
+    data = [
+        "tst_output.sh",
+        ":ncdump",
+        ":ref_ctest",
+        ":ref_ctest64",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+        "//ncgen:test_files",
+    ],
 )

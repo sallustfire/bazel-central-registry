@@ -56,5 +56,8 @@ cc_library(
         "zdebug.h",
     ],
     includes = ["."],
-    visibility = ["//liblib:__pkg__"],
+    visibility = [
+        "//liblib:__pkg__",
+        "//nczarr_test:__pkg__",
+    ],
 )

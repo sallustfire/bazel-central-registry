@@ -1,18 +1,23 @@
-/* Runs one of netCDF's test programs as `make check` runs it in an in-tree build, with no shell: the files a test
+/* Runs one of netCDF's tests, a program or a script, as `make check` runs it in an in-tree build: the files a test
  * reads are laid out under $TEST_TMPDIR at their source-tree paths, and the program runs in its own directory's copy,
  * with $srcdir set to "." and $TOPSRCDIR and $TOPBUILDDIR naming the copy's root, as automake's test harness and
  * lib_flags.am's AM_TESTS_ENVIRONMENT set them. The tests read and write their files relative to that directory.
  *
  * run_test [--before PROGRAM]... [FILE]... -- PROGRAM [ARG]...
- *   --before PROGRAM  run PROGRAM, without arguments, first in the same directory, for a test that reads its files;
+ *   --before PROGRAM  run PROGRAM, without arguments, first in its own directory, for a test that reads its files;
  *                     several run in the order given, as the commands of a script under `set -e`
- *   FILE              a file the test reads, copied to its source-tree path
+ *   FILE              a file the test reads, copied to its source-tree path; a program, such as ncdump or a script's
+ *                     helper, is linked there instead, where the system has links
  * Each FILE and PROGRAM is a runfiles path, as $(rlocationpath) gives it: its first component names the repository,
  * and the rest is its path in the source tree.
  *
  * Files are found through the runfiles manifest where there is one, so this works where Bazel lays out no runfiles
- * tree (Windows, by default), and through the runfiles tree where there is no manifest. Every file a program reads is
- * a plain copy, never a runfiles symlink. */
+ * tree (Windows, by default), and through the runfiles tree where there is no manifest. A data file a test reads is a
+ * plain copy, never a runfiles symlink; a program is linked, where the system has links. A script (one of upstream's
+ * .sh tests) runs as make check runs it, through the interpreter its first line names, and finds the utilities and
+ * helper programs it runs where an in-tree build puts them. The scripts need the machine's sh and POSIX tools, so they
+ * run under bazel run, not bazel test: there the files are laid out in a new directory under /tmp, and the runfiles
+ * tree is the one beside this program. */
 
 #if defined(_WIN32)
 /* Bazel's MSVC toolchain defines it on the command line already. */
@@ -306,7 +311,8 @@ run(const char *program, char **argv)
         if (pid < 0)
             die("cannot fork", strerror(errno));
         if (pid == 0) {
-            execv(program, argv);
+            /* As a shell does, execvp runs a script that has no #! line through /bin/sh. */
+            execvp(program, argv);
             fprintf(stderr, "run_test: cannot run %s: %s\n", program, strerror(errno));
             _exit(127);
         }
@@ -365,8 +371,21 @@ main(int argc, char **argv)
         i++;
     if (i + 1 >= argc)
         die("usage: run_test [--before PROGRAM]... [FILE]... -- PROGRAM [ARG]...", NULL);
-    if (!tmpdir || !srcroot)
-        die("TEST_TMPDIR and TEST_SRCDIR must be set, as bazel test sets them", NULL);
+    if (!srcroot || !*srcroot)
+        srcroot = getenv("RUNFILES_DIR");
+    if (!srcroot || !*srcroot)
+        srcroot = join(argv[0], ".runfiles", "");
+    if (!tmpdir || !*tmpdir) {
+#if defined(_WIN32)
+        die("TEST_TMPDIR must be set, as bazel test sets it", NULL);
+#else
+        static char scratch[] = "/tmp/run_test.XXXXXX";
+
+        tmpdir = mkdtemp(scratch);
+        if (!tmpdir)
+            die("cannot create a directory under /tmp", strerror(errno));
+#endif
+    }
 
     /* The manifest: the one Bazel names, else the one in the runfiles tree. */
     manifest = getenv("RUNFILES_MANIFEST_FILE");
@@ -377,9 +396,20 @@ main(int argc, char **argv)
 
     enter(tmpdir);
     for (; first_file < i; first_file++) {
+        char *from = resolve(srcroot, argv[first_file]);
+
         rel = tree_path(argv[first_file]);
         make_parents(rel);
-        copy_file(resolve(srcroot, argv[first_file]), rel);
+#if defined(_WIN32)
+        copy_file(from, rel);
+#else
+        if (access(from, X_OK) == 0) {
+            if (symlink(from, rel) != 0)
+                die("cannot link", rel);
+        }
+        else
+            copy_file(from, rel);
+#endif
         copied++;
     }
 
@@ -403,8 +433,17 @@ main(int argc, char **argv)
            (unsigned long)copied, n_entries ? manifest : "the runfiles tree");
 
     for (b = 0; b < n_before; b++) {
-        char *bargv[2];
+        char       *bargv[2];
+        const char *brel = tree_path(before[b]), *bslash = strrchr(brel, '/');
 
+        enter(tmpdir);
+        if (bslash) {
+            char *bdir = copy_string(brel, (size_t)(bslash - brel + 1));
+
+            make_parents(bdir);
+            enter(bdir);
+            free(bdir);
+        }
         bargv[0] = resolve(srcroot, before[b]);
         bargv[1] = NULL;
         status   = run(bargv[0], bargv);
@@ -413,6 +452,8 @@ main(int argc, char **argv)
             return 1;
         }
     }
+    enter(tmpdir);
+    enter(workdir);
 
     argv[i + 1] = program;
     status      = run(program, argv + i + 1);
