@@ -85,7 +85,7 @@ cmake_configure_file(
     deps = ["//:package_info"],
 )
 
-# Checks whose results agree with CMake's on every platform the module supports, but for two under MinGW-w64 (below).
+# Checks whose results agree with CMake's on every platform the module supports, but for one under MinGW-w64 (below).
 # Each helper has a case that passes.
 autoconf(
     name = "probes",
@@ -192,15 +192,16 @@ cmake_configure_file(
     deps = [":threads"],
 )
 
-# Under MinGW-w64 two checks read "no" where CMake reads "yes", for reasons in rules_cc_autoconf's link steps, not in
-# the checks. There the tests compare with CMake's golden less exactly those lines, so they pass now and go red once
-# rules_cc_autoconf links as CMake does; then drop the arm.
+# Under MinGW-w64 one check reads "no" where CMake reads "yes", for reasons in rules_cc_autoconf's C++ link step, not
+# in the check. There probes_test compares with CMake's golden less exactly that line, so it passes now and goes red
+# once rules_cc_autoconf links C++ as CMake does; then drop the arm.
 # - CXX_COMPILES, with Bazel's own MinGW-w64 GCC toolchain: rules_cc_autoconf puts the toolchain's -lstdc++ ahead of
 #   the program's object file, and GNU ld then never takes the C++ runtime's symbols from that archive.
 # - CXX_COMPILES, with the llvm module's clang for Windows: that toolchain gives each link its libc++ as an input of the
 #   action, which rules_cc_autoconf's link command leaves out.
-# - HAVE_LIBRARY_FUNCTION, with the same clang: check_library_exists compiles and links in one command, with the
-#   toolchain's -fstack-protector among the compile flags, so clang links libssp too, which that toolchain lacks.
+# Both still hold in rules_cc_autoconf 0.39.0. HAVE_LIBRARY_FUNCTION, which read "no" with that clang before 0.35.0
+# (check_library_exists compiled and linked in one command, with the toolchain's compile flags), agrees from 0.35.0 on,
+# the module's floor.
 config_setting(
     name = "mingw_gcc",
     flag_values = {"@rules_cc//cc/compiler:compiler": "mingw-gcc"},
@@ -212,56 +213,30 @@ config_setting(
     flag_values = {"@rules_cc//cc/compiler:compiler": "clang"},
 )
 
-_NO_CXX_COMPILES = {"#define CXX_COMPILES\n": "/* #undef CXX_COMPILES */\n"}
-
-_NO_LIBRARY_FUNCTION = {"#define HAVE_LIBRARY_FUNCTION\n": "/* #undef HAVE_LIBRARY_FUNCTION */\n"}
-
 expand_template(
-    name = "probes_mingw_gcc",
-    out = "mingw_gcc/probes.h",
-    substitutions = _NO_CXX_COMPILES,
+    name = "probes_mingw",
+    out = "mingw/probes.h",
+    substitutions = {"#define CXX_COMPILES\n": "/* #undef CXX_COMPILES */\n"},
     template = "golden/probes.h",
-)
-
-expand_template(
-    name = "probes_windows_clang",
-    out = "windows_clang/probes.h",
-    substitutions = dict(_NO_CXX_COMPILES.items() + _NO_LIBRARY_FUNCTION.items()),
-    template = "golden/probes.h",
-)
-
-expand_template(
-    name = "linked_windows_clang",
-    out = "windows_clang/linked.h",
-    substitutions = _NO_LIBRARY_FUNCTION,
-    template = "golden/linked.h",
 )
 
 _EXPECTED = {
-    "linked": select({
-        ":windows_clang": ":linked_windows_clang",
-        "//conditions:default": "golden/linked.h",
-    }),
     "probes": select({
-        ":mingw_gcc": ":probes_mingw_gcc",
-        ":windows_clang": ":probes_windows_clang",
+        ":mingw_gcc": ":probes_mingw",
+        ":windows_clang": ":probes_mingw",
         "//conditions:default": "golden/probes.h",
     }),
 }
 
-# Printed when a test above fails under one of those toolchains (plain words: on Windows it lands in a batch file).
-_ARM_MESSAGE = ("Under this toolchain the expected file is golden/{}.h less the lines that " +
-                "autoconf/tests/cmake/BUILD.bazel names for it. If only those lines differ, rules_cc_autoconf now " +
-                "links as CMake does: drop that arm.")
+# Printed when probes_test fails under one of those toolchains (plain words: on Windows it lands in a batch file).
+_ARM_MESSAGE = ("Under this toolchain the expected file is golden/probes.h less the line that " +
+                "autoconf/tests/cmake/BUILD.bazel names for it. If only that line differs, rules_cc_autoconf now " +
+                "links C++ as CMake does: drop that arm.")
 
 _FAILURE_MESSAGE = {
-    "linked": select({
-        ":windows_clang": _ARM_MESSAGE.format("linked"),
-        "//conditions:default": None,
-    }),
     "probes": select({
-        ":mingw_gcc": _ARM_MESSAGE.format("probes"),
-        ":windows_clang": _ARM_MESSAGE.format("probes"),
+        ":mingw_gcc": _ARM_MESSAGE,
+        ":windows_clang": _ARM_MESSAGE,
         "//conditions:default": None,
     }),
 }
