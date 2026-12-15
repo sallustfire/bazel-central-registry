@@ -1,0 +1,100 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
+load("//:case_check.bzl", "case_check")
+load("//autoconf:cmake_configure_file.bzl", "cmake_configure_file")
+
+# HDF5's API tests, as test/API/CMakeLists.txt builds them and registers them when HDF5_TEST_API is on, its default
+# (CMakeTests.cmake): one program, h5_api_test, run once per area as h5_api_test_<area>, through the C tests' launcher
+# (//test:run_test.c). Upstream runs the eight one after another (DEPENDS), as each writes and deletes the same
+# H5_api_test.h5 in its working directory; here each runs in a working directory of its own, so they need no order.
+# The async area and the test driver stay out, as upstream has HDF5_TEST_API_ENABLE_ASYNC and _DRIVER off.
+
+# configure_file (H5_api_test_config.h.in H5_api_test_config.h) in test/API/CMakeLists.txt, with what a default serial
+# configure sets: DART_TESTING_TIMEOUT, from CTestConfig.cmake. H5_API_TEST_HAVE_ASYNC, the MPI and the driver values
+# are unset there, and stay unset here.
+autoconf(
+    name = "api_test_config",
+    checks = [checks.AC_DEFINE("DART_TESTING_TIMEOUT", 1200)],
+)
+
+cmake_configure_file(
+    name = "H5_api_test_config_h",
+    out = "H5_api_test_config.h",
+    template = "H5_api_test_config.h.in",
+    deps = [":api_test_config"],
+)
+
+# H5_api_test.h includes the rendered header by its bare name, as CMake puts the test build directory on the include
+# path.
+cc_library(
+    name = "api_test_config_h",
+    testonly = True,
+    hdrs = [":H5_api_test_config_h"],
+    includes = ["."],
+)
+
+# h5_api_test, from HDF5_API_TEST_SRCS, linked to the test library and the C library (HDF5_TEST_LIB_TARGET).
+# H5_api_test.h includes H5private.h, h5test.h and testframe.h, which //test:h5test brings.
+cc_binary(
+    name = "h5_api_test",
+    testonly = True,
+    srcs = [
+        "H5_api_attribute_test.c",
+        "H5_api_attribute_test.h",
+        "H5_api_dataset_test.c",
+        "H5_api_dataset_test.h",
+        "H5_api_datatype_test.c",
+        "H5_api_datatype_test.h",
+        "H5_api_file_test.c",
+        "H5_api_file_test.h",
+        "H5_api_group_test.c",
+        "H5_api_group_test.h",
+        "H5_api_link_test.c",
+        "H5_api_link_test.h",
+        "H5_api_misc_test.c",
+        "H5_api_misc_test.h",
+        "H5_api_object_test.c",
+        "H5_api_object_test.h",
+        "H5_api_test.c",
+        "H5_api_test.h",
+        "H5_api_test_util.c",
+        "H5_api_test_util.h",
+        # H5_api_test.c includes it for its async declarations, which stay unused with async off.
+        "H5_api_async_test.h",
+    ],
+    deps = [
+        ":api_test_config_h",
+        "//src:hdf5",
+        "//test:h5test",
+    ],
+)
+
+[
+    cc_test(
+        name = "h5_api_test_" + area,
+        size = "small",
+        srcs = ["//test:run_test.c"],
+        args = [
+            "$(rlocationpath :h5_api_test)",
+            area,
+        ],
+        data = [":h5_api_test"],
+    )
+    for area in [
+        # HDF5_API_TESTS
+        "attribute",
+        "dataset",
+        "datatype",
+        "file",
+        "group",
+        "link",
+        "misc",
+        "object",
+    ]
+]
+
+# Last, so that it sees every rule above.
+case_check()

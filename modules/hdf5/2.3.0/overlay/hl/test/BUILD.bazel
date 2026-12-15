@@ -1,0 +1,232 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("//:case_check.bzl", "case_check")
+
+# The high-level library's tests, as hl/test/CMakeLists.txt builds them and hl/test/CMakeTests.cmake runs them: one
+# test per CTest entry, under CTest's name, through the C tests' launcher (//test:run_test.c). CTest runs them with
+# srcdir set to the directory it copies testfiles/ into; the launcher copies the testfiles below into the test's working
+# directory and sets srcdir to it. H5srcdir_str.h, which CMake renders here too, is read only by the test library,
+# which has its own.
+
+# h5hltest.h, which every test here and the high-level C++ test include. Upstream finds it on the include path
+# (HDF5_HL_TST_DIR in hl/c++/test), and it includes the test library's h5test.h and the high-level library's
+# H5HLprivate2.h.
+cc_library(
+    name = "h5hltest",
+    testonly = True,
+    hdrs = ["h5hltest.h"],
+    includes = ["."],
+    visibility = ["//hl/c++/test:__pkg__"],
+    deps = [
+        "//hl/src:hdf5_hl",
+        "//hl/src:internal_hdrs",
+        "//src:hdf5",
+        "//test:h5test",
+    ],
+)
+
+# HL_REFERENCE_TEST_FILES, which CMakeTests.cmake copies into testfiles/, but for test_table.h5.ddl: it is the expected
+# output of an H5DUMP-HL_test_table check that upstream's macro never registers (it compares the literal string
+# "hl_name" with "test_table"), and that would need h5dump, which this module does not build.
+filegroup(
+    name = "testfiles",
+    testonly = True,
+    srcs = [
+        "testfiles/dtype_file.txt",
+        "testfiles/image8.txt",
+        "testfiles/sepia.pal",
+        "testfiles/earth.pal",
+        "testfiles/image24pixel.txt",
+        "testfiles/image24plane.txt",
+        "testfiles/usa.wri",
+        "testfiles/test_table_be.h5",
+        "testfiles/test_table_cray.h5",
+        "testfiles/test_table_le.h5",
+        "testfiles/dsdata.txt",
+        "testfiles/dslat.txt",
+        "testfiles/dslon.txt",
+        "testfiles/test_ds_be.h5",
+        "testfiles/test_ds_be_new_ref.h5",
+        "testfiles/test_ds_le.h5",
+        "testfiles/test_ds_le_new_ref.h5",
+        "testfiles/test_ld.h5",
+    ],
+)
+
+# HL_ADD_EXE: hl_<name> from <name>.c, linked to the high-level library, the test library and the C library. Each
+# program takes a _bin suffix: upstream's hl_<name> differs from its test's name, HL_<name>, only by case, and where
+# case is ignored (Windows, and macOS by default) the program and the test would be one file.
+cc_binary(
+    name = "hl_test_lite_bin",
+    testonly = True,
+    srcs = ["test_lite.c"],
+    deps = [":h5hltest"],
+)
+
+cc_binary(
+    name = "hl_test_image_bin",
+    testonly = True,
+    srcs = [
+        "pal_rgb.h",
+        "test_image.c",
+    ],
+    deps = [":h5hltest"],
+)
+
+cc_binary(
+    name = "hl_test_file_image_bin",
+    testonly = True,
+    srcs = ["test_file_image.c"],
+    deps = [":h5hltest"],
+)
+
+cc_binary(
+    name = "hl_test_table_bin",
+    testonly = True,
+    srcs = ["test_table.c"],
+    deps = [":h5hltest"],
+)
+
+cc_binary(
+    name = "hl_test_ds_bin",
+    testonly = True,
+    srcs = ["test_ds.c"],
+    deps = [":h5hltest"],
+)
+
+cc_binary(
+    name = "hl_test_ld_bin",
+    testonly = True,
+    srcs = ["test_ld.c"],
+    deps = [":h5hltest"],
+)
+
+cc_binary(
+    name = "hl_test_dset_append_bin",
+    testonly = True,
+    srcs = ["test_dset_append.c"],
+    deps = [":h5hltest"],
+)
+
+cc_binary(
+    name = "hl_test_h5do_compat_bin",
+    testonly = True,
+    srcs = ["test_h5do_compat.c"],
+    deps = [":h5hltest"],
+)
+
+# test_packet has two source files.
+cc_binary(
+    name = "hl_test_packet_bin",
+    testonly = True,
+    srcs = [
+        "test_packet.c",
+        "test_packet_vlen.c",
+    ],
+    deps = [":h5hltest"],
+)
+
+# HL_add_test: each runs in a working directory of its own, so HL_test-clear-objects and HL_test-clean-objects, which
+# only delete the files the tests write, have nothing to do.
+cc_test(
+    name = "HL_test_lite",
+    size = "small",
+    srcs = ["//test:run_test.c"],
+    args = ["$(rlocationpath :hl_test_lite_bin)"],
+    data = [
+        ":hl_test_lite_bin",
+        ":testfiles",
+    ],
+)
+
+cc_test(
+    name = "HL_test_image",
+    size = "small",
+    srcs = ["//test:run_test.c"],
+    args = ["$(rlocationpath :hl_test_image_bin)"],
+    data = [
+        ":hl_test_image_bin",
+        ":testfiles",
+    ],
+)
+
+cc_test(
+    name = "HL_test_file_image",
+    size = "small",
+    srcs = ["//test:run_test.c"],
+    args = ["$(rlocationpath :hl_test_file_image_bin)"],
+    data = [
+        ":hl_test_file_image_bin",
+        ":testfiles",
+    ],
+)
+
+cc_test(
+    name = "HL_test_table",
+    size = "small",
+    srcs = ["//test:run_test.c"],
+    args = ["$(rlocationpath :hl_test_table_bin)"],
+    data = [
+        ":hl_test_table_bin",
+        ":testfiles",
+    ],
+)
+
+cc_test(
+    name = "HL_test_ds",
+    size = "small",
+    srcs = ["//test:run_test.c"],
+    args = ["$(rlocationpath :hl_test_ds_bin)"],
+    data = [
+        ":hl_test_ds_bin",
+        ":testfiles",
+    ],
+)
+
+cc_test(
+    name = "HL_test_packet",
+    size = "small",
+    srcs = ["//test:run_test.c"],
+    args = ["$(rlocationpath :hl_test_packet_bin)"],
+    data = [
+        ":hl_test_packet_bin",
+        ":testfiles",
+    ],
+)
+
+cc_test(
+    name = "HL_test_ld",
+    size = "small",
+    srcs = ["//test:run_test.c"],
+    args = ["$(rlocationpath :hl_test_ld_bin)"],
+    data = [
+        ":hl_test_ld_bin",
+        ":testfiles",
+    ],
+)
+
+cc_test(
+    name = "HL_test_dset_append",
+    size = "small",
+    srcs = ["//test:run_test.c"],
+    args = ["$(rlocationpath :hl_test_dset_append_bin)"],
+    data = [
+        ":hl_test_dset_append_bin",
+        ":testfiles",
+    ],
+)
+
+cc_test(
+    name = "HL_test_h5do_compat",
+    size = "small",
+    srcs = ["//test:run_test.c"],
+    args = ["$(rlocationpath :hl_test_h5do_compat_bin)"],
+    data = [
+        ":hl_test_h5do_compat_bin",
+        ":testfiles",
+    ],
+)
+
+# Last, so that it sees every rule above.
+case_check()

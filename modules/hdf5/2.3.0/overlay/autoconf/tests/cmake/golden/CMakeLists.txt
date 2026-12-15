@@ -1,0 +1,122 @@
+# The same values and checks as ../BUILD.bazel, run by CMake itself: its
+# configure_file() output is the golden each diff_test compares against.
+cmake_minimum_required(VERSION 3.26)
+project(cmake_checks_golden C CXX)
+
+set(TEMPLATES "${CMAKE_CURRENT_SOURCE_DIR}/..")
+
+# :values
+set(PROJECT_NAME "cmake mode")
+set(PROJECT_VERSION_MAJOR 2)
+set(EMPTY "")
+set(OFF_WORD OFF)
+set(NO_WORD no)
+set(ZERO_STRING 0)
+set(NOTFOUND_WORD LIB-NOTFOUND)
+set(NOTFOUND_LOWER lib-notfound)
+set(Y_WORD Y)
+set(BOOL_TRUE true)
+set(BOOL_FALSE false)
+set(QUOTED [[say "hi" \ there]])
+set(BOTH "from the define")
+set(SUBST_ONLY substituted)
+set(AT_IN_VALUE [[@PROJECT_NAME@]])
+set(NAME_2 nested)
+unset(NOT_SET)
+
+configure_file("${TEMPLATES}/semantics.h.in" semantics.h)
+configure_file("${TEMPLATES}/semantics.h.in" semantics_at_only.h @ONLY)
+configure_file("${TEMPLATES}/semantics.h.in" semantics_escape_quotes.h ESCAPE_QUOTES)
+
+# //:package_info, from MODULE.bazel: quoted as C string literals, and as a
+# CMake script sets them.
+set(PACKAGE_NAME [["HDF5"]])
+set(PACKAGE_VERSION [["2.3.0"]])
+set(PACKAGE_STRING [["HDF5 2.3.0"]])
+configure_file("${TEMPLATES}/package.h.in" package_quoted.h)
+set(PACKAGE_NAME HDF5)
+set(PACKAGE_VERSION 2.3.0)
+set(PACKAGE_STRING "HDF5 2.3.0")
+configure_file("${TEMPLATES}/package.h.in" package.h)
+
+# :probes
+include(CheckCSourceCompiles)
+include(CheckCXXSourceCompiles)
+include(CheckCXXSymbolExists)
+include(CheckFunctionExists)
+include(CheckIncludeFile)
+include(CheckIncludeFileCXX)
+include(CheckIncludeFiles)
+include(CheckLibraryExists)
+include(CheckStructHasMember)
+include(CheckSymbolExists)
+include(CheckTypeSize)
+include(CheckVariableExists)
+include(TestBigEndian)
+
+check_include_file(stdio.h HAVE_STDIO_H)
+check_include_file(cmake_no_such_header.h HAVE_NO_SUCH_H)
+check_include_files("stdio.h;stdlib.h" HAVE_STDIO_AND_STDLIB_H)
+check_include_file_cxx(cstdio HAVE_CSTDIO)
+check_function_exists(fopen HAVE_FOPEN)
+check_function_exists(cmake_no_such_function HAVE_NO_SUCH_FUNCTION)
+check_symbol_exists(SEEK_SET stdio.h HAVE_SEEK_SET)
+check_symbol_exists(fopen stdio.h HAVE_FOPEN_SYMBOL)
+check_symbol_exists(cmake_no_such_symbol stdio.h HAVE_NO_SUCH_SYMBOL)
+check_cxx_symbol_exists(std::fopen cstdio HAVE_STD_FOPEN)
+check_struct_has_member("struct tm" tm_sec time.h HAVE_TM_SEC)
+check_struct_has_member("struct tm" tm_no_such_member time.h HAVE_TM_NO_SUCH_MEMBER)
+check_c_source_compiles("int main(void) { return 0; }\n" C_COMPILES)
+check_c_source_compiles("#error fails\nint main(void) { return 0; }\n" C_FAILS)
+check_cxx_source_compiles("#include <vector>\nint main() { std::vector<int> v; return (int)v.size(); }\n" CXX_COMPILES)
+check_library_exists(cmake_no_such_library main "" HAVE_NO_SUCH_LIBRARY)
+# kernel32 and GetTickCount on Windows.
+check_library_exists(m cos "" HAVE_LIBRARY_FUNCTION)
+check_variable_exists(cmake_no_such_variable HAVE_NO_SUCH_VARIABLE)
+check_type_size(int SIZEOF_INT)
+check_type_size("long long" SIZEOF_LONG_LONG)
+check_type_size(int64_t SIZEOF_INT64_T)
+set(CMAKE_EXTRA_INCLUDE_FILES stdbool.h)
+check_type_size(bool SIZEOF_BOOL)
+unset(CMAKE_EXTRA_INCLUDE_FILES)
+check_type_size(cmake_no_such_type SIZEOF_NO_SUCH_TYPE)
+test_big_endian(WORDS_BIGENDIAN)
+if(HAVE_STDIO_H)
+  check_symbol_exists(SEEK_SET stdio.h HAVE_SEEK_SET_GATE_OPEN)
+endif()
+if(HAVE_NO_SUCH_H)
+  check_symbol_exists(SEEK_SET stdio.h HAVE_SEEK_SET_GATE_SHUT)
+endif()
+if(NOT HAVE_NO_SUCH_H)
+  check_symbol_exists(SEEK_SET stdio.h HAVE_SEEK_SET_GATE_NEGATED)
+endif()
+
+configure_file("${TEMPLATES}/probes.h.in" probes.h)
+
+# :inputs, built now as a static library for the checks to link, as cc_deps gives it to them.
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+try_compile(INPUTS_BUILT SOURCES "${TEMPLATES}/cmake_mode_variable.c"
+  COPY_FILE "${CMAKE_CURRENT_BINARY_DIR}/libinputs.a")
+unset(CMAKE_TRY_COMPILE_TARGET_TYPE)
+if(NOT INPUTS_BUILT)
+  message(FATAL_ERROR "could not build :inputs")
+endif()
+
+# :linked
+set(CMAKE_REQUIRED_LIBRARIES "${CMAKE_CURRENT_BINARY_DIR}/libinputs.a")
+set(CMAKE_REQUIRED_INCLUDES "${TEMPLATES}")
+check_variable_exists(cmake_mode_variable HAVE_MODE_VARIABLE)
+check_include_files("cmake_mode_first.h;cmake_mode_second.h" HAVE_FIRST_AND_SECOND_H)
+check_include_files("cmake_mode_second.h;cmake_mode_first.h" HAVE_SECOND_AND_FIRST_H)
+check_include_file(cmake_mode_second.h HAVE_SECOND_H)
+unset(CMAKE_REQUIRED_LIBRARIES)
+unset(CMAKE_REQUIRED_INCLUDES)
+
+# :chain
+set(CHAIN_TOP top)
+configure_file("${TEMPLATES}/linked.h.in" linked.h)
+
+# :threads
+set(THREADS_PREFER_PTHREAD_FLAG ON)
+find_package(Threads REQUIRED)
+configure_file("${TEMPLATES}/threads.h.in" threads.h)

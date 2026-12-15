@@ -1,0 +1,18 @@
+{
+    "homepage": "https://github.com/HDFGroup/hdf5",
+    "maintainers": [
+        {
+            "email": "sallustfire@gmail.com",
+            "github": "sallustfire",
+            "github_user_id": 565618,
+            "name": "Connor McEntee"
+        }
+    ],
+    "repository": [
+        "github:HDFGroup/hdf5"
+    ],
+    "versions": [
+        "2.3.0"
+    ],
+    "yanked_versions": {}
+}
