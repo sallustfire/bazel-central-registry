@@ -1,0 +1,579 @@
+# A CI probe, not a module draft. It checks HDF5 2.3.0 as the fork's hdf5-2.3.0-r6 branch has it (the
+# commit pinned below) on the five systems the goal names, each on the module's floor Bazel (one
+# variable, HDF5_FLOOR_BAZEL), Bazel 9.3.3 and Bazel 10's newest release candidate 10.0.0rc4, in one
+# run at one commit: 15 cells. Its shape, runners, MinGW setup, Bazel pinning and log upload are the
+# xz probe's (ci-probe/xz-5.8.5-r4) and the libexpat probe's (ci-probe/libexpat-2.11.0-r3).
+#
+# - "source": the release tarball GitHub serves must have the SHA-256 that source.json's integrity
+#   names; then the hash gate (playbook §13) runs on it. Every other job waits on this one.
+# - "probe", one row per system and Bazel:
+#   Linux x86_64 and Linux Arm (aarch64), GCC, Bazel's auto-configured toolchain;
+#   macOS on Apple Silicon, Xcode's clang;
+#   Windows under Microsoft's cl.exe (Bazel's default Windows toolchain, the registry's "windows"
+#   platform; playbook §9: "windows means MSVC");
+#   Windows MinGW-w64: on the floor with Bazel's own MinGW-w64 GCC toolchain (MSYS2's GCC), and on
+#   9.3.3 and 10.0.0rc4 with the llvm module's hermetic clang and lld (playbook decision: Bazel's
+#   MinGW-w64 GCC at each floor; the hermetic LLVM toolchain loads from Bazel 8.5.0 on, and on no
+#   Bazel 7, as the xz probe's mingw_gcc job records).
+#   Each row: a fresh consumer resolves the graph, which must be the one measured for that Bazel
+#   (on the hermetic MinGW rows, hdf5@2.3.0 and the llvm module, the rest shown); renders H5pubconf.h (@hdf5//src:H5pubconf_h); runs the
+#   entry's presubmit tasks (presubmit.py reads presubmit.yml, so tasks added later run too); checks
+#   that HDF5's registry files came from the pinned commit; on Windows, checks which compiler ran
+#   every compile; builds and runs a C and a C++ program that link HDF5 (static, and on Linux and
+#   macOS also with --dynamic_mode=fully: playbook §13, end to end); then the header check below; and
+#   last, any bcr_test_module task of the presubmit, from a freshly laid out tree.
+# - The header check, on every row: upstream HDF5 2.3.0's own CMake configure of the same tarball on
+#   the same runner, with the toolchain that row's Bazel build uses (cmake_ref.sh says how, per
+#   toolchain), writes H5pubconf.h; h5pubconf_diff.py compares it line for line with the Bazel render
+#   and fails on any difference except the lines allowed_differences.json names and explains
+#   (H5_LDOUBLE_TO_FLOAT16_CORRECT, left unset on purpose, on every row; H5_DEFAULT_PLUGINDIR, on the
+#   MinGW rows only). Then h5pubconf_plants.py plants faults into a correct render made from that
+#   CMake output, to show the check catches each one on this runner (playbook §13: "a gate that has
+#   never fired is not known to work"). Playbook §13 also asks for the MinGW configuration to be
+#   rendered and diffed at every step, since no Linux run evaluates the Windows select() arms; the
+#   MinGW and MSVC rows do that here. The Linux Arm and MinGW cells could not be rendered in a cloud
+#   session; on GitHub's own runners each configure runs natively, try_run included.
+#   CMake is 3.28.3 on every row (the one the module's reference header came from), with Ninja, from
+#   PyPI wheels pinned by version and SHA-256 (tools.sh, requirements_tools.txt).
+# - The MSVC rows: the module's MSVC settings are written from upstream's CMake but never built. The
+#   rows are not hidden or allowed to fail: a failure turns the row red, and the steps that don't
+#   need the failed one still run (each step names what it needs), so the header check reports what
+#   CMake gives on MSVC even when the Bazel build stops; the last step lists every step's outcome.
+#
+# Every job fetches both branches from the fork by name: this one (its head must be this run's
+# commit) and HDF5_MODULE_BRANCH, whose head must be the pinned commit. This branch must sit on
+# the pinned commit and change nothing since it but the probe's own files (probe/hdf5/ and this
+# workflow). It runs only on a push to a branch named ci-probe/hdf5-2.3.0-r*, uses no secret, and
+# its token can only read. Its actions from outside are GitHub's own setup-python and
+# upload-artifact, pinned by commit.
+name: HDF5 2.3.0 probe at hdf5-2.3.0-r6 (5 systems; the floor, Bazel 9.3.3, 10.0.0rc4; header vs CMake)
+
+on:
+  push:
+    branches:
+      - "ci-probe/hdf5-2.3.0-r*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hdf5-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The registry tree under test: the head of the fork's HDF5_MODULE_BRANCH, pinned. This draft goes
+  # up as the new branch hdf5-2.3.0-r6, and the fork's hdf5-2.3.0 and hdf5-2.3.0-r2 to hdf5-2.3.0-r5
+  # stay at their earlier heads. To re-pin, change the commit, and the branch if the draft goes up
+  # under a new name; that branch must be at the commit, and this branch on it, before a push. This
+  # one is the draft squashed into the one commit the registry pull request carries: hdf5-2.3.0-r5's
+  # commit (b1e70e71) with the ten test programs whose names differed from their tests' only by case
+  # renamed, and a check that fails any such pair. Each fetch reaches 16 commits deep, which reaches
+  # the base past the one commit and this one.
+  HDF5_MODULE_BRANCH: hdf5-2.3.0-r6
+  HDF5_REGISTRY_COMMIT: da9126852402665dd5a8230c681b93f12ce02c7a
+  # The registry's main that the draft branches from (the hash gate's scope check).
+  HDF5_BASE_COMMIT: 400c4c8f2d6e6ea44d9e81b0444835445e9c8b2c
+  HDF5_TARBALL_URL: https://github.com/HDFGroup/hdf5/releases/download/2.3.0/hdf5-2.3.0.tar.gz
+  # source.json's integrity, sha256-zUYu8FeJJ651+eAQqAaw3SjxkVLbKr9pGcuU+dW5uLA=, in hex.
+  HDF5_TARBALL_SHA256: cd462ef0578927ae75f9e010a806b0dd28f19152db2abf6919cb94f9d5b9b8b0
+  # The module's floor: MODULE.bazel's bazel_compatibility (">=7.4.0"), where the draft builds
+  # (7.3.2 is refused). The rows marked "floor" run this release. One place to change it (and, if it
+  # moves, the graph table in the consumer step). Playbook §9: "Pin the Bazel versions that matter.
+  # Include the literal declared floor"; a floating 7.x never exercises bazel_compatibility.
+  HDF5_FLOOR_BAZEL: "7.4.0"
+  # Upstream's configure for the header check, on every row (tools.sh, cmake_ref.sh). The wheels'
+  # SHA-256 digests are in probe/hdf5/requirements_tools.txt: change a version there too.
+  CMAKE_VERSION: "3.28.3"
+  NINJA_VERSION: "1.11.1.1"
+  # The MinGW toolchain module and its version, as llvm_mingw_toolchain.bazel asks for it.
+  LLVM_MODULE: llvm@0.8.27
+  # Bazelisk for the Linux rows, whose Arm image brings none: always this release, checked by SHA-256.
+  BAZELISK_VERSION: v1.28.1
+  BAZELISK_SHA256_LINUX_ARM64: 8ded44b58a0d9425a4178af26cf17693feac3b87bdcfef0a2a0898fcd1afc9f2
+  BAZELISK_SHA256_LINUX_AMD64: 22e7d3a188699982f661cf4687137ee52d1f24fec1ec893d91a6c4d791a75de8
+  # Git Bash must pass Bazel labels such as //... through unchanged.
+  MSYS_NO_PATHCONV: "1"
+  MSYS2_ARG_CONV_EXCL: "*"
+
+jobs:
+  source:
+    name: GitHub's release tarball against source.json, then the hash gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 16 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$HDF5_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$HDF5_MODULE_BRANCH: $MOD (pinned: $HDF5_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$HDF5_REGISTRY_COMMIT" ] || { echo "::error::$HDF5_MODULE_BRANCH is at $MOD, not the pinned $HDF5_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$HDF5_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $HDF5_REGISTRY_COMMIT (within 16 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$HDF5_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/hdf5/|\.github/workflows/hdf5-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          git merge-base --is-ancestor "$HDF5_BASE_COMMIT" "$HDF5_REGISTRY_COMMIT" || { echo "::error::the pin does not sit on the base $HDF5_BASE_COMMIT (within 16 commits)"; exit 1; }
+          W="$RUNNER_TEMP/w"; mkdir -p "$W"
+          git show "$THIS:probe/hdf5/hashgate.py" > "$W/hashgate.py"
+          # The hash gate reads the pinned commit itself, from a clean checkout of it.
+          git -c core.autocrlf=false checkout -q "$HDF5_REGISTRY_COMMIT"
+          echo "W=$W" >> "$GITHUB_ENV"
+
+      - name: Download GitHub's release tarball once and compare it to source.json
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o hdf5-2.3.0.tar.gz "$HDF5_TARBALL_URL"
+          GOT="$(sha256sum hdf5-2.3.0.tar.gz | cut -d' ' -f1)"
+          URL="$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["url"])' "$RUNNER_TEMP/src/modules/hdf5/2.3.0/source.json")"
+          SRI="$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["integrity"])' "$RUNNER_TEMP/src/modules/hdf5/2.3.0/source.json")"
+          WANT="$(python3 -I -c 'import base64, sys; a, _, b = sys.argv[1].partition("-"); assert a == "sha256", a; print(base64.b64decode(b).hex())' "$SRI")"
+          echo "tarball: $(wc -c < hdf5-2.3.0.tar.gz) bytes, sha256 $GOT"
+          echo "source.json: $URL, $SRI = $WANT; the workflow's: $HDF5_TARBALL_SHA256"
+          {
+            echo "### HDF5 2.3.0: GitHub's release tarball"
+            echo "- Registry commit: \`$HDF5_REGISTRY_COMMIT\`"
+            echo "- Downloaded sha256 \`$GOT\`; source.json names \`$WANT\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$URL" = "$HDF5_TARBALL_URL" ] || { echo "::error::source.json's url is not the workflow's"; exit 1; }
+          [ "$WANT" = "$HDF5_TARBALL_SHA256" ] || { echo "::error::source.json's integrity is not the workflow's"; exit 1; }
+          [ "$GOT" = "$WANT" ] || { echo "::error::GitHub's tarball has sha256 $GOT, source.json names $WANT"; exit 1; }
+
+      - name: The hash gate, on GitHub's tarball
+        run: |
+          rc=0
+          python3 -I "$W/hashgate.py" "$RUNNER_TEMP/src" hdf5 2.3.0 "$HDF5_BASE_COMMIT" "$W/hdf5-2.3.0.tar.gz" HEAD 2>&1 | tee "$W/hashgate.txt" || rc=$?
+          echo "- Hash gate: $(sed -n '$p' "$W/hashgate.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+  probe:
+    name: ${{ matrix.system }}, Bazel ${{ matrix.bazel }}
+    needs: source
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        # kind is the toolchain: gnu, apple, msvc (Bazel's own for the machine), mingw (the llvm
+        # module's hermetic clang), mingw-gcc (Bazel's own MinGW-w64 GCC toolchain, MSYS2's GCC).
+        # "floor" is HDF5_FLOOR_BAZEL. Bazel 10's newest release candidate when this was written:
+        # 10.0.0rc4 (releases.bazel.build serves rc1 to rc4 under 10.0.0).
+        include:
+          - { system: linux_x86_64, kind: gnu, runner: ubuntu-24.04, arch: x86_64, bazel: floor }
+          - { system: linux_x86_64, kind: gnu, runner: ubuntu-24.04, arch: x86_64, bazel: "9.3.3" }
+          - { system: linux_x86_64, kind: gnu, runner: ubuntu-24.04, arch: x86_64, bazel: "10.0.0rc4" }
+          - { system: linux_arm64, kind: gnu, runner: ubuntu-24.04-arm, arch: aarch64, bazel: floor }
+          - { system: linux_arm64, kind: gnu, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "9.3.3" }
+          - { system: linux_arm64, kind: gnu, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "10.0.0rc4" }
+          - { system: macos_arm64, kind: apple, runner: macos-latest, arch: arm64, bazel: floor }
+          - { system: macos_arm64, kind: apple, runner: macos-latest, arch: arm64, bazel: "9.3.3" }
+          - { system: macos_arm64, kind: apple, runner: macos-latest, arch: arm64, bazel: "10.0.0rc4" }
+          - { system: windows_msvc, kind: msvc, runner: windows-latest, arch: x86_64, bazel: floor }
+          - { system: windows_msvc, kind: msvc, runner: windows-latest, arch: x86_64, bazel: "9.3.3" }
+          - { system: windows_msvc, kind: msvc, runner: windows-latest, arch: x86_64, bazel: "10.0.0rc4" }
+          - { system: windows_mingw, kind: mingw-gcc, runner: windows-latest, arch: x86_64, bazel: floor }
+          - { system: windows_mingw, kind: mingw, runner: windows-latest, arch: x86_64, bazel: "9.3.3" }
+          - { system: windows_mingw, kind: mingw, runner: windows-latest, arch: x86_64, bazel: "10.0.0rc4" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      KIND: ${{ matrix.kind }}
+      # The platforms version Bazel resolves for HDF5's graph anyway (HDF5 asks for 0.0.9, and every
+      # rules_cc_autoconf release for 1.0.0), for the mingw-gcc kind's bazel_dep where a tree has none
+      # (mingw_gcc.sh).
+      PLATFORMS_VERSION: "1.0.0"
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 16 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$HDF5_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$HDF5_MODULE_BRANCH: $MOD (pinned: $HDF5_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$HDF5_REGISTRY_COMMIT" ] || { echo "::error::$HDF5_MODULE_BRANCH is at $MOD, not the pinned $HDF5_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$HDF5_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $HDF5_REGISTRY_COMMIT (within 16 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$HDF5_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/hdf5/|\.github/workflows/hdf5-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          W="$RUNNER_TEMP/w"
+          [ "$RUNNER_OS" = Windows ] && W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/hdf5 "$W/probe"
+          cp -r modules/hdf5/2.3.0 "$W/entry"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$HDF5_REGISTRY_COMMIT" >> "$GITHUB_ENV"
+          find "$W/entry" -type f | sort
+
+      - name: Python for the probe's tools
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Record the toolchain and the Bazel release
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          # The row's Bazel: "floor" is the workflow's HDF5_FLOOR_BAZEL.
+          V="${{ matrix.bazel }}"
+          [ "$V" != floor ] || V="$HDF5_FLOOR_BAZEL"
+          export USE_BAZEL_VERSION="$V"
+          echo "USE_BAZEL_VERSION=$V" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = Windows ]; then
+            if [ -x /c/msys64/usr/bin/bash.exe ]; then SH='C:\msys64\usr\bin\bash.exe'; else SH='C:\Program Files\Git\usr\bin\bash.exe'; fi
+            [ "$KIND" != mingw-gcc ] || [ "$SH" = 'C:\msys64\usr\bin\bash.exe' ] || { echo "::error::no MSYS2 at C:\\msys64: Bazel's MinGW toolchain needs it"; exit 1; }
+            echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+            export BAZEL_SH="$SH"
+            # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+            if [ "$KIND" = msvc ]; then
+              VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+              VS="$("$VSWHERE" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | tr -d '\r')"
+              test -n "$VS" || { echo "::error::No Visual Studio with the C++ x64 tools found"; exit 1; }
+              echo "BAZEL_VC=$VS\\VC" >> "$GITHUB_ENV"
+              echo "Visual Studio: $VS"
+            fi
+            if [ "$KIND" = mingw-gcc ]; then
+              bash "$W/probe/mingw_gcc.sh" install
+              echo "GCC=C:/msys64/mingw64/bin/gcc.exe" >> "$GITHUB_ENV"
+              # MSYS2's GCC compiles only with C:\msys64\mingw64\bin on PATH (mingw_gcc.sh says why),
+              # and rules_cc_autoconf's checks run it with Bazel's default action PATH, which ends in
+              # the Bazel server's PATH: so the folder goes on PATH for every later step and so for each
+              # Bazel server they start (the xz probe's mingw_gcc job), ahead of every other compiler's
+              # folder. Only the tools step's venv (Python, CMake, Ninja; no compiler) comes before it.
+              echo 'C:\msys64\mingw64\bin' >> "$GITHUB_PATH"
+            fi
+          elif [ "$RUNNER_OS" = macOS ]; then
+            sw_vers; xcode-select -p; cc --version | sed -n 1p
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
+          else
+            sed -n 's/^PRETTY_NAME=//p' /etc/os-release; cc --version | sed -n 1p; ldd --version 2>&1 | sed -n 1p
+            # The Arm image brings no Bazelisk: this release, checked, ahead of any on PATH.
+            case "$(uname -m)" in
+              aarch64) A=linux-arm64; SUM="$BAZELISK_SHA256_LINUX_ARM64" ;;
+              x86_64) A=linux-amd64; SUM="$BAZELISK_SHA256_LINUX_AMD64" ;;
+              *) echo "::error::unknown machine $(uname -m)"; exit 1 ;;
+            esac
+            mkdir -p "$W/bin"
+            curl -fsSL --retry 3 -o "$W/bin/bazelisk" \
+              "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-$A"
+            GOT="$(sha256sum "$W/bin/bazelisk" | cut -d' ' -f1)"
+            [ "$GOT" = "$SUM" ] || { echo "::error::bazelisk-$A has SHA-256 $GOT, expected $SUM"; exit 1; }
+            chmod +x "$W/bin/bazelisk"
+            export PATH="$W/bin:$PATH"
+            echo "$W/bin" >> "$GITHUB_PATH"
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
+          fi
+          # A label that ever gave another kind of machine would pass every other step.
+          echo "uname: $(uname -s) $(uname -m)"
+          [ "$(uname -m)" = "${{ matrix.arch }}" ] || { echo "::error::expected a ${{ matrix.arch }} machine, got $(uname -m)"; exit 1; }
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          # The row runs the release it names and no other.
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          {
+            echo "### HDF5 2.3.0, ${{ matrix.system }} ($KIND), Bazel $BL${{ matrix.bazel == 'floor' && ' (the floor)' || '' }}"
+            echo "- Registry commit: \`$HDF5_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The probe's tools (CMake, Ninja, PyYAML)
+        run: bash "$W/probe/tools.sh" "$RUNNER_TEMP/src"
+
+      - name: Fetch GitHub's release tarball and check it
+        id: archive
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o hdf5-2.3.0.tar.gz "$HDF5_TARBALL_URL"
+          # Git Bash on the Windows runner has coreutils' sha256sum, macOS has shasum. Compare the
+          # digest itself, so that neither a missing tool nor an odd output can pass.
+          if command -v sha256sum >/dev/null 2>&1; then SUM="sha256sum"
+          elif command -v shasum >/dev/null 2>&1; then SUM="shasum -a 256"
+          else echo "::error::Neither sha256sum nor shasum is on PATH"; exit 1; fi
+          GOT="$($SUM hdf5-2.3.0.tar.gz | cut -d' ' -f1 | tr -d '\r')"
+          GOT="${GOT#\\}"
+          echo "sha256 by $SUM: $GOT"
+          [[ "$GOT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::$SUM gave no sha256 digest"; exit 1; }
+          [ "$GOT" = "$HDF5_TARBALL_SHA256" ] || { echo "::error::hdf5-2.3.0.tar.gz has sha256 $GOT, not $HDF5_TARBALL_SHA256"; exit 1; }
+
+      # The consumer is probe/hdf5/consumer (a C and a C++ program), with a MODULE.bazel that asks for
+      # hdf5 2.3.0 and the rules_cc that HDF5 itself asks for (0.2.9, so nothing is lifted), for the
+      # cc_binary rule. The graph must be the one measured for this Bazel (the table below).
+      - name: Write a fresh consumer of the module, check its graph
+        id: consumer
+        run: |
+          cp -r "$W/probe/consumer" "$W/consumer"
+          cd "$W/consumer"
+          {
+            echo 'module(name = "hdf5_probe_consumer")'
+            echo
+            echo 'bazel_dep(name = "hdf5", version = "2.3.0")'
+            echo 'bazel_dep(name = "rules_cc", version = "0.2.9")'
+          } > MODULE.bazel
+          bash "$W/probe/toolchain.sh" "$KIND" consumer .
+          cat MODULE.bazel .bazelrc
+          $BZL mod graph > "$W/graph.txt"
+          grep -oE '(hdf5|llvm|rules_cc|rules_cc_autoconf|platforms|bazel_skylib|package_metadata|nlohmann_json|rules_shell)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' ' || true; echo
+          # What each Bazel lifts HDF5's floors (rules_cc 0.2.9, platforms 0.0.9, rules_cc_autoconf
+          # 0.28.0, package_metadata 0.0.5, nlohmann_json 3.6.1, bazel_skylib 1.6.0, rules_shell 0.1.1)
+          # to, measured on Linux x86_64 for this draft (2026-12-15, bazel mod graph in a consumer of
+          # the pinned commit); rules_cc_autoconf lifts platforms, nlohmann_json and bazel_skylib on
+          # every Bazel. The mingw rows' llvm module lifts some of them, so there they are only shown.
+          case "$KIND:$USE_BAZEL_VERSION" in
+            mingw:*) RCC=; SKY=; PLAT=; RCA=; PKG=; NJ=; RSH= ;;
+            *:7.4.0) RCC=0.2.9; SKY=1.8.2; PLAT=1.0.0; RCA=0.28.0; PKG=0.0.5; NJ=3.12.0.bcr.1; RSH=0.1.1 ;;
+            *:9.3.3) RCC=0.2.17; SKY=1.8.2; PLAT=1.0.0; RCA=0.28.0; PKG=0.0.5; NJ=3.12.0.bcr.1; RSH=0.6.1 ;;
+            *:10.0.0rc4) RCC=0.2.25; SKY=1.9.0; PLAT=1.0.0; RCA=0.28.0; PKG=0.0.5; NJ=3.12.0.bcr.1; RSH=0.6.1 ;;
+            *) echo "::error::probe: no expected graph for Bazel $USE_BAZEL_VERSION: measure it and add it here"; exit 2 ;;
+          esac
+          WANT=(hdf5@2.3.0 "rules_cc@$RCC" "bazel_skylib@$SKY" "platforms@$PLAT" "rules_cc_autoconf@$RCA" "package_metadata@$PKG" "nlohmann_json@$NJ" "rules_shell@$RSH")
+          [ "$KIND" != mingw ] || WANT+=("$LLVM_MODULE")
+          rc=0
+          python3 -I "$W/probe/graph_check.py" "$W/graph.txt" "${WANT[@]}" 2>&1 | tr -d '\r' | tee "$W/graph-check.txt" || rc=$?
+          echo "- Graph: $(sed -n '$p' "$W/graph-check.txt"); resolved: $(grep -oE '(hdf5|rules_cc|rules_cc_autoconf|platforms|bazel_skylib|package_metadata|nlohmann_json|rules_shell|llvm)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' ')" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      # The header the module renders at build time, from rules_cc_autoconf's checks run with this
+      # row's toolchain (the playbook's §5.2 and §5.3: probes follow the target toolchain).
+      - name: The rendered H5pubconf.h (@hdf5//src:H5pubconf_h)
+        id: header
+        if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          $BZL build @hdf5//src:H5pubconf_h 2>&1 | tee "$W/header-build.txt" || rc=$?
+          echo "- Render of H5pubconf.h: exit $rc" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] || exit $rc
+          H="$($BZL cquery --output=files @hdf5//src:H5pubconf_h 2>/dev/null | tr -d '\r')"
+          tr -d '\r' < "$H" > "$W/H5pubconf.h.rendered"
+          cat "$W/H5pubconf.h.rendered"
+
+      # Every task of the pinned presubmit.yml that runs with HDF5 as a dependency (tasks:), here in
+      # the fresh consumer, with the task's own flags and targets. Today that is verify_targets,
+      # building @hdf5//..., and run_tests, testing @hdf5//...; tasks added later run without a
+      # change here. A task whose platforms leave out windows (run_tests: HDF5's tests read their
+      # input through a runfiles tree) is skipped on the Windows rows, as presubmit skips it there.
+      - name: The presubmit's tasks (presubmit.py)
+        id: presubmit
+        if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          # macOS's bash is 3.2, which has no mapfile: rd NAME FILE reads FILE's lines into array NAME.
+          rd() { local x; eval "$1=()"; while IFS= read -r x || [ -n "$x" ]; do eval "$1+=(\"\$x\")"; done < "$2"; }
+          "$PROBE_PY" -I "$W/probe/presubmit.py" "$W/entry/presubmit.yml" "$W/tasks" | tr -d '\r' | tee "$W/presubmit-tasks.txt"
+          bad=0; n=0
+          while read -r t; do
+            case "$t" in *-top-*) ;; *) continue ;; esac
+            n=$((n + 1))
+            if [ "$RUNNER_OS" = Windows ] && [ -s "$W/tasks/$t/platforms" ] && ! grep -qx windows "$W/tasks/$t/platforms"; then
+              echo "- presubmit task $t: not run on Windows by the presubmit (platforms: $(tr '\n' ' ' < "$W/tasks/$t/platforms")), skipped" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            rd BF "$W/tasks/$t/build_flags"; rd BT "$W/tasks/$t/build_targets"
+            rd TF "$W/tasks/$t/test_flags"; rd TT "$W/tasks/$t/test_targets"
+            rc=0
+            if [ "${#BT[@]}" -gt 0 ]; then
+              $BZL build ${BF[@]+"${BF[@]}"} -- "${BT[@]}" 2>&1 | tee "$W/presubmit-$t-build.txt" || rc=$?
+            fi
+            trc=0
+            if [ "${#TT[@]}" -gt 0 ]; then
+              $BZL test --nocache_test_results --test_output=errors ${TF[@]+"${TF[@]}"} -- "${TT[@]}" 2>&1 | tee "$W/presubmit-$t-test.txt" || trc=$?
+            fi
+            echo "- presubmit task $t: build ${BT[*]:-(none)}: exit $rc; test ${TT[*]:-(none)}: exit $trc" >> "$GITHUB_STEP_SUMMARY"
+            [ "$rc" = 0 ] && [ "$trc" = 0 ] || bad=1
+          done < "$W/tasks/tasks.txt"
+          [ "$n" -gt 0 ] || { echo "::error::probe: the presubmit has no top-level task"; exit 2; }
+          exit $bad
+
+      - name: Check HDF5's registry files came from the pinned commit
+        if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock "$PIN_REGISTRY/" hdf5/2.3.0
+
+      # Which compiler ran: cl.exe on the msvc rows (compilers.py), the hermetic clang for
+      # x86_64-w64-windows-gnu on the mingw rows (compiles.py), MSYS2's GCC on the mingw-gcc row
+      # (gcc_compiles.py), each for every compile of HDF5 and the consumer, in the target and the exec
+      # configuration; a toolchain that quietly fell back to another compiler fails here. On the
+      # mingw-gcc row, also that rules_cc_autoconf's checks see MSYS2's GCC folder on PATH
+      # (autoconf_path.py): a check whose compile can't start reads as "no", not as an error.
+      - name: Check which compiler ran every compile (Windows)
+        if: ${{ !cancelled() && runner.os == 'Windows' && steps.consumer.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          set -o pipefail
+          $BZL aquery --include_param_files --output=jsonproto \
+            'mnemonic("CppCompile", deps(@hdf5//src:hdf5 + //:smoke + //:smoke_cc))' > "$W/aquery.json"
+          rc=0
+          case "$KIND" in
+            msvc) python3 -I "$W/probe/compilers.py" "$W/aquery.json" msvc 2>&1 | tr -d '\r' | tee "$W/compilers.txt" || rc=$? ;;
+            mingw) python3 -I "$W/probe/compiles.py" "$W/aquery.json" --require hdf5 2>&1 | tr -d '\r' | tee "$W/compilers.txt" || rc=$? ;;
+            mingw-gcc) python3 -I "$W/probe/gcc_compiles.py" "$W/aquery.json" --require hdf5 2>&1 | tr -d '\r' | tee "$W/compilers.txt" || rc=$? ;;
+          esac
+          echo "- Compilers: $(sed -n '$p' "$W/compilers.txt")" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$KIND" = mingw-gcc ]; then
+            $BZL aquery --output=jsonproto 'mnemonic("CcAutoconfCheck", deps(@hdf5//src:H5pubconf_h))' > "$W/aquery-autoconf.json"
+            arc=0
+            python3 -I "$W/probe/autoconf_path.py" "$W/aquery-autoconf.json" 2>&1 | tr -d '\r' | tee "$W/autoconf-path.txt" || arc=$?
+            echo "- rules_cc_autoconf's checks: $(sed -n '$p' "$W/autoconf-path.txt")" >> "$GITHUB_STEP_SUMMARY"
+            [ "$arc" = 0 ] || rc=$arc
+          fi
+          exit $rc
+
+      # End to end (playbook §13): link and run a C and a C++ program, static, and on Linux and macOS
+      # once more with --dynamic_mode=fully. Each writes an HDF5 file in a fresh folder and reads it
+      # back. Windows rows link static only: a cc_library is static there, and HDF5's DLL exports
+      # need H5_BUILT_AS_DYNAMIC_LIB, which the module defines for no target.
+      - name: The consumer's C and C++ programs, built and run
+        if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          MODES=(off)
+          [ "$RUNNER_OS" = Windows ] || MODES+=(fully)
+          for m in "${MODES[@]}"; do
+            $BZL build --dynamic_mode="$m" //:smoke //:smoke_cc 2>&1 | tee "$W/smoke-build-$m.txt"
+            mkdir -p "$W/run-$m"
+            for p in smoke smoke_cc; do
+              B="$($BZL cquery --dynamic_mode="$m" --output=files "//:$p" 2>/dev/null | tr -d '\r')"
+              prc=0
+              "$B" "$W/run-$m/$p.h5" 2>&1 | tr -d '\r' | tee "$W/smoke-$p-$m.txt" || prc=$?
+              [ "$prc" = 0 ] || { echo "::error::$p (--dynamic_mode=$m) failed: exit $prc"; exit 1; }
+            done
+            echo "- Consumer, --dynamic_mode=$m: $(cat "$W/smoke-smoke-$m.txt" "$W/smoke-smoke_cc-$m.txt" | tr '\n' ' ')" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      # The mingw rows' CMake configure needs the hermetic clang, its sysroot and its linker, which
+      # live only in Bazel's output base: cmake_toolchain.py writes a CMake toolchain file from the
+      # consumer's own compile and link actions. Needs only the consumer's analysis, not its build.
+      - name: A CMake toolchain file from the hermetic toolchain's actions (mingw)
+        if: ${{ !cancelled() && matrix.kind == 'mingw' && steps.consumer.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL aquery --include_param_files --output=jsonproto \
+            'mnemonic("CppCompile|CppLink|CppArchive", deps(//:smoke + //:smoke_cc))' > "$W/aquery-toolchain.json"
+          ER="$($BZL info execution_root 2>/dev/null | tr -d '\r')"
+          python3 -I "$W/probe/cmake_toolchain.py" "$W/aquery-toolchain.json" "$ER" "$W/toolchain.cmake" 2>&1 | tr -d '\r' | tee "$W/toolchain-cmake.txt"
+          echo "TOOLCHAIN_FILE=$W/toolchain.cmake" >> "$GITHUB_ENV"
+
+      # The header check. Upstream's own configure runs whenever the tarball step passed, so a row
+      # whose Bazel render failed (an MSVC row, say) still shows what CMake gives there; the
+      # comparison then fails, by name. Then the planted faults, on this runner's CMake output.
+      - name: Header against upstream's own CMake configure (cmake_ref.sh, h5pubconf_diff.py)
+        id: cmake
+        if: ${{ !cancelled() && steps.archive.outcome == 'success' }}
+        run: |
+          cd "$W"
+          if [ "$KIND" = gnu ]; then
+            # The compiler of the consumer's C compile in Bazel's action graph, for CMake.
+            # If the consumer can't be analysed, BAZEL_CC stays empty and cmake_ref.sh says so by name.
+            (cd consumer && $BZL aquery --output=jsonproto 'mnemonic("CppCompile", //:smoke)' > "$W/aquery-cc.json") || true
+            BAZEL_CC="$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["actions"][0]["arguments"][0])' "$W/aquery-cc.json" 2>/dev/null || true)"
+            export BAZEL_CC
+            echo "Bazel's C compiler: $BAZEL_CC"
+          fi
+          rc=0
+          bash "$W/probe/cmake_ref.sh" "$KIND" hdf5-2.3.0.tar.gz cmake 2>&1 | tr -d '\r' | tee cmake.txt || rc=$?
+          echo "- Upstream's CMake $CMAKE_VERSION configure ($KIND): $([ "$rc" = 0 ] && echo ok || echo FAILED); $(sed -n 's/.*Check for working C compiler: //p' cmake/compilers.txt 2>/dev/null | sed -n 1p)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] || exit 1
+          prc=0
+          python3 -I probe/h5pubconf_plants.py cmake/H5pubconf.h "$KIND" probe/allowed_differences.json 2>&1 | tr -d '\r' | tee plants.txt || prc=$?
+          echo "- Planted faults: $(sed -n '$p' plants.txt)" >> "$GITHUB_STEP_SUMMARY"
+          if [ ! -s H5pubconf.h.rendered ]; then
+            echo "- Header vs CMake: no Bazel render to compare (the render step did not pass)" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::no Bazel render of H5pubconf.h to compare"
+            exit 1
+          fi
+          drc=0
+          python3 -I probe/h5pubconf_diff.py H5pubconf.h.rendered cmake/H5pubconf.h "$KIND" probe/allowed_differences.json 2>&1 | tr -d '\r' | tee header.txt || drc=$?
+          diff -u cmake/H5pubconf.h H5pubconf.h.rendered > header.diff || true
+          {
+            echo "- Header vs CMake: $(sed -n '$p' header.txt)"
+            grep -E '^(DIFFERS|allowed|allowance)' header.txt | cut -c1-300 | sed 's/^/  - /' || true
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$drc" = 0 ] && [ "$prc" = 0 ]
+
+      # Any bcr_test_module task of the presubmit (today run_tests, in bcr_test, on every presubmit
+      # platform), each from a tree laid out afresh from the checked tarball and the entry, with the
+      # row's toolchain lines. HDF5 is the root module when module_path is empty; otherwise the test
+      # module is, and reads HDF5's tree through its own local_path_override. Last, and whenever the
+      # tarball step passed: no other step's failure skips it.
+      - name: The presubmit's bcr_test_module tasks
+        id: test_module
+        if: ${{ !cancelled() && steps.archive.outcome == 'success' }}
+        run: |
+          cd "$W"
+          rd() { local x; eval "$1=()"; while IFS= read -r x || [ -n "$x" ]; do eval "$1+=(\"\$x\")"; done < "$2"; }
+          [ -f tasks/tasks.txt ] || { rm -rf tasks; "$PROBE_PY" -I probe/presubmit.py entry/presubmit.yml tasks > /dev/null; }
+          n=0; bad=0
+          while read -r t; do
+            case "$t" in *-module-*) ;; *) continue ;; esac
+            n=$((n + 1))
+            if [ "$RUNNER_OS" = Windows ] && [ -s "tasks/$t/platforms" ] && ! grep -qx windows "tasks/$t/platforms"; then
+              echo "- bcr_test_module task $t: not run on Windows by the presubmit (platforms: $(tr '\n' ' ' < "tasks/$t/platforms")), skipped" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            P="$(cat "tasks/$t/module_path")"
+            bash probe/layout.sh hdf5-2.3.0.tar.gz entry "tree-$t"
+            if [ -z "$P" ] || [ "$P" = . ]; then
+              bash probe/toolchain.sh "$KIND" root "tree-$t"; D="tree-$t"
+            else
+              bash probe/toolchain.sh "$KIND" dep "tree-$t"
+              bash probe/toolchain.sh "$KIND" test "tree-$t/$P"; D="tree-$t/$P"
+            fi
+            rd BF "tasks/$t/build_flags"; rd BT "tasks/$t/build_targets"
+            rd TF "tasks/$t/test_flags"; rd TT "tasks/$t/test_targets"
+            rc=0; trc=0
+            if [ "${#BT[@]}" -gt 0 ]; then
+              (cd "$D" && $BZL build ${BF[@]+"${BF[@]}"} -- "${BT[@]}") 2>&1 | tee "test-module-$t-build.txt" || rc=$?
+            fi
+            if [ "${#TT[@]}" -gt 0 ]; then
+              (cd "$D" && $BZL test --nocache_test_results --test_output=errors ${TF[@]+"${TF[@]}"} -- "${TT[@]}") 2>&1 | tee "test-module-$t-test.txt" || trc=$?
+            fi
+            echo "- bcr_test_module task $t (module_path '${P}'): build exit $rc, test exit $trc" >> "$GITHUB_STEP_SUMMARY"
+            [ "$rc" = 0 ] && [ "$trc" = 0 ] || bad=1
+          done < tasks/tasks.txt
+          [ "$n" -gt 0 ] || echo "- bcr_test_module: none in the pinned presubmit yet" >> "$GITHUB_STEP_SUMMARY"
+          exit $bad
+
+      # What each check gave, on this row, whatever happened: a red row says which checks failed and
+      # which never ran.
+      - name: The row's checks, one line each
+        if: always()
+        run: |
+          {
+            echo "#### Checks"
+            echo "| Check | Outcome |"
+            echo "|---|---|"
+            echo "| Tarball | ${{ steps.archive.outcome }} |"
+            echo "| Consumer and graph | ${{ steps.consumer.outcome }} |"
+            echo "| Rendered H5pubconf.h | ${{ steps.header.outcome }} |"
+            echo "| Presubmit tasks | ${{ steps.presubmit.outcome }} |"
+            echo "| Header vs CMake, and planted faults | ${{ steps.cmake.outcome }} |"
+            echo "| bcr_test_module tasks | ${{ steps.test_module.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The listings and the checks' output, kept whatever happened, so a failure can be read later.
+      - name: Keep the listings and the checks' output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hdf5-probe-${{ matrix.system }}-${{ matrix.kind }}-${{ matrix.bazel }}
+          path: |
+            ${{ env.W }}/*.json
+            ${{ env.W }}/*.txt
+            ${{ env.W }}/*.diff
+            ${{ env.W }}/H5pubconf.h.rendered
+            ${{ env.W }}/toolchain.cmake
+            ${{ env.W }}/cmake/H5pubconf.h
+            ${{ env.W }}/cmake/*.txt
+            ${{ env.W }}/cmake/build/CMakeCache.txt
+            ${{ env.W }}/cmake/build/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: warn
+          retention-days: 30
