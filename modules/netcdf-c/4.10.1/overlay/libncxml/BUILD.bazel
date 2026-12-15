@@ -1,6 +1,26 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load(":dep_header.bzl", "dep_header")
+
 # libncxml_la_SOURCES (Makefile.am), with libxml2.
 filegroup(
     name = "libncxml",
     srcs = ["ncxml_xml2.c"],
     visibility = ["//liblib:__pkg__"],
+)
+
+# ncxml_xml2.c includes <libxml2/libxml/parser.h>, a path that only a libxml2 installed under a
+# system include directory provides. libxml2's module serves the header as <libxml/parser.h>.
+dep_header(
+    name = "parser_h",
+    dep = "@libxml2",
+    header = "libxml/parser.h",
+)
+
+cc_library(
+    name = "libxml2_view",
+    hdrs = [":parser_h"],
+    include_prefix = "libxml2",
+    strip_include_prefix = ".",
+    visibility = ["//liblib:__pkg__"],
+    deps = ["@libxml2"],
 )
