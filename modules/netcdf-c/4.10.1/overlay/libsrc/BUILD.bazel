@@ -1,0 +1,71 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc_autoconf//autoconf:autoconf_srcs.bzl", "autoconf_srcs")
+
+# These rules make libsrc's three m4 outputs from their .m4 sources at build time, as
+# Makefile.am's .m4.c rule does, and take the shipped files' labels.
+genrule(
+    name = "attr_c",
+    srcs = ["attr.m4"],
+    outs = ["attr.c"],
+    cmd = "$(execpath @m4) -s $< > $@",
+    tools = ["@m4"],
+)
+
+genrule(
+    name = "ncx_c",
+    srcs = ["ncx.m4"],
+    outs = ["ncx.c"],
+    cmd = "$(execpath @m4) -s $< > $@",
+    tools = ["@m4"],
+)
+
+genrule(
+    name = "putget_c",
+    srcs = ["putget.m4"],
+    outs = ["putget.c"],
+    cmd = "$(execpath @m4) -s $< > $@",
+    tools = ["@m4"],
+)
+
+# Makefile.am builds mmapio.c only with mmap enabled, which configure decides.
+autoconf_srcs(
+    name = "mmapio",
+    srcs = {"mmapio.c": "USE_MMAP"},
+    deps = ["//:configure"],
+)
+
+# libnetcdf3_la_SOURCES (Makefile.am), with mmap's, posixio's and byte-range access's sources.
+filegroup(
+    name = "libnetcdf3",
+    srcs = [
+        # do not sort
+        "v1hpg.c",
+        ":putget_c",
+        ":attr_c",
+        "nc3dispatch.c",
+        "nc3internal.c",
+        "var.c",
+        "dim.c",
+        ":ncx_c",
+        "lookup3.c",
+        "ncio.c",
+        "memio.c",
+        ":mmapio",
+        "posixio.c",
+        "httpio.c",
+    ],
+    visibility = ["//liblib:__pkg__"],
+)
+
+# configure's build makes the m4 outputs beside their sources, where they find these headers in
+# their own directory; here they are generated apart, so the directory is on their include path.
+cc_library(
+    name = "internal_hdrs",
+    hdrs = [
+        "ncio.h",
+        "ncx.h",
+        "pstdint.h",
+    ],
+    includes = ["."],
+    visibility = ["//liblib:__pkg__"],
+)

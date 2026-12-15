@@ -1,0 +1,6 @@
+# libncxml_la_SOURCES (Makefile.am), with libxml2.
+filegroup(
+    name = "libncxml",
+    srcs = ["ncxml_xml2.c"],
+    visibility = ["//liblib:__pkg__"],
+)

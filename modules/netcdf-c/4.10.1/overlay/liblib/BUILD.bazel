@@ -1,0 +1,60 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+cc_library(
+    name = "netcdf",
+    srcs = [
+        # do not sort
+        # libnetcdf_la_LIBADD (Makefile.am) in its order, then libnetcdf_la_SOURCES. libdispatch
+        # calls into every dispatch layer and each calls back into it, so the convenience libraries
+        # are one library here, not one each.
+        "//libdispatch:libnetcdf2",
+        "//libdispatch:libdispatch",
+        "//libsrc:libnetcdf3",
+        "//libhdf5:libnchdf5",
+        "//libdap2:libdap2",
+        "//oc2:liboc",
+        "//libdap4:libdap4",
+        "//libncxml:libncxml",
+        "//libsrc4:libnetcdf4",
+        "//libnczarr:libnczarr",
+        "nc_initialize.c",
+    ],
+    hdrs = ["//include:headers"],
+    copts = select({
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        # configure adds it wherever the compiler accepts it (upstream issue 1983).
+        "//conditions:default": ["-fno-strict-aliasing"],
+    }) + [
+        # Against a toolchain that defines DEBUG, which many of these sources read.
+        "-UDEBUG",
+        # HAZARD: HDF5's module gives its consumers on Linux the feature-test macros upstream's
+        # CMake build exports (HDF_EXTRA_C_FLAGS). configure's build of this library, and the
+        # probes behind config.h, run without them, and under _GNU_SOURCE glibc's mremap prototype
+        # conflicts with libsrc/mmapio.c's own. config.h sets _FILE_OFFSET_BITS where the largefile
+        # probe needs it.
+        "-U_POSIX_C_SOURCE",
+        "-U_GNU_SOURCE",
+        "-U_LARGEFILE_SOURCE",
+        "-U_FILE_OFFSET_BITS",
+    ],
+    implementation_deps = [
+        "//:config",
+        "//:linkopts",
+        "//:private_config",
+        "//include:internal_hdrs",
+        "//libdispatch:internal_hdrs",
+        "//libnczarr:internal_hdrs",
+        "//libsrc:internal_hdrs",
+        "//oc2:internal_hdrs",
+        "@curl",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+        "@libxml2",
+        "@libzip",
+    ],
+    local_defines = ["HAVE_CONFIG_H"],
+    # Serves include_HEADERS as <netcdf.h> and the like.
+    strip_include_prefix = "/include",
+    visibility = ["//visibility:public"],
+)
