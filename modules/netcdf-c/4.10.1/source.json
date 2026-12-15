@@ -4,7 +4,7 @@
     "url": "https://downloads.unidata.ucar.edu/netcdf-c/4.10.1/netcdf-c-4.10.1.tar.gz",
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
-        "BUILD.bazel": "sha256-ONX/PR/7XlOcIqHWVl6p089mnqRCpFhgti3EM8IhDYc=",
+        "BUILD.bazel": "sha256-PVu+a6JCmSQ/PSYnc77Hc6kcHT8+Y2yUChpowDB75Bs=",
         "MODULE.bazel": "sha256-i76YHC60B0poU0luWcF8V4s8NSHyT43x2ER3bKF7zv8=",
         "bcr_test/BUILD.bazel": "sha256-CRtqFxoxCOIyfJY1RIQzMCNdIiht7Df/7QN7Mg7E4mI=",
         "bcr_test/MODULE.bazel": "sha256-mn5YGMiSKLkAP2InqaWUFJO+pRyy1OPA3te07DY6mIY=",
