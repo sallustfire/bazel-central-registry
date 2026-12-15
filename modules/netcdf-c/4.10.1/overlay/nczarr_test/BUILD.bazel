@@ -1,0 +1,88 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+cc_library(
+    name = "test_utils_h",
+    testonly = True,
+    hdrs = ["test_utils.h"],
+    # The nc_test4 sources include it as BUILT_SOURCES' copies find it, beside them.
+    includes = ["."],
+)
+
+# BUILT_SOURCES (Makefile.am) prepends "#define TESTNCZARR" to these nc_test4 sources, which test only
+# whether it is defined.
+cc_binary(
+    name = "test_unlim_vars",
+    testonly = True,
+    srcs = ["//nc_test4:tst_unlim_vars.c"],
+    local_defines = ["TESTNCZARR"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "test_put_vars_two_unlim_dim",
+    testonly = True,
+    srcs = [
+        "test_utils.c",
+        "//nc_test4:tst_put_vars_two_unlim_dim.c",
+    ],
+    local_defines = ["TESTNCZARR"],
+    deps = [
+        ":test_utils_h",
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "test_endians",
+    testonly = True,
+    srcs = ["//nc_test4:tst_h5_endians.c"],
+    local_defines = ["TESTNCZARR"],
+    deps = [
+        ":test_utils_h",
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+# TESTS (Makefile.am) that are programs.
+
+cc_test(
+    name = "nczarr_test_test_put_vars_two_unlim_dim",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :test_put_vars_two_unlim_dim)",
+    ],
+    data = [":test_put_vars_two_unlim_dim"],
+)
+
+cc_test(
+    name = "nczarr_test_test_unlim_vars",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :test_unlim_vars)",
+    ],
+    data = [":test_unlim_vars"],
+)
+
+cc_test(
+    name = "nczarr_test_test_endians",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :test_endians)",
+    ],
+    data = [":test_endians"],
+)

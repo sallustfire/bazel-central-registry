@@ -1,0 +1,221 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# check_PROGRAMS (Makefile.am), with those of USE_HDF5.
+
+cc_binary(
+    name = "simple_xy_wr",
+    testonly = True,
+    srcs = ["simple_xy_wr.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "simple_xy_rd",
+    testonly = True,
+    srcs = ["simple_xy_rd.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "sfc_pres_temp_wr",
+    testonly = True,
+    srcs = ["sfc_pres_temp_wr.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "sfc_pres_temp_rd",
+    testonly = True,
+    srcs = ["sfc_pres_temp_rd.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "pres_temp_4D_wr",
+    testonly = True,
+    srcs = ["pres_temp_4D_wr.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "pres_temp_4D_rd",
+    testonly = True,
+    srcs = ["pres_temp_4D_rd.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "format",
+    testonly = True,
+    srcs = ["format.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "sfc_pres_temp_more",
+    testonly = True,
+    srcs = ["sfc_pres_temp_more.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "simple",
+    testonly = True,
+    srcs = ["simple.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "simple_nc4_wr",
+    testonly = True,
+    srcs = ["simple_nc4_wr.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "simple_nc4_rd",
+    testonly = True,
+    srcs = ["simple_nc4_rd.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "simple_xy_nc4_wr",
+    testonly = True,
+    srcs = ["simple_xy_nc4_wr.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "simple_xy_nc4_rd",
+    testonly = True,
+    srcs = ["simple_xy_nc4_rd.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+# TESTS (Makefile.am) that are programs.
+
+cc_test(
+    name = "examples_C_format",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :format)",
+    ],
+    data = [":format"],
+)
+
+cc_test(
+    name = "examples_C_sfc_pres_temp_more",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :sfc_pres_temp_more)",
+    ],
+    data = [":sfc_pres_temp_more"],
+)
+
+cc_test(
+    name = "examples_C_simple",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :simple)",
+    ],
+    data = [":simple"],
+)
+
+# run_examples.sh: each program in turn, as the script runs them under set -e.
+cc_test(
+    name = "examples_C_run_examples",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--before",
+        "$(rlocationpath :simple_xy_wr)",
+        "--before",
+        "$(rlocationpath :simple_xy_rd)",
+        "--before",
+        "$(rlocationpath :sfc_pres_temp_wr)",
+        "--before",
+        "$(rlocationpath :sfc_pres_temp_rd)",
+        "--before",
+        "$(rlocationpath :pres_temp_4D_wr)",
+        "--",
+        "$(rlocationpath :pres_temp_4D_rd)",
+    ],
+    data = [
+        ":pres_temp_4D_rd",
+        ":pres_temp_4D_wr",
+        ":sfc_pres_temp_rd",
+        ":sfc_pres_temp_wr",
+        ":simple_xy_rd",
+        ":simple_xy_wr",
+    ],
+)
+
+# run_examples4.sh, likewise.
+cc_test(
+    name = "examples_C_run_examples4",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--before",
+        "$(rlocationpath :simple_nc4_wr)",
+        "--before",
+        "$(rlocationpath :simple_nc4_rd)",
+        "--before",
+        "$(rlocationpath :simple_xy_nc4_wr)",
+        "--",
+        "$(rlocationpath :simple_xy_nc4_rd)",
+    ],
+    data = [
+        ":simple_nc4_rd",
+        ":simple_nc4_wr",
+        ":simple_xy_nc4_rd",
+        ":simple_xy_nc4_wr",
+    ],
+)

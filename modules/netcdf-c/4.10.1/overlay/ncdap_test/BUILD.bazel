@@ -1,0 +1,100 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# check_PROGRAMS (Makefile.am) of NETCDF_ENABLE_DAP, which read testdata3/ through file:// URLs.
+
+cc_binary(
+    name = "t_dap3a",
+    testonly = True,
+    srcs = [
+        "t_dap3a.c",
+        "t_srcdir.h",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "test_cvt3",
+    testonly = True,
+    srcs = [
+        "t_srcdir.h",
+        "test_cvt.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "test_vara",
+    testonly = True,
+    srcs = [
+        "t_srcdir.h",
+        "test_vara.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_test(
+    name = "ncdap_test_t_dap3a",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath :testdata3/test.02.das)",
+        "$(rlocationpath :testdata3/test.02.dds)",
+        "$(rlocationpath :testdata3/test.02.dods)",
+        "--",
+        "$(rlocationpath :t_dap3a)",
+    ],
+    data = [
+        ":t_dap3a",
+        ":testdata3/test.02.das",
+        ":testdata3/test.02.dds",
+        ":testdata3/test.02.dods",
+    ],
+)
+
+cc_test(
+    name = "ncdap_test_test_cvt3",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath :testdata3/test.02.das)",
+        "$(rlocationpath :testdata3/test.02.dds)",
+        "$(rlocationpath :testdata3/test.02.dods)",
+        "--",
+        "$(rlocationpath :test_cvt3)",
+    ],
+    data = [
+        ":test_cvt3",
+        ":testdata3/test.02.das",
+        ":testdata3/test.02.dds",
+        ":testdata3/test.02.dods",
+    ],
+)
+
+cc_test(
+    name = "ncdap_test_test_vara",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath :testdata3/test.06.das)",
+        "$(rlocationpath :testdata3/test.06.dds)",
+        "$(rlocationpath :testdata3/test.06.dods)",
+        "--",
+        "$(rlocationpath :test_vara)",
+    ],
+    data = [
+        ":test_vara",
+        ":testdata3/test.06.das",
+        ":testdata3/test.06.dds",
+        ":testdata3/test.06.dods",
+    ],
+)

@@ -1,0 +1,490 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# TESTPROGRAMS (Makefile.am), with tst_diskless6 (USE_HDF5), then t_nc, tst_atts3, tst_nofill, nc_test
+# and tst_small, which TESTS adds without PnetCDF.
+
+cc_binary(
+    name = "tst_names",
+    testonly = True,
+    srcs = ["tst_names.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_nofill2",
+    testonly = True,
+    srcs = ["tst_nofill2.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_nofill3",
+    testonly = True,
+    srcs = ["tst_nofill3.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_meta",
+    testonly = True,
+    srcs = ["tst_meta.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_inq_type",
+    testonly = True,
+    srcs = ["tst_inq_type.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_utf8_validate",
+    testonly = True,
+    srcs = ["tst_utf8_validate.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_utf8_phrases",
+    testonly = True,
+    srcs = ["tst_utf8_phrases.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_global_fillval",
+    testonly = True,
+    srcs = ["tst_global_fillval.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_max_var_dims",
+    testonly = True,
+    srcs = ["tst_max_var_dims.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_formats",
+    testonly = True,
+    srcs = ["tst_formats.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_def_var_fill",
+    testonly = True,
+    srcs = ["tst_def_var_fill.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_err_enddef",
+    testonly = True,
+    srcs = ["tst_err_enddef.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_default_format",
+    testonly = True,
+    srcs = ["tst_default_format.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_diskless6",
+    testonly = True,
+    srcs = ["tst_diskless6.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "t_nc",
+    testonly = True,
+    srcs = ["t_nc.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_atts3",
+    testonly = True,
+    srcs = ["tst_atts3.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_nofill",
+    testonly = True,
+    srcs = ["tst_nofill.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "nc_test",
+    testonly = True,
+    srcs = [
+        # do not sort
+        "nc_test.c",
+        "error.c",
+        "test_get.c",
+        "test_put.c",
+        "test_read.c",
+        "test_write.c",
+        "util.c",
+        "error.h",
+        "tests.h",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_small",
+    testonly = True,
+    srcs = ["tst_small.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_open_cdf5",
+    testonly = True,
+    srcs = ["tst_open_cdf5.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+# CMake's TESTS also runs tst_misc and tst_norm. Makefile.am ships their sources only in
+# EXTRA_DIST, so make check doesn't build them.
+
+cc_binary(
+    name = "tst_misc",
+    testonly = True,
+    srcs = ["tst_misc.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_norm",
+    testonly = True,
+    srcs = ["tst_norm.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+# TESTS (Makefile.am).
+
+cc_test(
+    name = "nc_test_tst_names",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_names)",
+    ],
+    data = [":tst_names"],
+)
+
+cc_test(
+    name = "nc_test_tst_nofill2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_nofill2)",
+    ],
+    data = [":tst_nofill2"],
+)
+
+cc_test(
+    name = "nc_test_tst_nofill3",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_nofill3)",
+    ],
+    data = [":tst_nofill3"],
+)
+
+cc_test(
+    name = "nc_test_tst_meta",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_meta)",
+    ],
+    data = [":tst_meta"],
+)
+
+cc_test(
+    name = "nc_test_tst_inq_type",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_inq_type)",
+    ],
+    data = [":tst_inq_type"],
+)
+
+cc_test(
+    name = "nc_test_tst_utf8_validate",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_utf8_validate)",
+    ],
+    data = [":tst_utf8_validate"],
+)
+
+cc_test(
+    name = "nc_test_tst_utf8_phrases",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_utf8_phrases)",
+    ],
+    data = [":tst_utf8_phrases"],
+)
+
+cc_test(
+    name = "nc_test_tst_global_fillval",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_global_fillval)",
+    ],
+    data = [":tst_global_fillval"],
+)
+
+cc_test(
+    name = "nc_test_tst_max_var_dims",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_max_var_dims)",
+    ],
+    data = [":tst_max_var_dims"],
+)
+
+cc_test(
+    name = "nc_test_tst_formats",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_formats)",
+    ],
+    data = [":tst_formats"],
+)
+
+cc_test(
+    name = "nc_test_tst_def_var_fill",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_def_var_fill)",
+    ],
+    data = [":tst_def_var_fill"],
+)
+
+cc_test(
+    name = "nc_test_tst_err_enddef",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_err_enddef)",
+    ],
+    data = [":tst_err_enddef"],
+)
+
+cc_test(
+    name = "nc_test_tst_default_format",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_default_format)",
+    ],
+    data = [":tst_default_format"],
+)
+
+cc_test(
+    name = "nc_test_tst_diskless6",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_diskless6)",
+    ],
+    data = [":tst_diskless6"],
+)
+
+cc_test(
+    name = "nc_test_t_nc",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :t_nc)",
+    ],
+    data = [":t_nc"],
+)
+
+cc_test(
+    name = "nc_test_tst_atts3",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_atts3)",
+    ],
+    data = [":tst_atts3"],
+)
+
+cc_test(
+    name = "nc_test_tst_nofill",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_nofill)",
+    ],
+    data = [":tst_nofill"],
+)
+
+cc_test(
+    name = "nc_test_nc_test",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :nc_test)",
+    ],
+    data = [":nc_test"],
+)
+
+cc_test(
+    name = "nc_test_tst_small",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_small)",
+    ],
+    data = [":tst_small"],
+)
+
+# tst_misc and tst_norm, from CMake's TESTS.
+cc_test(
+    name = "nc_test_tst_misc",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_misc)",
+    ],
+    data = [":tst_misc"],
+)
+
+cc_test(
+    name = "nc_test_tst_norm",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_norm)",
+    ],
+    data = [":tst_norm"],
+)
+
+# run_cdf5.sh.
+cc_test(
+    name = "nc_test_run_cdf5",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath :bad_cdf5_begin.nc)",
+        "--",
+        "$(rlocationpath :tst_open_cdf5)",
+        "./bad_cdf5_begin.nc",
+    ],
+    data = [
+        ":bad_cdf5_begin.nc",
+        ":tst_open_cdf5",
+    ],
+)

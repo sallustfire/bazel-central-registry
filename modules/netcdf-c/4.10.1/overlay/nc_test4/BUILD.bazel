@@ -1,0 +1,1801 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# nczarr_test compiles these as its own tests (Makefile.am's BUILT_SOURCES).
+exports_files(
+    [
+        "tst_h5_endians.c",
+        "tst_put_vars_two_unlim_dim.c",
+        "tst_unlim_vars.c",
+    ],
+    visibility = ["//nczarr_test:__pkg__"],
+)
+
+# NC4_TESTS (Makefile.am), with tst_alignment (HAS_PAR_FILTERS), tst_h_strbug, tst_h_refs and tst_v2
+# (BUILD_V2).
+
+cc_binary(
+    name = "tst_dims",
+    testonly = True,
+    srcs = ["tst_dims.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_dims2",
+    testonly = True,
+    srcs = ["tst_dims2.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_dims3",
+    testonly = True,
+    srcs = ["tst_dims3.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_files",
+    testonly = True,
+    srcs = ["tst_files.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_files4",
+    testonly = True,
+    srcs = ["tst_files4.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_vars",
+    testonly = True,
+    srcs = ["tst_vars.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_varms",
+    testonly = True,
+    srcs = ["tst_varms.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_unlim_vars",
+    testonly = True,
+    srcs = ["tst_unlim_vars.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_converts",
+    testonly = True,
+    srcs = ["tst_converts.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_converts2",
+    testonly = True,
+    srcs = ["tst_converts2.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_grps",
+    testonly = True,
+    srcs = ["tst_grps.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_grps2",
+    testonly = True,
+    srcs = ["tst_grps2.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_compounds",
+    testonly = True,
+    srcs = ["tst_compounds.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_compounds2",
+    testonly = True,
+    srcs = ["tst_compounds2.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_compounds3",
+    testonly = True,
+    srcs = ["tst_compounds3.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_opaques",
+    testonly = True,
+    srcs = ["tst_opaques.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_strings",
+    testonly = True,
+    srcs = ["tst_strings.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_strings2",
+    testonly = True,
+    srcs = ["tst_strings2.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_interops",
+    testonly = True,
+    srcs = ["tst_interops.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "tst_interops4",
+    testonly = True,
+    srcs = ["tst_interops4.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_interops5",
+    testonly = True,
+    srcs = ["tst_interops5.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "tst_interops6",
+    testonly = True,
+    srcs = ["tst_interops6.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "tst_interops_dims",
+    testonly = True,
+    srcs = ["tst_interops_dims.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "tst_enums",
+    testonly = True,
+    srcs = ["tst_enums.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_coords",
+    testonly = True,
+    srcs = ["tst_coords.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_coords2",
+    testonly = True,
+    srcs = ["tst_coords2.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_coords3",
+    testonly = True,
+    srcs = ["tst_coords3.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_vars3",
+    testonly = True,
+    srcs = ["tst_vars3.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_vars4",
+    testonly = True,
+    srcs = ["tst_vars4.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_chunks",
+    testonly = True,
+    srcs = ["tst_chunks.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_chunks2",
+    testonly = True,
+    srcs = ["tst_chunks2.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_utf8",
+    testonly = True,
+    srcs = ["tst_utf8.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_fills",
+    testonly = True,
+    srcs = ["tst_fills.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_fills2",
+    testonly = True,
+    srcs = ["tst_fills2.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_fillbug",
+    testonly = True,
+    srcs = ["tst_fillbug.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_xplatform",
+    testonly = True,
+    srcs = ["tst_xplatform.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_xplatform2",
+    testonly = True,
+    srcs = ["tst_xplatform2.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_endian_fill",
+    testonly = True,
+    srcs = ["tst_endian_fill.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_atts",
+    testonly = True,
+    srcs = ["tst_atts.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "t_type",
+    testonly = True,
+    srcs = ["t_type.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "cdm_sea_soundings",
+    testonly = True,
+    srcs = ["cdm_sea_soundings.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_camrun",
+    testonly = True,
+    srcs = ["tst_camrun.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_vl",
+    testonly = True,
+    srcs = ["tst_vl.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_atts1",
+    testonly = True,
+    srcs = ["tst_atts1.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_atts2",
+    testonly = True,
+    srcs = ["tst_atts2.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_vars2",
+    testonly = True,
+    srcs = ["tst_vars2.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_files5",
+    testonly = True,
+    srcs = ["tst_files5.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_files6",
+    testonly = True,
+    srcs = ["tst_files6.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "tst_sync",
+    testonly = True,
+    srcs = ["tst_sync.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_scalar",
+    testonly = True,
+    srcs = ["tst_h_scalar.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_rename",
+    testonly = True,
+    srcs = ["tst_rename.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_rename2",
+    testonly = True,
+    srcs = ["tst_rename2.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_rename3",
+    testonly = True,
+    srcs = ["tst_rename3.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_h5_endians",
+    testonly = True,
+    srcs = ["tst_h5_endians.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_atts_string_rewrite",
+    testonly = True,
+    srcs = ["tst_atts_string_rewrite.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_hdf5_file_compat",
+    testonly = True,
+    srcs = ["tst_hdf5_file_compat.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_fill_attr_vanish",
+    testonly = True,
+    srcs = ["tst_fill_attr_vanish.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_rehash",
+    testonly = True,
+    srcs = ["tst_rehash.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_filterparser",
+    testonly = True,
+    srcs = ["tst_filterparser.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_bug324",
+    testonly = True,
+    srcs = ["tst_bug324.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_types",
+    testonly = True,
+    srcs = ["tst_types.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_atts3",
+    testonly = True,
+    srcs = ["tst_atts3.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_put_vars",
+    testonly = True,
+    srcs = ["tst_put_vars.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_elatefill",
+    testonly = True,
+    srcs = ["tst_elatefill.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_udf",
+    testonly = True,
+    srcs = ["tst_udf.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_udf_multi",
+    testonly = True,
+    srcs = ["tst_udf_multi.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_put_vars_two_unlim_dim",
+    testonly = True,
+    srcs = ["tst_put_vars_two_unlim_dim.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_bug1442",
+    testonly = True,
+    srcs = ["tst_bug1442.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_quantize",
+    testonly = True,
+    srcs = ["tst_quantize.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_transient_types",
+    testonly = True,
+    srcs = ["tst_h_transient_types.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_strided_write",
+    testonly = True,
+    srcs = ["tst_strided_write.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_varsperf",
+    testonly = True,
+    srcs = ["tst_varsperf.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_vlen_unlim",
+    testonly = True,
+    srcs = ["tst_vlen_unlim.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_mem_safety",
+    testonly = True,
+    srcs = ["tst_mem_safety.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_meta_block_size",
+    testonly = True,
+    srcs = ["tst_meta_block_size.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_alignment",
+    testonly = True,
+    srcs = ["tst_alignment.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_strbug",
+    testonly = True,
+    srcs = ["tst_h_strbug.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_refs",
+    testonly = True,
+    srcs = ["tst_h_refs.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_v2",
+    testonly = True,
+    srcs = ["tst_v2.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+# CMake's NC4_TESTS also runs tst_broken_files, and tst_virtual_datasets with HDF5 newer than
+# 1.10.0. Makefile.am ships their sources only in EXTRA_DIST, so make check doesn't build them.
+
+cc_binary(
+    name = "tst_broken_files",
+    testonly = True,
+    srcs = ["tst_broken_files.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_virtual_datasets",
+    testonly = True,
+    srcs = ["tst_virtual_datasets.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+# Run by run_empty_vlen_test.sh (NETCDF_BUILD_UTILITIES).
+
+cc_binary(
+    name = "tst_empty_vlen_unlim",
+    testonly = True,
+    srcs = ["tst_empty_vlen_unlim.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+# TESTS (Makefile.am).
+
+cc_test(
+    name = "nc_test4_tst_dims",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath :ref_tst_dims.nc)",
+        "--",
+        "$(rlocationpath :tst_dims)",
+    ],
+    data = [
+        ":ref_tst_dims.nc",
+        ":tst_dims",
+    ],
+)
+
+cc_test(
+    name = "nc_test4_tst_dims2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_dims2)",
+    ],
+    data = [":tst_dims2"],
+)
+
+cc_test(
+    name = "nc_test4_tst_dims3",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_dims3)",
+    ],
+    data = [":tst_dims3"],
+)
+
+cc_test(
+    name = "nc_test4_tst_files",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_files)",
+    ],
+    data = [":tst_files"],
+)
+
+cc_test(
+    name = "nc_test4_tst_files4",
+    size = "medium",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_files4)",
+    ],
+    data = [":tst_files4"],
+)
+
+cc_test(
+    name = "nc_test4_tst_vars",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_vars)",
+    ],
+    data = [":tst_vars"],
+)
+
+cc_test(
+    name = "nc_test4_tst_varms",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_varms)",
+    ],
+    data = [":tst_varms"],
+)
+
+cc_test(
+    name = "nc_test4_tst_unlim_vars",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_unlim_vars)",
+    ],
+    data = [":tst_unlim_vars"],
+)
+
+cc_test(
+    name = "nc_test4_tst_converts",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_converts)",
+    ],
+    data = [":tst_converts"],
+)
+
+cc_test(
+    name = "nc_test4_tst_converts2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_converts2)",
+    ],
+    data = [":tst_converts2"],
+)
+
+cc_test(
+    name = "nc_test4_tst_grps",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_grps)",
+    ],
+    data = [":tst_grps"],
+)
+
+cc_test(
+    name = "nc_test4_tst_grps2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_grps2)",
+    ],
+    data = [":tst_grps2"],
+)
+
+cc_test(
+    name = "nc_test4_tst_compounds",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath :ref_tst_compounds.nc)",
+        "--",
+        "$(rlocationpath :tst_compounds)",
+    ],
+    data = [
+        ":ref_tst_compounds.nc",
+        ":tst_compounds",
+    ],
+)
+
+cc_test(
+    name = "nc_test4_tst_compounds2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_compounds2)",
+    ],
+    data = [":tst_compounds2"],
+)
+
+cc_test(
+    name = "nc_test4_tst_compounds3",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_compounds3)",
+    ],
+    data = [":tst_compounds3"],
+)
+
+cc_test(
+    name = "nc_test4_tst_opaques",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_opaques)",
+    ],
+    data = [":tst_opaques"],
+)
+
+cc_test(
+    name = "nc_test4_tst_strings",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_strings)",
+    ],
+    data = [":tst_strings"],
+)
+
+cc_test(
+    name = "nc_test4_tst_strings2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_strings2)",
+    ],
+    data = [":tst_strings2"],
+)
+
+cc_test(
+    name = "nc_test4_tst_interops",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_interops)",
+    ],
+    data = [":tst_interops"],
+)
+
+cc_test(
+    name = "nc_test4_tst_interops4",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath :ref_tst_interops4.nc)",
+        "--",
+        "$(rlocationpath :tst_interops4)",
+    ],
+    data = [
+        ":ref_tst_interops4.nc",
+        ":tst_interops4",
+    ],
+)
+
+cc_test(
+    name = "nc_test4_tst_interops5",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_interops5)",
+    ],
+    data = [":tst_interops5"],
+)
+
+cc_test(
+    name = "nc_test4_tst_interops6",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_interops6)",
+    ],
+    data = [":tst_interops6"],
+)
+
+cc_test(
+    name = "nc_test4_tst_interops_dims",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_interops_dims)",
+    ],
+    data = [":tst_interops_dims"],
+)
+
+cc_test(
+    name = "nc_test4_tst_enums",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_enums)",
+    ],
+    data = [":tst_enums"],
+)
+
+cc_test(
+    name = "nc_test4_tst_coords",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_coords)",
+    ],
+    data = [":tst_coords"],
+)
+
+cc_test(
+    name = "nc_test4_tst_coords2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_coords2)",
+    ],
+    data = [":tst_coords2"],
+)
+
+cc_test(
+    name = "nc_test4_tst_coords3",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_coords3)",
+    ],
+    data = [":tst_coords3"],
+)
+
+cc_test(
+    name = "nc_test4_tst_vars3",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_vars3)",
+    ],
+    data = [":tst_vars3"],
+)
+
+cc_test(
+    name = "nc_test4_tst_vars4",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_vars4)",
+    ],
+    data = [":tst_vars4"],
+)
+
+cc_test(
+    name = "nc_test4_tst_chunks",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_chunks)",
+    ],
+    data = [":tst_chunks"],
+)
+
+cc_test(
+    name = "nc_test4_tst_chunks2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_chunks2)",
+    ],
+    data = [":tst_chunks2"],
+)
+
+cc_test(
+    name = "nc_test4_tst_utf8",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_utf8)",
+    ],
+    data = [":tst_utf8"],
+)
+
+cc_test(
+    name = "nc_test4_tst_fills",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_fills)",
+    ],
+    data = [":tst_fills"],
+)
+
+cc_test(
+    name = "nc_test4_tst_fills2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_fills2)",
+    ],
+    data = [":tst_fills2"],
+)
+
+cc_test(
+    name = "nc_test4_tst_fillbug",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_fillbug)",
+    ],
+    data = [":tst_fillbug"],
+)
+
+cc_test(
+    name = "nc_test4_tst_xplatform",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //ncdump:ref_tst_compounds3.nc)",
+        "$(rlocationpath //ncdump:ref_tst_compounds4.nc)",
+        "--",
+        "$(rlocationpath :tst_xplatform)",
+    ],
+    data = [
+        ":tst_xplatform",
+        "//ncdump:ref_tst_compounds3.nc",
+        "//ncdump:ref_tst_compounds4.nc",
+    ],
+)
+
+cc_test(
+    name = "nc_test4_tst_xplatform2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath :ref_tst_xplatform2_1.nc)",
+        "$(rlocationpath :ref_tst_xplatform2_2.nc)",
+        "--",
+        "$(rlocationpath :tst_xplatform2)",
+    ],
+    data = [
+        ":ref_tst_xplatform2_1.nc",
+        ":ref_tst_xplatform2_2.nc",
+        ":tst_xplatform2",
+    ],
+)
+
+cc_test(
+    name = "nc_test4_tst_endian_fill",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_endian_fill)",
+    ],
+    data = [":tst_endian_fill"],
+)
+
+cc_test(
+    name = "nc_test4_tst_atts",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_atts)",
+    ],
+    data = [":tst_atts"],
+)
+
+cc_test(
+    name = "nc_test4_t_type",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :t_type)",
+    ],
+    data = [":t_type"],
+)
+
+cc_test(
+    name = "nc_test4_cdm_sea_soundings",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :cdm_sea_soundings)",
+    ],
+    data = [":cdm_sea_soundings"],
+)
+
+cc_test(
+    name = "nc_test4_tst_camrun",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_camrun)",
+    ],
+    data = [":tst_camrun"],
+)
+
+cc_test(
+    name = "nc_test4_tst_vl",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_vl)",
+    ],
+    data = [":tst_vl"],
+)
+
+cc_test(
+    name = "nc_test4_tst_atts1",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_atts1)",
+    ],
+    data = [":tst_atts1"],
+)
+
+cc_test(
+    name = "nc_test4_tst_atts2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_atts2)",
+    ],
+    data = [":tst_atts2"],
+)
+
+cc_test(
+    name = "nc_test4_tst_vars2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_vars2)",
+    ],
+    data = [":tst_vars2"],
+)
+
+cc_test(
+    name = "nc_test4_tst_files5",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_files5)",
+    ],
+    data = [":tst_files5"],
+)
+
+cc_test(
+    name = "nc_test4_tst_files6",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_files6)",
+    ],
+    data = [":tst_files6"],
+)
+
+cc_test(
+    name = "nc_test4_tst_sync",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_sync)",
+    ],
+    data = [":tst_sync"],
+)
+
+cc_test(
+    name = "nc_test4_tst_h_scalar",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_scalar)",
+    ],
+    data = [":tst_h_scalar"],
+)
+
+cc_test(
+    name = "nc_test4_tst_rename",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_rename)",
+    ],
+    data = [":tst_rename"],
+)
+
+cc_test(
+    name = "nc_test4_tst_rename2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_rename2)",
+    ],
+    data = [":tst_rename2"],
+)
+
+cc_test(
+    name = "nc_test4_tst_rename3",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_rename3)",
+    ],
+    data = [":tst_rename3"],
+)
+
+cc_test(
+    name = "nc_test4_tst_h5_endians",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h5_endians)",
+    ],
+    data = [":tst_h5_endians"],
+)
+
+cc_test(
+    name = "nc_test4_tst_atts_string_rewrite",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_atts_string_rewrite)",
+    ],
+    data = [":tst_atts_string_rewrite"],
+)
+
+cc_test(
+    name = "nc_test4_tst_hdf5_file_compat",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath :ref_hdf5_compat1.nc)",
+        "$(rlocationpath :ref_hdf5_compat2.nc)",
+        "$(rlocationpath :ref_hdf5_compat3.nc)",
+        "--",
+        "$(rlocationpath :tst_hdf5_file_compat)",
+    ],
+    data = [
+        ":ref_hdf5_compat1.nc",
+        ":ref_hdf5_compat2.nc",
+        ":ref_hdf5_compat3.nc",
+        ":tst_hdf5_file_compat",
+    ],
+)
+
+cc_test(
+    name = "nc_test4_tst_fill_attr_vanish",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_fill_attr_vanish)",
+    ],
+    data = [":tst_fill_attr_vanish"],
+)
+
+cc_test(
+    name = "nc_test4_tst_rehash",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_rehash)",
+    ],
+    data = [":tst_rehash"],
+)
+
+cc_test(
+    name = "nc_test4_tst_filterparser",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_filterparser)",
+    ],
+    data = [":tst_filterparser"],
+)
+
+cc_test(
+    name = "nc_test4_tst_bug324",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_bug324)",
+    ],
+    data = [":tst_bug324"],
+)
+
+cc_test(
+    name = "nc_test4_tst_types",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_types)",
+    ],
+    data = [":tst_types"],
+)
+
+cc_test(
+    name = "nc_test4_tst_atts3",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_atts3)",
+    ],
+    data = [":tst_atts3"],
+)
+
+cc_test(
+    name = "nc_test4_tst_put_vars",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_put_vars)",
+    ],
+    data = [":tst_put_vars"],
+)
+
+cc_test(
+    name = "nc_test4_tst_elatefill",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_elatefill)",
+    ],
+    data = [":tst_elatefill"],
+)
+
+cc_test(
+    name = "nc_test4_tst_udf",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_udf)",
+    ],
+    data = [":tst_udf"],
+)
+
+cc_test(
+    name = "nc_test4_tst_udf_multi",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_udf_multi)",
+    ],
+    data = [":tst_udf_multi"],
+)
+
+cc_test(
+    name = "nc_test4_tst_put_vars_two_unlim_dim",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_put_vars_two_unlim_dim)",
+    ],
+    data = [":tst_put_vars_two_unlim_dim"],
+)
+
+cc_test(
+    name = "nc_test4_tst_bug1442",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_bug1442)",
+    ],
+    data = [":tst_bug1442"],
+)
+
+cc_test(
+    name = "nc_test4_tst_quantize",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_quantize)",
+    ],
+    data = [":tst_quantize"],
+)
+
+cc_test(
+    name = "nc_test4_tst_h_transient_types",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_transient_types)",
+    ],
+    data = [":tst_h_transient_types"],
+)
+
+cc_test(
+    name = "nc_test4_tst_strided_write",
+    size = "medium",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_strided_write)",
+    ],
+    data = [":tst_strided_write"],
+)
+
+cc_test(
+    name = "nc_test4_tst_varsperf",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_varsperf)",
+    ],
+    data = [":tst_varsperf"],
+)
+
+cc_test(
+    name = "nc_test4_tst_vlen_unlim",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_vlen_unlim)",
+    ],
+    data = [":tst_vlen_unlim"],
+)
+
+cc_test(
+    name = "nc_test4_tst_mem_safety",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_mem_safety)",
+    ],
+    data = [":tst_mem_safety"],
+)
+
+cc_test(
+    name = "nc_test4_tst_meta_block_size",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_meta_block_size)",
+    ],
+    data = [":tst_meta_block_size"],
+)
+
+cc_test(
+    name = "nc_test4_tst_alignment",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_alignment)",
+    ],
+    data = [":tst_alignment"],
+)
+
+cc_test(
+    name = "nc_test4_tst_h_strbug",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_strbug)",
+    ],
+    data = [":tst_h_strbug"],
+)
+
+cc_test(
+    name = "nc_test4_tst_h_refs",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_refs)",
+    ],
+    data = [":tst_h_refs"],
+)
+
+cc_test(
+    name = "nc_test4_tst_v2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_v2)",
+    ],
+    data = [":tst_v2"],
+)
+
+# tst_broken_files and tst_virtual_datasets, from CMake's NC4_TESTS.
+cc_test(
+    name = "nc_test4_tst_broken_files",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_broken_files)",
+    ],
+    data = [":tst_broken_files"],
+)
+
+cc_test(
+    name = "nc_test4_tst_virtual_datasets",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_virtual_datasets)",
+    ],
+    data = [":tst_virtual_datasets"],
+)
+
+# run_empty_vlen_test.sh.
+cc_test(
+    name = "nc_test4_run_empty_vlen_test",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_empty_vlen_unlim)",
+    ],
+    data = [":tst_empty_vlen_unlim"],
+)

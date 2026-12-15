@@ -98,5 +98,8 @@ cc_library(
         "nchttp.h",
     ],
     strip_include_prefix = "/include",
-    visibility = ["//liblib:__pkg__"],
+    visibility = [
+        "//:__pkg__",
+        "//liblib:__pkg__",
+    ],
 )

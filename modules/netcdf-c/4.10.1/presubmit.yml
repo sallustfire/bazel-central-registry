@@ -18,6 +18,12 @@ tasks:
     bazel: ${{ bazel }}
     build_targets:
       - "@netcdf-c//..."
+  run_tests:
+    name: Run test targets
+    platform: ${{ platform }}
+    bazel: ${{ bazel }}
+    test_targets:
+      - "@netcdf-c//..."
 bcr_test_module:
   module_path: bcr_test
   matrix:

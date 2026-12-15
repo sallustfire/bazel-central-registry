@@ -1,0 +1,95 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# check_PROGRAMS (Makefile.am) that TESTS runs, directly or through run_pathcvt.sh.
+
+cc_binary(
+    name = "tst_nclist",
+    testonly = True,
+    srcs = ["tst_nclist.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "test_ncuri",
+    testonly = True,
+    srcs = ["test_ncuri.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_nc4internal",
+    testonly = True,
+    srcs = ["tst_nc4internal.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "test_pathcvt",
+    testonly = True,
+    srcs = ["test_pathcvt.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+# TESTS (Makefile.am).
+
+cc_test(
+    name = "unit_test_tst_nclist",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_nclist)",
+    ],
+    data = [":tst_nclist"],
+)
+
+cc_test(
+    name = "unit_test_test_ncuri",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :test_ncuri)",
+    ],
+    data = [":test_ncuri"],
+)
+
+cc_test(
+    name = "unit_test_tst_nc4internal",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_nc4internal)",
+    ],
+    data = [":tst_nc4internal"],
+)
+
+# run_pathcvt.sh, with the environment it sets.
+cc_test(
+    name = "unit_test_run_pathcvt",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :test_pathcvt)",
+    ],
+    data = [":test_pathcvt"],
+    env = {
+        "MSYS2_ARG_CONV_EXCL": "*",
+        "MSYS_NO_PATHCONV": "1",
+    },
+)

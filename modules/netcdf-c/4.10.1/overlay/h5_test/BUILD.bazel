@@ -1,0 +1,705 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# H5TESTS (Makefile.am): HDF5 alone, checking what netCDF-4 needs of it.
+
+cc_binary(
+    name = "tst_h_files",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_files.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_files2",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_files2.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_files4",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_files4.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_atts",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_atts.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_atts3",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_atts3.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_atts4",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_atts4.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_vars",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_vars.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_vars2",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_vars2.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_vars3",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_vars3.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_grps",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_grps.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_compounds",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_compounds.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_compounds2",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_compounds2.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_wrt_cmp",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_wrt_cmp.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_vl",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_vl.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_opaques",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_opaques.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_strings",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_strings.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_strings1",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_strings1.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_strings2",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_strings2.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_ints",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_ints.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_dimscales",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_dimscales.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_dimscales1",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_dimscales1.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_dimscales2",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_dimscales2.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_dimscales3",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_dimscales3.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_enums",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_enums.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_dimscales4",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_dimscales4.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "tst_h_rename",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h_rename.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "tst_h5_open_close",
+    testonly = True,
+    srcs = [
+        "h5_err_macros.h",
+        "tst_h5_open_close.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+# TESTS (Makefile.am).
+
+cc_test(
+    name = "h5_test_tst_h_files",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_files)",
+    ],
+    data = [":tst_h_files"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_files2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_files2)",
+    ],
+    data = [":tst_h_files2"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_files4",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_files4)",
+    ],
+    data = [":tst_h_files4"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_atts",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_atts)",
+    ],
+    data = [":tst_h_atts"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_atts3",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_atts3)",
+    ],
+    data = [":tst_h_atts3"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_atts4",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_atts4)",
+    ],
+    data = [":tst_h_atts4"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_vars",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_vars)",
+    ],
+    data = [":tst_h_vars"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_vars2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath :ref_tst_compounds.nc)",
+        "--",
+        "$(rlocationpath :tst_h_vars2)",
+    ],
+    data = [
+        ":ref_tst_compounds.nc",
+        ":tst_h_vars2",
+    ],
+)
+
+cc_test(
+    name = "h5_test_tst_h_vars3",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_vars3)",
+    ],
+    data = [":tst_h_vars3"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_grps",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_grps)",
+    ],
+    data = [":tst_h_grps"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_compounds",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath :ref_tst_h_compounds.h5)",
+        "--",
+        "$(rlocationpath :tst_h_compounds)",
+    ],
+    data = [
+        ":ref_tst_h_compounds.h5",
+        ":tst_h_compounds",
+    ],
+)
+
+cc_test(
+    name = "h5_test_tst_h_compounds2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath :ref_tst_h_compounds2.h5)",
+        "--",
+        "$(rlocationpath :tst_h_compounds2)",
+    ],
+    data = [
+        ":ref_tst_h_compounds2.h5",
+        ":tst_h_compounds2",
+    ],
+)
+
+cc_test(
+    name = "h5_test_tst_h_wrt_cmp",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_wrt_cmp)",
+    ],
+    data = [":tst_h_wrt_cmp"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_vl",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_vl)",
+    ],
+    data = [":tst_h_vl"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_opaques",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_opaques)",
+    ],
+    data = [":tst_h_opaques"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_strings",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_strings)",
+    ],
+    data = [":tst_h_strings"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_strings1",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_strings1)",
+    ],
+    data = [":tst_h_strings1"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_strings2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_strings2)",
+    ],
+    data = [":tst_h_strings2"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_ints",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_ints)",
+    ],
+    data = [":tst_h_ints"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_dimscales",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_dimscales)",
+    ],
+    data = [":tst_h_dimscales"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_dimscales1",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_dimscales1)",
+    ],
+    data = [":tst_h_dimscales1"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_dimscales2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_dimscales2)",
+    ],
+    data = [":tst_h_dimscales2"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_dimscales3",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_dimscales3)",
+    ],
+    data = [":tst_h_dimscales3"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_enums",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_enums)",
+    ],
+    data = [":tst_h_enums"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_dimscales4",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_dimscales4)",
+    ],
+    data = [":tst_h_dimscales4"],
+)
+
+cc_test(
+    name = "h5_test_tst_h_rename",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h_rename)",
+    ],
+    data = [":tst_h_rename"],
+)
+
+cc_test(
+    name = "h5_test_tst_h5_open_close",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_h5_open_close)",
+    ],
+    data = [":tst_h5_open_close"],
+)

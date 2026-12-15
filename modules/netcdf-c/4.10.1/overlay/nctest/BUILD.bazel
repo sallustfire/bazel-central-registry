@@ -1,0 +1,75 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# TESTPROGRAMS (Makefile.am).
+
+cc_binary(
+    name = "nctest",
+    testonly = True,
+    srcs = [
+        # do not sort
+        "add.c",
+        "add.h",
+        "atttests.c",
+        "cdftests.c",
+        "dimtests.c",
+        "driver.c",
+        "emalloc.c",
+        "emalloc.h",
+        "error.c",
+        "error.h",
+        "misctest.c",
+        "rec.c",
+        "slabs.c",
+        "testcdf.h",
+        "tests.h",
+        "val.c",
+        "val.h",
+        "vardef.c",
+        "varget.c",
+        "vargetg.c",
+        "varput.c",
+        "varputg.c",
+        "vartests.c",
+        "vputget.c",
+        "vputgetg.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_rename",
+    testonly = True,
+    srcs = ["tst_rename.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+# TESTS (Makefile.am).
+
+cc_test(
+    name = "nctest_nctest",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :nctest)",
+    ],
+    data = [":nctest"],
+)
+
+cc_test(
+    name = "nctest_tst_rename",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_rename)",
+    ],
+    data = [":tst_rename"],
+)

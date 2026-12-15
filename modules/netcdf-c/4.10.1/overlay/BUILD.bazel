@@ -575,3 +575,41 @@ autoconf_linkopts(
     visibility = ["//liblib:__pkg__"],
     deps = [":configure"],
 )
+
+# The test programs' build flags: lib_flags.am's AM_CPPFLAGS, of which the tests read config.h and
+# include/'s internal headers, and configure's -DHAVE_CONFIG_H.
+cc_library(
+    name = "lib_flags",
+    testonly = True,
+    defines = ["HAVE_CONFIG_H"],
+    visibility = [
+        "//examples/C:__pkg__",
+        "//h5_test:__pkg__",
+        "//nc_test:__pkg__",
+        "//nc_test4:__pkg__",
+        "//ncdap_test:__pkg__",
+        "//nctest:__pkg__",
+        "//nczarr_test:__pkg__",
+        "//unit_test:__pkg__",
+    ],
+    deps = [
+        ":config",
+        ":private_config",
+        "//include:internal_hdrs",
+    ],
+)
+
+# The launcher of every test, in place of make check's test-driver and test_common.sh.
+exports_files(
+    ["run_test.c"],
+    visibility = [
+        "//examples/C:__pkg__",
+        "//h5_test:__pkg__",
+        "//nc_test:__pkg__",
+        "//nc_test4:__pkg__",
+        "//ncdap_test:__pkg__",
+        "//nctest:__pkg__",
+        "//nczarr_test:__pkg__",
+        "//unit_test:__pkg__",
+    ],
+)
