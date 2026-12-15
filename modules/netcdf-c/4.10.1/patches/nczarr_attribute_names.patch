@@ -1,0 +1,40 @@
+Upstream commit b0ffb6ec, merged in Unidata/netcdf-c#3454 after 4.10.1 (advisory GHSA-rw7h-7ph9-2q8f):
+NCZarr bounds attribute names from a file to NC_MAX_NAME before copying them into a caller's buffer.
+Only the library hunks; the commit's test-list line is left out.
+
+diff -ruN a/libnczarr/zattr.c b/libnczarr/zattr.c
+--- a/libnczarr/zattr.c
++++ b/libnczarr/zattr.c
+@@ -884,9 +884,16 @@
+ 	goto done;
+     assert(att);
+ 
++
++    //if (name)
++    //    strcpy(name, att->hdr.name);
+     /* Get the name. */
+-    if (name)
+-        strcpy(name, att->hdr.name);
++    if (name) {
++        size_t n = (att->hdr.name != NULL) ? strlen(att->hdr.name) : 0;
++        if (n > NC_MAX_NAME) { retval = NC_EMAXNAME; goto done; }
++        if (att->hdr.name != NULL)
++            memcpy(name, att->hdr.name, n+1);
++    }    
+ done:
+     return ZUNTRACEX(retval,"name=%s",(retval?"":name));
+ }
+diff -ruN a/libnczarr/zsync.c b/libnczarr/zsync.c
+--- a/libnczarr/zsync.c
++++ b/libnczarr/zsync.c
+@@ -1247,6 +1247,10 @@
+     	    int isdfaltmaxstrlen = 0;
+        	    int ismaxstrlen = 0;
+ 	    const char* aname = NCJstring(key);
++        /* Enforce NC_MAX_NAME on untrusted .zattrs keys */
++        if(aname == NULL || strlen(aname) > NC_MAX_NAME)
++            {stat = NC_EMAXNAME; goto done;}
++            
+ 	    /* See if this is a notable attribute */
+ 	    if(var != NULL && strcmp(aname,NC_ATT_FILLVALUE)==0) isfillvalue = 1;
+ 	    if(grp != NULL && grp->parent == NULL && strcmp(aname,NC_NCZARR_DEFAULT_MAXSTRLEN_ATTR)==0)

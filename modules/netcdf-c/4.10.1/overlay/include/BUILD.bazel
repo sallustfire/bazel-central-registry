@@ -1,0 +1,102 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
+
+# HAZARD: the tarball ships a render of each template beside it, and its netcdf_meta.h came from a
+# machine with other options (szip 1, mmap 0). These outputs take the source files' labels, and every
+# header here reaches compiles through a strip_include_prefix root, never through include/ itself, so
+# no shipped render can be found.
+autoconf_hdr(
+    name = "netcdf_meta_h",
+    out = "netcdf_meta.h",
+    mode = "subst",
+    template = "netcdf_meta.h.in",
+    deps = ["//:configure"],
+)
+
+autoconf_hdr(
+    name = "netcdf_dispatch_h",
+    out = "netcdf_dispatch.h",
+    mode = "subst",
+    template = "netcdf_dispatch.h.in",
+    deps = ["//:configure"],
+)
+
+# include_HEADERS (Makefile.am). netcdf_json.h and netcdf_proplist.h are its built headers, which
+# the tarball ships as its recipe makes them.
+filegroup(
+    name = "headers",
+    srcs = [
+        # do not sort
+        "netcdf.h",
+        ":netcdf_meta_h",
+        "netcdf_mem.h",
+        "netcdf_aux.h",
+        "netcdf_filter.h",
+        "netcdf_filter_build.h",
+        "netcdf_filter_hdf5_build.h",
+        ":netcdf_dispatch_h",
+        "netcdf_vutils.h",
+        "ncudfplugins.h",
+        "netcdf_json.h",
+        "netcdf_proplist.h",
+    ],
+    visibility = ["//liblib:__pkg__"],
+)
+
+# noinst_HEADERS (Makefile.am), with those of DAP and byte-range access.
+cc_library(
+    name = "internal_hdrs",
+    hdrs = [
+        # do not sort
+        "nc_logging.h",
+        "nc_tests.h",
+        "fbits.h",
+        "nc.h",
+        "nclist.h",
+        "ncuri.h",
+        "ncutf8.h",
+        "ncdispatch.h",
+        "ncdimscale.h",
+        "netcdf_f.h",
+        "err_macros.h",
+        "ncbytes.h",
+        "nchashmap.h",
+        "ceconstraints.h",
+        "rnd.h",
+        "nclog.h",
+        "ncconfigure.h",
+        "nc4internal.h",
+        "nctime.h",
+        "nc3internal.h",
+        "onstack.h",
+        "ncrc.h",
+        "ncauth.h",
+        "ncoffsets.h",
+        "nctestserver.h",
+        "nc4dispatch.h",
+        "nc3dispatch.h",
+        "ncexternl.h",
+        "ncpathmgr.h",
+        "ncindex.h",
+        "hdf4dispatch.h",
+        "hdf5internal.h",
+        "nc_provenance.h",
+        "hdf5dispatch.h",
+        "ncmodel.h",
+        "isnan.h",
+        "nccrc.h",
+        "ncexhash.h",
+        "ncxcache.h",
+        "ncjson.h",
+        "ncxml.h",
+        "ncs3sdk.h",
+        "ncproplist.h",
+        "ncplugins.h",
+        "ncutil.h",
+        "ncglobal.h",
+        "ncdap.h",
+        "nchttp.h",
+    ],
+    strip_include_prefix = "/include",
+    visibility = ["//liblib:__pkg__"],
+)

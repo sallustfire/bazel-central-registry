@@ -1,0 +1,16 @@
+"""https://github.com/Unidata/netcdf-c"""
+
+module(
+    name = "netcdf-c",
+    version = "4.10.1",
+    bazel_compatibility = [">=7.4.0"],
+)
+
+bazel_dep(name = "curl", version = "8.23.0")
+bazel_dep(name = "hdf5", version = "2.3.0")
+bazel_dep(name = "libxml2", version = "2.15.4")
+bazel_dep(name = "libzip", version = "1.12.1")
+bazel_dep(name = "m4", version = "1.4.21.bcr.8")
+bazel_dep(name = "platforms", version = "0.0.9")
+bazel_dep(name = "rules_cc", version = "0.2.9")
+bazel_dep(name = "rules_cc_autoconf", version = "0.35.0")

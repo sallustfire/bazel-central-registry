@@ -1,0 +1,41 @@
+# Linux only for now: macOS and Windows are not yet built or claimed.
+matrix:
+  platform:
+    - debian13
+    - ubuntu2404
+  bazel:
+    - rolling
+    # Bazel 10's newest release candidate until 10.0.0 ships: 10.x takes stable releases only.
+    - 10.*
+    - 9.x
+    - 8.x
+    # Bazel 7 runs in the test module, which names rules_cc. A project naming only netcdf-c gets
+    # Bazel 7's built-in C++14 toolchain, and BoringSSL, through curl and libzip, needs C++17.
+tasks:
+  verify_targets:
+    name: Verify build targets
+    platform: ${{ platform }}
+    bazel: ${{ bazel }}
+    build_targets:
+      - "@netcdf-c//..."
+bcr_test_module:
+  module_path: bcr_test
+  matrix:
+    platform:
+      - debian13
+      - ubuntu2404
+    bazel:
+      - rolling
+      - 10.*
+      - 9.x
+      - 8.x
+      - 7.x
+      # The floor, which 7.x floats past.
+      - 7.4.0
+  tasks:
+    run_tests:
+      name: Run test module
+      platform: ${{ platform }}
+      bazel: ${{ bazel }}
+      test_targets:
+        - "//..."

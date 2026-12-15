@@ -1,0 +1,8 @@
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+cc_test(
+    name = "consumer_test",
+    size = "small",
+    srcs = ["main.c"],
+    deps = ["@netcdf-c"],
+)

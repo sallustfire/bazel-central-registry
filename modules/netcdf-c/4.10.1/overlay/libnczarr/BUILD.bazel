@@ -1,0 +1,60 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+# libnczarr_la_SOURCES (Makefile.am), with the zip store's source. Makefile.am also defines
+# _LARGEFILE_SOURCE here, which zmap_file.c and zmap_zip.c define for themselves.
+filegroup(
+    name = "libnczarr",
+    srcs = [
+        # do not sort
+        "zarr.c",
+        "zattr.c",
+        "zxcache.c",
+        "zchunking.c",
+        "zclose.c",
+        "zcreate.c",
+        "zcvt.c",
+        "zdim.c",
+        "zdispatch.c",
+        "zfile.c",
+        "zgrp.c",
+        "zinternal.c",
+        "zmap.c",
+        "zmap_file.c",
+        "zmetadata.c",
+        "zmetadata2.c",
+        "zodom.c",
+        "zopen.c",
+        "zprov.c",
+        "zsync.c",
+        "ztype.c",
+        "zutil.c",
+        "zvar.c",
+        "zwalk.c",
+        "zdebug.c",
+        "zmap_zip.c",
+    ],
+    visibility = ["//liblib:__pkg__"],
+)
+
+# libnczarr_la_SOURCES' headers, which lib_flags.am puts on every library directory's include path.
+cc_library(
+    name = "internal_hdrs",
+    hdrs = [
+        # do not sort
+        "zarr.h",
+        "zcache.h",
+        "zchunking.h",
+        "zdispatch.h",
+        "zincludes.h",
+        "zinternal.h",
+        "zmap.h",
+        "zmetadata.h",
+        "zodom.h",
+        "zprovenance.h",
+        "zplugins.h",
+        "zfilter.h",
+        "zdebug.h",
+    ],
+    includes = ["."],
+    visibility = ["//liblib:__pkg__"],
+)

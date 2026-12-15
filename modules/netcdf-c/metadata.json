@@ -1,0 +1,19 @@
+{
+    "homepage": "https://github.com/Unidata/netcdf-c",
+    "maintainers": [
+        {
+            "email": "sallustfire@gmail.com",
+            "github": "sallustfire",
+            "github_user_id": 565618,
+            "name": "Connor McEntee"
+        }
+    ],
+    "repository": [
+        "github:Unidata/netcdf-c",
+        "https://downloads.unidata.ucar.edu/netcdf-c"
+    ],
+    "versions": [
+        "4.10.1"
+    ],
+    "yanked_versions": {}
+}
