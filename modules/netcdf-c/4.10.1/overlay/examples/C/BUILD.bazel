@@ -7,6 +7,8 @@ cc_binary(
     name = "simple_xy_wr",
     testonly = True,
     srcs = ["simple_xy_wr.c"],
+    # examples/CDL compares its files with what ncgen makes.
+    visibility = ["//examples/CDL:__pkg__"],
     deps = [
         "//:lib_flags",
         "//liblib:netcdf",
@@ -27,6 +29,8 @@ cc_binary(
     name = "sfc_pres_temp_wr",
     testonly = True,
     srcs = ["sfc_pres_temp_wr.c"],
+    # examples/CDL compares its files with what ncgen makes.
+    visibility = ["//examples/CDL:__pkg__"],
     deps = [
         "//:lib_flags",
         "//liblib:netcdf",
@@ -47,6 +51,8 @@ cc_binary(
     name = "pres_temp_4D_wr",
     testonly = True,
     srcs = ["pres_temp_4D_wr.c"],
+    # examples/CDL compares its files with what ncgen makes.
+    visibility = ["//examples/CDL:__pkg__"],
     deps = [
         "//:lib_flags",
         "//liblib:netcdf",
@@ -217,5 +223,19 @@ cc_test(
         ":simple_nc4_wr",
         ":simple_xy_nc4_rd",
         ":simple_xy_nc4_wr",
+    ],
+)
+
+# Upstream's script tests: their files, which tests in other directories read.
+
+filegroup(
+    name = "test_files",
+    testonly = True,
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = [
+        "//examples/CDL:__pkg__",
     ],
 )

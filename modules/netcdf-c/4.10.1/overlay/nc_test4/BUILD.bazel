@@ -6,6 +6,7 @@ exports_files(
     [
         "tst_h5_endians.c",
         "tst_put_vars_two_unlim_dim.c",
+        "tst_quantize.c",
         "tst_unlim_vars.c",
     ],
     visibility = ["//nczarr_test:__pkg__"],
@@ -1798,4 +1799,167 @@ cc_test(
         "$(rlocationpath :tst_empty_vlen_unlim)",
     ],
     data = [":tst_empty_vlen_unlim"],
+)
+
+# Upstream's script tests, each run as make check runs it: through run_test.c, in a copy of the tree
+# with the utilities and helper programs where an in-tree build puts them. Like make check, a script
+# needs sh and the POSIX tools of the machine it runs on, which bazel test does not provide, so each
+# is a testonly program here, run by bazel run rather than bazel test.
+
+# check_PROGRAMS (Makefile.am) that the scripts below run.
+
+cc_binary(
+    name = "renamegroup",
+    testonly = True,
+    srcs = ["renamegroup.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_fillonly",
+    testonly = True,
+    srcs = ["tst_fillonly.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "build_fixedstring",
+    testonly = True,
+    srcs = ["build_fixedstring.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_charvlenbug",
+    testonly = True,
+    srcs = ["tst_charvlenbug.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_vlenstr",
+    testonly = True,
+    srcs = ["tst_vlenstr.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+filegroup(
+    name = "test_files",
+    testonly = True,
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+)
+
+cc_binary(
+    name = "nc_test4_run_grp_rename",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :renamegroup)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_grp_rename.sh)",
+    ],
+    data = [
+        "run_grp_rename.sh",
+        ":renamegroup",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncdump",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "nc_test4_test_fillonly",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :tst_fillonly)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath test_fillonly.sh)",
+    ],
+    data = [
+        "test_fillonly.sh",
+        ":test_files",
+        ":tst_fillonly",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "nc_test4_tst_fixedstring",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :build_fixedstring)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_fixedstring.sh)",
+    ],
+    data = [
+        "tst_fixedstring.sh",
+        ":build_fixedstring",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncdump",
+    ],
+)
+
+cc_binary(
+    name = "nc_test4_tst_misc",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :tst_charvlenbug)",
+        "$(rlocationpath :tst_vlenstr)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_misc.sh)",
+    ],
+    data = [
+        "tst_misc.sh",
+        ":test_files",
+        ":tst_charvlenbug",
+        ":tst_vlenstr",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncdump",
+    ],
 )

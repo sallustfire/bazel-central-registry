@@ -543,6 +543,19 @@ autoconf_hdr(
     name = "config_h",
     out = "config.h",
     template = "config.h.in",
+    # Test scripts read it from the top of the tree.
+    visibility = [
+        "//dap4_test:__pkg__",
+        "//examples/CDL:__pkg__",
+        "//nc_test:__pkg__",
+        "//nc_test4:__pkg__",
+        "//ncdap_test:__pkg__",
+        "//ncdump:__pkg__",
+        "//ncgen3:__pkg__",
+        "//nctest:__pkg__",
+        "//nczarr_test:__pkg__",
+        "//unit_test:__pkg__",
+    ],
     deps = [":configure"],
 )
 
@@ -576,18 +589,22 @@ autoconf_linkopts(
     deps = [":configure"],
 )
 
-# The test programs' build flags: lib_flags.am's AM_CPPFLAGS, of which the tests read config.h and
-# include/'s internal headers, and configure's -DHAVE_CONFIG_H.
+# The programs' build flags: lib_flags.am's AM_CPPFLAGS, of which the utilities and the tests read
+# config.h and include/'s internal headers, and configure's -DHAVE_CONFIG_H.
 cc_library(
     name = "lib_flags",
-    testonly = True,
     defines = ["HAVE_CONFIG_H"],
     visibility = [
+        "//dap4_test:__pkg__",
         "//examples/C:__pkg__",
+        "//examples/CDL:__pkg__",
         "//h5_test:__pkg__",
         "//nc_test:__pkg__",
         "//nc_test4:__pkg__",
         "//ncdap_test:__pkg__",
+        "//ncdump:__pkg__",
+        "//ncgen:__pkg__",
+        "//ncgen3:__pkg__",
         "//nctest:__pkg__",
         "//nczarr_test:__pkg__",
         "//unit_test:__pkg__",
@@ -599,15 +616,198 @@ cc_library(
     ],
 )
 
+# Microsoft's compilers on Windows, which test_config's select() takes over @platforms//os:windows.
+config_setting(
+    name = "windows_clang_cl",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {"@rules_cc//cc/compiler:compiler": "clang-cl"},
+    visibility = ["//visibility:private"],
+)
+
+config_setting(
+    name = "windows_msvc_cl",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {"@rules_cc//cc/compiler:compiler": "msvc-cl"},
+    visibility = ["//visibility:private"],
+)
+
+# configure's values that the test scripts read, in test_common.sh, which they all source, and
+# in libnetcdf.settings, under the module's options. abs_top_srcdir and abs_top_builddir are the
+# in-tree copy each test lays out at run time, which the launcher names in TOPSRCDIR and
+# TOPBUILDDIR, as lib_flags.am's AM_TESTS_ENVIRONMENT does.
+autoconf(
+    name = "test_config",
+    testonly = True,
+    checks = [
+        checks.AC_SUBST("abs_top_srcdir", "${TOPSRCDIR}"),
+        checks.AC_SUBST("abs_top_builddir", "${TOPBUILDDIR}"),
+        checks.AC_SUBST("ISCMAKE", ""),
+        # configure computes both from $WVER, which it never sets.
+        checks.AC_SUBST("WINVERMAJOR", 0),
+        checks.AC_SUBST("WINVERBUILD", 0),
+        # No Bazel platform is Cygwin.
+        checks.AC_SUBST("ISCYGWIN", ""),
+        # configure sets it from the MSYSTEM variable of the shell it runs in; no script reads it.
+        checks.AC_SUBST("ISMSYS", ""),
+        checks.AC_SUBST("ISREGEDIT", "yes"),
+        checks.AC_SUBST("USEPLUGINS", "no"),
+        checks.AC_SUBST("HAS_HDF5", "yes"),
+        checks.AC_SUBST("HAS_PARALLEL", "no"),
+        checks.AC_SUBST("DO_FILTER_TESTS", "no"),
+        checks.AC_SUBST("HAS_BYTERANGE", "yes"),
+        checks.AC_SUBST("HAS_HDF5_ROS3", "no"),
+        checks.AC_SUBST("HAS_S3_AWS", "no"),
+        checks.AC_SUBST("HAS_S3_INTERNAL", "no"),
+        checks.AC_SUBST("HAS_S3", "no"),
+        checks.AC_SUBST("HAS_NCZARR", "yes"),
+        checks.AC_SUBST("NETCDF_ENABLE_S3_TESTING", "no"),
+        checks.AC_SUBST("HAS_NCZARR_ZIP", "yes"),
+        checks.AC_SUBST("DO_LARGE_TESTS", "no"),
+        checks.AC_SUBST("NETCDF_PLUGIN_INSTALL_DIR", ""),
+        checks.AC_SUBST("NETCDF_PLUGIN_SEARCH_PATH", "/usr/local/hdf5/lib/plugin"),
+        checks.AC_SUBST("S3TESTBUCKET", "unidata-zarr-test-data"),
+        checks.AC_SUBST("S3TESTSUBTREE", "netcdf-c"),
+        checks.AC_SUBST("S3ENDPOINT", "s3.us-east-1.amazonaws.com"),
+        # configure takes the time it runs (date +%s), which names a scratch directory; each test
+        # here has a directory of its own, and a constant keeps the file the same on every build.
+        checks.AC_SUBST("TESTUID", 0),
+        # libnetcdf.settings' summary of the build. What describes the build machine, the
+        # compiler and its flags, which the toolchain decides here, is left empty.
+        checks.AC_SUBST("CONFIG_DATE", ""),
+        checks.AC_SUBST("host_cpu", ""),
+        checks.AC_SUBST("host_vendor", ""),
+        checks.AC_SUBST("host_os", ""),
+        checks.AC_SUBST("prefix", ""),
+        checks.AC_SUBST("CC_VERSION", ""),
+        checks.AC_SUBST("CFLAGS", ""),
+        checks.AC_SUBST("CPPFLAGS", ""),
+        checks.AC_SUBST("LDFLAGS", ""),
+        checks.AC_SUBST("AM_CFLAGS", ""),
+        checks.AC_SUBST("AM_CPPFLAGS", ""),
+        checks.AC_SUBST("AM_LDFLAGS", ""),
+        checks.AC_SUBST("LIBS", ""),
+        checks.AC_SUBST("enable_shared", "no"),
+        checks.AC_SUBST("enable_static", "yes"),
+        checks.AC_SUBST("XMLPARSER", "libxml2"),
+        checks.AC_SUBST("HAS_LEGACY_MACROS", "yes"),
+        checks.AC_SUBST("HAS_BENCHMARKS", "no"),
+        checks.AC_SUBST("HAS_NC2", "yes"),
+        checks.AC_SUBST("HAS_HDF4", "no"),
+        checks.AC_SUBST(
+            "HAS_CDF5",
+            condition = "NETCDF_ENABLE_CDF5",
+            if_false = "no",
+            if_true = "yes",
+        ),
+        checks.AC_SUBST("HAS_PARALLEL4", "no"),
+        checks.AC_SUBST("HAS_PNETCDF", "no"),
+        checks.AC_SUBST("HAS_DAP2", "yes"),
+        checks.AC_SUBST("HAS_DAP4", "yes"),
+        checks.AC_SUBST("WHICH_S3_SDK", "none"),
+        checks.AC_SUBST("HAS_DISKLESS", "yes"),
+        checks.AC_SUBST(
+            "HAS_MMAP",
+            condition = "USE_MMAP",
+            if_false = "no",
+            if_true = "yes",
+        ),
+        checks.AC_SUBST("HAS_ERANGE_FILL", "no"),
+        checks.AC_SUBST("RELAX_COORD_BOUND", "yes"),
+        checks.AC_SUBST("HAS_PLUGINS", "no"),
+        checks.AC_SUBST("HAS_UDF_SELF_LOAD", "yes"),
+        checks.AC_SUBST("HAS_QUANTIZE", "yes"),
+        checks.AC_SUBST("HAS_LOGGING", "no"),
+        checks.AC_SUBST("HAS_SZLIB_WRITE", "no"),
+        # The filters netcdf_meta.h counts (NC_HAS_BZ2 is 0 with the plugins off).
+        checks.AC_SUBST("STD_FILTERS", "deflate"),
+        checks.AC_SUBST("HAS_ZSTD", "no"),
+        checks.AC_SUBST("HAS_PAR_FILTERS", "yes"),
+    ] + select({
+        # configure's case on the host triplet: *-*-darwin* sets ISOSX, *-*-mingw* ISMINGW and
+        # *-*-win* ISMSVC, which CMake's build sets for Microsoft's compiler.
+        "@platforms//os:macos": [
+            checks.AC_SUBST("ISOSX", "yes"),
+            checks.AC_SUBST("ISMINGW", ""),
+            checks.AC_SUBST("ISMSVC", ""),
+        ],
+        "@platforms//os:windows": [
+            checks.AC_SUBST("ISOSX", ""),
+            checks.AC_SUBST("ISMINGW", "yes"),
+            checks.AC_SUBST("ISMSVC", ""),
+        ],
+        ":windows_clang_cl": [
+            checks.AC_SUBST("ISOSX", ""),
+            checks.AC_SUBST("ISMINGW", ""),
+            checks.AC_SUBST("ISMSVC", "yes"),
+        ],
+        ":windows_msvc_cl": [
+            checks.AC_SUBST("ISOSX", ""),
+            checks.AC_SUBST("ISMINGW", ""),
+            checks.AC_SUBST("ISMSVC", "yes"),
+        ],
+        "//conditions:default": [
+            checks.AC_SUBST("ISOSX", ""),
+            checks.AC_SUBST("ISMINGW", ""),
+            checks.AC_SUBST("ISMSVC", ""),
+        ],
+    }),
+    visibility = ["//visibility:private"],
+    deps = [":configure"],
+)
+
+autoconf_hdr(
+    name = "test_common_sh",
+    testonly = True,
+    out = "test_common.sh",
+    mode = "subst",
+    template = "test_common.in",
+    visibility = [
+        "//dap4_test:__pkg__",
+        "//examples/CDL:__pkg__",
+        "//nc_test:__pkg__",
+        "//nc_test4:__pkg__",
+        "//ncdap_test:__pkg__",
+        "//ncdump:__pkg__",
+        "//ncgen3:__pkg__",
+        "//nctest:__pkg__",
+        "//nczarr_test:__pkg__",
+        "//unit_test:__pkg__",
+    ],
+    deps = [":test_config"],
+)
+
+autoconf_hdr(
+    name = "libnetcdf_settings",
+    testonly = True,
+    out = "libnetcdf.settings",
+    mode = "subst",
+    # package_info's PACKAGE_VERSION, which :configure carries, is quoted for config.h; configure
+    # writes the bare version here.
+    substitutions = {"@PACKAGE_VERSION@": ".".join(module_version().split(".")[:3])},
+    template = "libnetcdf.settings.in",
+    visibility = [
+        "//ncdump:__pkg__",
+        "//nczarr_test:__pkg__",
+    ],
+    deps = [
+        ":configure",
+        ":test_config",
+    ],
+)
+
 # The launcher of every test, in place of make check's test-driver and test_common.sh.
 exports_files(
     ["run_test.c"],
     visibility = [
+        "//dap4_test:__pkg__",
         "//examples/C:__pkg__",
+        "//examples/CDL:__pkg__",
         "//h5_test:__pkg__",
         "//nc_test:__pkg__",
         "//nc_test4:__pkg__",
         "//ncdap_test:__pkg__",
+        "//ncdump:__pkg__",
+        "//ncgen3:__pkg__",
         "//nctest:__pkg__",
         "//nczarr_test:__pkg__",
         "//unit_test:__pkg__",

@@ -1,0 +1,78 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+# HAZARD: ncgeny.c, ncgeny.h and ncgenl.c are bison's and flex's outputs, which the tarball ships.
+# Makefile.am's makeparser target and CMake's NETCDF_GENERATE_NCGEN option (off by default) remake
+# them; neither build does by default, so these are the shipped files.
+cc_binary(
+    name = "ncgen",
+    srcs = [
+        # do not sort
+        "bindata.c",
+        "bytebuffer.c",
+        "cdata.c",
+        "cvt.c",
+        "data.c",
+        "debug.c",
+        "dump.c",
+        "escapes.c",
+        "f77data.c",
+        "genbin.c",
+        "genc.c",
+        "genchar.c",
+        "generate.c",
+        "generr.c",
+        "genf77.c",
+        "genj.c",
+        "genlib.c",
+        "getfill.c",
+        "jdata.c",
+        "list.c",
+        "main.c",
+        "ncgeny.c",
+        "semantics.c",
+        "util.c",
+        "bytebuffer.h",
+        "data.h",
+        "debug.h",
+        "dump.h",
+        "generate.h",
+        "generr.h",
+        "genlib.h",
+        "includes.h",
+        "list.h",
+        "ncgen.h",
+        "ncgeny.h",
+        "util.h",
+    ],
+    # Against a toolchain that defines DEBUG, which ncgenl.c reads.
+    copts = ["-UDEBUG"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":ncgenl",
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+# The scanner, which ncgeny.c includes.
+cc_library(
+    name = "ncgenl",
+    textual_hdrs = ["ncgenl.c"],
+    visibility = ["//visibility:private"],
+)
+
+# Upstream's script tests: their files, which tests in other directories read.
+
+filegroup(
+    name = "test_files",
+    testonly = True,
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = [
+        "//examples/CDL:__pkg__",
+        "//ncdump:__pkg__",
+    ],
+)

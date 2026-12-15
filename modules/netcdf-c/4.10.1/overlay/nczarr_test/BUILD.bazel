@@ -86,3 +86,867 @@ cc_test(
     ],
     data = [":test_endians"],
 )
+
+# Upstream's script tests, each run as make check runs it: through run_test.c, in a copy of the tree
+# with the utilities and helper programs where an in-tree build puts them. Like make check, a script
+# needs sh and the POSIX tools of the machine it runs on, which bazel test does not provide, so each
+# is a testonly program here, run by bazel run rather than bazel test.
+
+# noinst_PROGRAMS (Makefile.am), with ncdumpchunks (ENABLE_NCDUMPCHUNKS, which HDF5's
+# H5Dread_chunk2 turns on).
+
+cc_binary(
+    name = "zhex",
+    srcs = ["zhex.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "zisjson",
+    srcs = ["zisjson.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "zmapio",
+    srcs = ["zmapio.c"],
+    # Against a toolchain that defines DEBUG, which zmapio.c reads.
+    copts = ["-UDEBUG"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "//libnczarr:internal_hdrs",
+    ],
+)
+
+cc_binary(
+    name = "zs3parse",
+    srcs = ["zs3parse.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "//libnczarr:internal_hdrs",
+    ],
+)
+
+cc_binary(
+    name = "ncdumpchunks",
+    srcs = ["ncdumpchunks.c"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "//libnczarr:internal_hdrs",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+# check_PROGRAMS (Makefile.am) that the scripts below run, with those of USE_HDF5.
+
+cc_binary(
+    name = "ut_map",
+    testonly = True,
+    srcs = [
+        # do not sort
+        "ut_map.c",
+        "ut_util.c",
+        "ut_test.c",
+        "ut_includes.h",
+        "ut_test.h",
+        "ut_util.h",
+        "test_nczarr_utils.h",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "//libnczarr:internal_hdrs",
+    ],
+)
+
+cc_binary(
+    name = "ut_mapapi",
+    testonly = True,
+    srcs = [
+        # do not sort
+        "ut_mapapi.c",
+        "ut_util.c",
+        "ut_test.c",
+        "ut_includes.h",
+        "ut_test.h",
+        "ut_util.h",
+        "test_nczarr_utils.h",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "//libnczarr:internal_hdrs",
+    ],
+)
+
+cc_binary(
+    name = "ut_json",
+    testonly = True,
+    srcs = [
+        # do not sort
+        "ut_json.c",
+        "ut_util.c",
+        "ut_test.c",
+        "ut_includes.h",
+        "ut_test.h",
+        "ut_util.h",
+        "test_nczarr_utils.h",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "//libnczarr:internal_hdrs",
+    ],
+)
+
+cc_binary(
+    name = "test_fillonlyz",
+    testonly = True,
+    srcs = [
+        # do not sort
+        "test_fillonlyz.c",
+        "test_utils.c",
+        "test_utils.h",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "//libnczarr:internal_hdrs",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "test_quantize",
+    testonly = True,
+    srcs = ["//nc_test4:tst_quantize.c"],
+    local_defines = ["TESTNCZARR"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "test_zchunks3",
+    testonly = True,
+    srcs = [
+        "test_zchunks3.c",
+        "ut_includes.h",
+        "ut_test.h",
+        "ut_util.h",
+        "test_nczarr_utils.h",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "//libnczarr:internal_hdrs",
+    ],
+)
+
+cc_binary(
+    name = "test_unlim_io",
+    testonly = True,
+    srcs = [
+        # do not sort
+        "test_unlim_io.c",
+        "test_utils.c",
+        "test_utils.h",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+        "//libnczarr:internal_hdrs",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+    ],
+)
+
+cc_binary(
+    name = "test_chunking",
+    testonly = True,
+    srcs = ["//ncdump:tst_chunking.c"],
+    local_defines = ["TESTNCZARR"],
+    deps = [
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+# BUILT_SOURCES (Makefile.am) makes these two tests from ncdump's scripts, as bash scripts that set
+# TESTNCZARR=1 first. The loop is tr -d '\\r' in bash's own commands.
+genrule(
+    name = "run_mud",
+    testonly = True,
+    srcs = ["//ncdump:tst_mud.sh"],
+    outs = ["run_mud.sh"],
+    cmd = "{ echo '#!/bin/bash'; echo 'TESTNCZARR=1'; while IFS= read -r line || [ -n \"$$line\" ]; do printf '%s\\n' \"$${line//$$'\\r'/}\"; done < $<; } > $@",
+    executable = True,
+)
+
+genrule(
+    name = "run_nccopy5",
+    testonly = True,
+    srcs = ["//ncdump:tst_nccopy5.sh"],
+    outs = ["run_nccopy5.sh"],
+    cmd = "{ echo '#!/bin/bash'; echo 'TESTNCZARR=1'; while IFS= read -r line || [ -n \"$$line\" ]; do printf '%s\\n' \"$${line//$$'\\r'/}\"; done < $<; } > $@",
+    executable = True,
+)
+
+filegroup(
+    name = "test_files",
+    testonly = True,
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+)
+
+cc_binary(
+    name = "nczarr_test_run_corrupt",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_corrupt.sh)",
+    ],
+    data = [
+        "run_corrupt.sh",
+        ":test_files",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+        "//ncdump",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_fillonlyz",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :test_fillonlyz)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_fillonlyz.sh)",
+    ],
+    data = [
+        "run_fillonlyz.sh",
+        ":test_files",
+        ":test_fillonlyz",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_interop",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_interop.sh)",
+    ],
+    data = [
+        "run_interop.sh",
+        ":test_files",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+        "//ncdump",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_jsonconvention",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_jsonconvention.sh)",
+    ],
+    data = [
+        "run_jsonconvention.sh",
+        ":test_files",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+        "//ncdump",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_misc",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_misc.sh)",
+    ],
+    data = [
+        "run_misc.sh",
+        ":test_files",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+        "//ncdump",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_mud",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths //ncdump:test_files)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_mud.sh)",
+    ],
+    data = [
+        "run_mud.sh",
+        ":test_files",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+        "//ncdump",
+        "//ncdump:test_files",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_nccopy5",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :test_chunking)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpath //ncdump:nccopy)",
+        "$(rlocationpaths //ncdump:test_files)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_nccopy5.sh)",
+    ],
+    data = [
+        "run_nccopy5.sh",
+        ":test_chunking",
+        ":test_files",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+        "//ncdump",
+        "//ncdump:nccopy",
+        "//ncdump:test_files",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_nccopyz",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :test_zchunks3)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpath //ncdump:nccopy)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_nccopyz.sh)",
+    ],
+    data = [
+        "run_nccopyz.sh",
+        ":test_files",
+        ":test_zchunks3",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+        "//ncdump",
+        "//ncdump:nccopy",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_ncgen4",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths //ncdump:test_files)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_ncgen4.sh)",
+    ],
+    data = [
+        "run_ncgen4.sh",
+        ":test_files",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+        "//ncdump",
+        "//ncdump:test_files",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_nczarr_fill",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpath //ncdump:nccopy)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_nczarr_fill.sh)",
+    ],
+    data = [
+        "run_nczarr_fill.sh",
+        ":test_files",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+        "//ncdump",
+        "//ncdump:nccopy",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_newformat",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpath //ncdump:nccopy)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_newformat.sh)",
+    ],
+    data = [
+        "run_newformat.sh",
+        ":test_files",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+        "//ncdump",
+        "//ncdump:nccopy",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_nulls",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_nulls.sh)",
+    ],
+    data = [
+        "run_nulls.sh",
+        ":test_files",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+        "//ncdump",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_oldkeys",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_oldkeys.sh)",
+    ],
+    data = [
+        "run_oldkeys.sh",
+        ":test_files",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+        "//ncdump",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_purezarr",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_purezarr.sh)",
+    ],
+    data = [
+        "run_purezarr.sh",
+        ":test_files",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+        "//ncdump",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_quantize",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :test_quantize)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_quantize.sh)",
+    ],
+    data = [
+        "run_quantize.sh",
+        ":test_files",
+        ":test_quantize",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_scalar",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_scalar.sh)",
+    ],
+    data = [
+        "run_scalar.sh",
+        ":test_files",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+        "//ncdump",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_strings",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_strings.sh)",
+    ],
+    data = [
+        "run_strings.sh",
+        ":test_files",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+        "//ncdump",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_unlim_io",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :ncdumpchunks)",
+        "$(rlocationpath :test_unlim_io)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_unlim_io.sh)",
+    ],
+    data = [
+        "run_unlim_io.sh",
+        ":ncdumpchunks",
+        ":test_files",
+        ":test_unlim_io",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+        "//ncdump",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_ut_map",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :ut_map)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_ut_map.sh)",
+    ],
+    data = [
+        "run_ut_map.sh",
+        ":test_files",
+        ":ut_map",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_ut_mapapi",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :ut_mapapi)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_ut_mapapi.sh)",
+    ],
+    data = [
+        "run_ut_mapapi.sh",
+        ":test_files",
+        ":ut_mapapi",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_ut_misc",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :ut_json)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_ut_misc.sh)",
+    ],
+    data = [
+        "run_ut_misc.sh",
+        ":test_files",
+        ":ut_json",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+    ],
+)
+
+cc_binary(
+    name = "nczarr_test_run_xarray_misc",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //:libnetcdf_settings)",
+        "$(rlocationpath :zmapio)",
+        "$(rlocationpath :zs3parse)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_xarray_misc.sh)",
+    ],
+    data = [
+        "run_xarray_misc.sh",
+        ":test_files",
+        ":zmapio",
+        ":zs3parse",
+        "//:config_h",
+        "//:libnetcdf_settings",
+        "//:test_common_sh",
+        "//ncdump",
+        "//ncgen",
+    ],
+)
