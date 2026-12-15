@@ -341,15 +341,42 @@ autoconf(
             requires = ["ac_cv_c_bigendian_param_h_big || ac_cv_c_bigendian_limits_h_big"],
         ),
     ] + macros.AC_CHECK_TYPES(["mode_t"]) + [
-        checks.AC_CHECK_SIZEOF("short", define = "SIZEOF_SHORT"),
-        checks.AC_CHECK_SIZEOF("int", define = "SIZEOF_INT"),
-        checks.AC_CHECK_SIZEOF("long", define = "SIZEOF_LONG"),
-        checks.AC_CHECK_SIZEOF("long long", define = "SIZEOF_LONG_LONG"),
-        checks.AC_CHECK_SIZEOF("float", define = "SIZEOF_FLOAT"),
-        checks.AC_CHECK_SIZEOF("double", define = "SIZEOF_DOUBLE"),
-        checks.AC_CHECK_SIZEOF("off_t", define = "SIZEOF_OFF_T"),
-        checks.AC_CHECK_SIZEOF("size_t", define = "SIZEOF_SIZE_T"),
-        checks.AC_CHECK_SIZEOF("unsigned long long", define = "SIZEOF_UNSIGNED_LONG_LONG"),
+        checks.AC_CHECK_SIZEOF(
+            "short",
+            define = "SIZEOF_SHORT",
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "int",
+            define = "SIZEOF_INT",
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "long",
+            define = "SIZEOF_LONG",
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "long long",
+            define = "SIZEOF_LONG_LONG",
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "float",
+            define = "SIZEOF_FLOAT",
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "double",
+            define = "SIZEOF_DOUBLE",
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "off_t",
+            define = "SIZEOF_OFF_T",
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "size_t",
+            define = "SIZEOF_SIZE_T",
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "unsigned long long",
+            define = "SIZEOF_UNSIGNED_LONG_LONG",
+        ),
         checks.AC_DEFINE(
             "NETCDF_ENABLE_CDF5",
             requires = ["ac_cv_sizeof_size_t>=8"],
@@ -384,7 +411,10 @@ autoconf(
             define = "SIZEOF_UNSIGNED_INT",
             requires = ["!HAVE_UINT"],
         ),
-        checks.AC_CHECK_SIZEOF("void*", define = "SIZEOF_VOIDP"),
+        checks.AC_CHECK_SIZEOF(
+            "void*",
+            define = "SIZEOF_VOIDP",
+        ),
         # configure links -lm unconditionally (AC_CHECK_LIB([m], [floor])); the search adds it only
         # where floor isn't in the C library already.
         checks.AC_SEARCH_LIBS(
@@ -430,13 +460,25 @@ autoconf(
         # alone.
         checks.AC_DEFINE("NETCDF_PLUGIN_SEARCH_PATH", "\"/usr/local/hdf5/lib/plugin\""),
         # netcdf_meta.h's values (include/), under the same options.
-        checks.AC_SUBST("netCDF_VERSION_MAJOR", module_version().split(".")[0]),
-        checks.AC_SUBST("netCDF_VERSION_MINOR", module_version().split(".")[1]),
-        checks.AC_SUBST("netCDF_VERSION_PATCH", module_version().split(".")[2]),
+        checks.AC_SUBST(
+            "netCDF_VERSION_MAJOR",
+            module_version().split(".")[0],
+        ),
+        checks.AC_SUBST(
+            "netCDF_VERSION_MINOR",
+            module_version().split(".")[1],
+        ),
+        checks.AC_SUBST(
+            "netCDF_VERSION_PATCH",
+            module_version().split(".")[2],
+        ),
         checks.AC_SUBST("NC_VERSION_NOTE", ""),
         # The version without a registry suffix; a package_info alias would carry PACKAGE_VERSION's
         # quotes into the header's own.
-        checks.AC_SUBST("NC_VERSION", ".".join(module_version().split(".")[:3])),
+        checks.AC_SUBST(
+            "NC_VERSION",
+            ".".join(module_version().split(".")[:3]),
+        ),
         checks.AC_SUBST("NC_HAS_NC2", 1),
         checks.AC_SUBST("NC_HAS_HDF4", 0),
         checks.AC_SUBST("NC_HAS_BENCHMARKS", 0),
