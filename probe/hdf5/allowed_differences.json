@@ -1,0 +1,15 @@
+{
+  "comment": "Lines of H5pubconf.h where the Bazel render may differ from upstream's own CMake configure on the same runner. Each names the toolchain kinds it holds for (gnu: Linux x86_64 and arm64; apple: macOS; msvc: Windows cl.exe; mingw: MinGW-w64 with the llvm module's clang; mingw-gcc: MinGW-w64 with MSYS2's GCC) and what the Bazel side must show: unset (/* #undef */) or any value. Every other difference fails the row.",
+  "allowed": {
+    "H5_LDOUBLE_TO_FLOAT16_CORRECT": {
+      "kinds": ["gnu", "apple", "msvc", "mingw", "mingw-gcc"],
+      "bazel": "unset",
+      "why": "CMake decides it by running a long double to _Float16 conversion test, which Bazel cannot run on the target. The module leaves it unset on purpose, so HDF5 takes its slower software conversion: upstream's cross-compiling answer (1) gives wrong values on macOS 13. Recorded in the CMake mode report, 2026-12-14."
+    },
+    "H5_DEFAULT_PLUGINDIR": {
+      "kinds": ["mingw", "mingw-gcc"],
+      "bazel": "any",
+      "why": "The module writes Windows' own default plugin path, under the prefix CMake's GetDefaultWindowsPrefixBase gives on 64-bit Windows (C:/Program Files/HDF_Group/HDF5/2.3.0). CMake builds the value from its install prefix, which for a MinGW configure depends on the host and generator: the 2026-12-14 reference, configured on Linux, took a /usr/local prefix. On a native Windows configure the two may agree; then the probe reports the allowance as unused."
+    }
+  }
+}
