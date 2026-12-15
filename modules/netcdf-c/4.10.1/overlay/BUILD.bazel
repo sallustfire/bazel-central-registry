@@ -273,8 +273,9 @@ autoconf(
             "uintptr_t",
             define = "HAVE_UINTPTR_T",
         ),
-        # AC_C_CHAR_UNSIGNED defines __CHAR_UNSIGNED__ only for compilers other than GCC's family,
-        # which predefine it themselves.
+        # AC_C_CHAR_UNSIGNED, as the shipped configure (autoconf 2.73) runs it: defined wherever
+        # char is unsigned, GCC's family included. config.h.in's own #ifndef skips it where the
+        # compiler predefines it.
         checks.AC_TRY_COMPILE(
             name = "ac_cv_c_char_signed",
             code = utils.AC_LANG_PROGRAM(
@@ -282,19 +283,9 @@ autoconf(
                 "static int test_array [1 - 2 * !(((char) -1) < 0)];\ntest_array [0] = 0;\nreturn test_array [0];",
             ),
         ),
-        checks.AC_TRY_COMPILE(
-            name = "ac_cv_c_compiler_gnu",
-            code = utils.AC_LANG_PROGRAM(
-                [],
-                "#ifndef __GNUC__\n       choke me\n#endif",
-            ),
-        ),
         checks.AC_DEFINE(
             "__CHAR_UNSIGNED__",
-            requires = [
-                "!ac_cv_c_char_signed",
-                "!ac_cv_c_compiler_gnu",
-            ],
+            requires = ["!ac_cv_c_char_signed"],
         ),
         # AC_C_BIGENDIAN's compile-time tests, <sys/param.h>'s BYTE_ORDER and then <limits.h>'s
         # _BIG_ENDIAN. Where neither decides, configure greps an object file or runs a program,
@@ -365,8 +356,14 @@ autoconf(
             "double",
             define = "SIZEOF_DOUBLE",
         ),
+        # configure measures off_t with AC_SYS_LARGEFILE's define already in force. Each option it
+        # tries widens off_t only where its probe above would choose that option.
         checks.AC_CHECK_SIZEOF(
             "off_t",
+            copts = [
+                "-D_FILE_OFFSET_BITS=64",
+                "-D_LARGE_FILES=1",
+            ],
             define = "SIZEOF_OFF_T",
         ),
         checks.AC_CHECK_SIZEOF(
@@ -456,9 +453,17 @@ autoconf(
             requires = ["ac_cv_type_unsigned_long_long_int"],
         ),
         checks.AC_DEFINE("S3TESTBUCKET", "\"unidata-zarr-test-data\""),
+    ] + select({
         # With plugins off and no --with-plugin-dir, configure's search path is the platform default
-        # alone.
-        checks.AC_DEFINE("NETCDF_PLUGIN_SEARCH_PATH", "\"/usr/local/hdf5/lib/plugin\""),
+        # alone. On Windows configure and CMake read %ALLUSERSPROFILE% on the build machine; this is
+        # its standard value, with configure's forward slashes.
+        "@platforms//os:windows": [
+            checks.AC_DEFINE("NETCDF_PLUGIN_SEARCH_PATH", "\"C:/ProgramData/hdf5/lib/plugin\""),
+        ],
+        "//conditions:default": [
+            checks.AC_DEFINE("NETCDF_PLUGIN_SEARCH_PATH", "\"/usr/local/hdf5/lib/plugin\""),
+        ],
+    }) + [
         # netcdf_meta.h's values (include/), under the same options.
         checks.AC_SUBST(
             "netCDF_VERSION_MAJOR",
