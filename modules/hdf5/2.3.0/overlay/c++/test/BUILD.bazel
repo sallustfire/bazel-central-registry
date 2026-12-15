@@ -1,10 +1,10 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("//:case_check.bzl", "case_check")
 
 # The C++ library's test, as c++/test/CMakeLists.txt builds it and c++/test/CMakeTests.cmake runs it: CPP_testhdf5,
-# through the C tests' launcher (//test:run_test.sh). H5srcdir_str.h, which CMake renders here too, is read only by the
+# through the C tests' launcher (//test:run_test.c). H5srcdir_str.h, which CMake renders here too, is read only by the
 # test library, which has its own.
 
 # CPP_TEST_SOURCES, linked to the C++ library, the C library and the test library. The program takes a _bin suffix:
@@ -55,8 +55,9 @@ cc_binary(
 
 # th5s.cpp opens th5s.h5 through H5_get_srcdir_filename(), so as $srcdir/testfiles/th5s.h5. CMakeTests.cmake copies
 # this directory's th5s.h5 into the working directory, but CTest sets no srcdir for the test, so upstream reads the
-# test library's configured srcdir, test/, and its testfiles/th5s.h5, which has the same bytes. The launcher sets srcdir
-# to this package, so this directory's copy goes where the program looks.
+# test library's configured srcdir, test/, and its testfiles/th5s.h5, which has the same bytes. The launcher copies
+# this package's testfiles/ into the working directory and sets srcdir to it, so this copy goes where the program
+# looks.
 copy_file(
     name = "th5s_h5",
     testonly = True,
@@ -64,10 +65,10 @@ copy_file(
     out = "testfiles/th5s.h5",
 )
 
-sh_test(
+cc_test(
     name = "CPP_testhdf5",
     size = "small",
-    srcs = ["//test:run_test"],
+    srcs = ["//test:run_test.c"],
     args = ["$(rlocationpath :cpp_testhdf5_bin)"],
     data = [
         ":cpp_testhdf5_bin",

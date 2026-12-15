@@ -1,9 +1,9 @@
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("//:case_check.bzl", "case_check")
 
 # The high-level C++ library's test, as hl/c++/test/CMakeLists.txt builds it and hl/c++/test/CMakeTests.cmake runs it:
-# HL_CPP_ptableTest, through the C tests' launcher (//test:run_test.sh), in a working directory of its own, so
+# HL_CPP_ptableTest, through the C tests' launcher (//test:run_test.c), in a working directory of its own, so
 # HL_CPP_ptableTest-clear-objects and -clean-objects, which only delete the file it writes, have nothing to do.
 
 # hl_ptableTest, linked to the C library, the test library, the C++ library, the high-level library and the
@@ -39,10 +39,10 @@ cc_binary(
     ],
 )
 
-sh_test(
+cc_test(
     name = "HL_CPP_ptableTest",
     size = "small",
-    srcs = ["//test:run_test"],
+    srcs = ["//test:run_test.c"],
     args = ["$(rlocationpath :hl_ptableTest)"],
     data = [":hl_ptableTest"],
 )

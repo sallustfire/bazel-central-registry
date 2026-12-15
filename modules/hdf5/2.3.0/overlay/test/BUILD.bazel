@@ -1,23 +1,17 @@
-load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
 load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//:case_check.bzl", "case_check")
 load("//autoconf:cmake_configure_file.bzl", "cmake_configure_file")
 
 # HDF5's serial C tests, as test/CMakeLists.txt builds them and test/CMakeTests.cmake runs them: one test per CTest
-# entry, under CTest's name. Each runs through run_test.sh, which gives it a working directory of its own and points
-# $srcdir at its input files.
-
-# An overlay file can arrive without the execute bit (it does on Bazel 7.4.0 from a file:// registry), and sh_test
-# refuses a source that is not executable.
-copy_file(
-    name = "run_test",
-    src = "run_test.sh",
-    out = "run_test_exe.sh",
-    is_executable = True,
+# entry, under CTest's name. Each is a cc_test of run_test.c, a launcher that runs the program in a working directory
+# of its own, copies the package's testfiles/ there and points $srcdir at it, as CTest does. It finds the files through
+# the runfiles manifest, so it needs no shell and no runfiles tree, and the tests run on Windows as elsewhere.
+exports_files(
+    ["run_test.c"],
     # The C++ and high-level tests run through it too.
     visibility = [
         "//c++/test:__pkg__",
@@ -73,7 +67,7 @@ cc_library(
     ],
 )
 
-# CMake sets srcdir to the source directory at configure time; here every test gets $srcdir from run_test.sh, which
+# CMake sets srcdir to the source directory at configure time; here every test gets $srcdir from run_test.c, which
 # H5_get_srcdir() reads first, so the fallback is the working directory.
 autoconf(
     name = "srcdir",
@@ -927,9 +921,9 @@ cc_binary(
     deps = [":h5test"],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-testhdf5-base",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = [
         "$(rlocationpath :testhdf5)",
         "-x",
@@ -946,10 +940,10 @@ sh_test(
     },
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-testhdf5-file",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = [
         "$(rlocationpath :testhdf5)",
         "-o",
@@ -964,9 +958,9 @@ sh_test(
     },
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-testhdf5-select",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = [
         "$(rlocationpath :testhdf5)",
         "-o",
@@ -981,10 +975,10 @@ sh_test(
     },
 )
 
-sh_test(
+cc_test(
     name = "H5TESTXPR-cache_api",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :cache_api)"],
     data = [
         ":cache_api",
@@ -992,10 +986,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TESTXPR-btree2",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :btree2)"],
     data = [
         ":btree2",
@@ -1003,10 +997,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TESTXPR-farray",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :farray)"],
     data = [
         ":farray",
@@ -1014,9 +1008,9 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TESTXPR-earray",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :earray)"],
     data = [
         ":earray",
@@ -1024,9 +1018,9 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TESTXPR-fheap",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :fheap)"],
     data = [
         ":fheap",
@@ -1034,10 +1028,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TESTXPR-rtree",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :rtree)"],
     data = [
         ":rtree",
@@ -1045,10 +1039,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TESTXPR-objcopy_ref",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :objcopy_ref)"],
     data = [
         ":objcopy_ref",
@@ -1056,9 +1050,9 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TESTXPR-objcopy",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :objcopy)"],
     data = [
         ":objcopy",
@@ -1066,9 +1060,9 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TESTXPR-io_perf",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :io_perf)"],
     data = [
         ":io_perf",
@@ -1076,10 +1070,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-cache_tagging",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :cache_tagging)"],
     data = [
         ":cache_tagging",
@@ -1087,10 +1081,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-lheap",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :lheap)"],
     data = [
         ":lheap",
@@ -1098,10 +1092,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-ohdr",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :ohdr)"],
     data = [
         ":ohdr",
@@ -1109,10 +1103,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-stab",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :stab)"],
     data = [
         ":stab",
@@ -1120,10 +1114,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-gheap",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :gheap)"],
     data = [
         ":gheap",
@@ -1131,10 +1125,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-evict_on_close",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :evict_on_close)"],
     data = [
         ":evict_on_close",
@@ -1142,10 +1136,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-accum",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = [
         "--link",
         "$(rlocationpath :accum_swmr_reader)",
@@ -1158,10 +1152,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-hyperslab",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :hyperslab)"],
     data = [
         ":hyperslab",
@@ -1169,10 +1163,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-istore",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :istore)"],
     data = [
         ":istore",
@@ -1180,10 +1174,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-bittests",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :bittests)"],
     data = [
         ":bittests",
@@ -1191,10 +1185,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-dt_arith",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :dt_arith)"],
     data = [
         ":dt_arith",
@@ -1202,10 +1196,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-page_buffer",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :page_buffer)"],
     data = [
         ":page_buffer",
@@ -1213,10 +1207,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-dtypes",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :dtypes)"],
     data = [
         ":dtypes",
@@ -1224,9 +1218,9 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-dsets",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :dsets)"],
     data = [
         ":dsets",
@@ -1234,10 +1228,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-select_io_dset",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :select_io_dset)"],
     data = [
         ":select_io_dset",
@@ -1245,10 +1239,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-chunk_info",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :chunk_info)"],
     data = [
         ":chunk_info",
@@ -1256,9 +1250,9 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-cmpd_dset",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :cmpd_dset)"],
     data = [
         ":cmpd_dset",
@@ -1266,10 +1260,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-mdset",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :mdset)"],
     data = [
         ":mdset",
@@ -1277,10 +1271,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-filter_fail",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :filter_fail)"],
     data = [
         ":filter_fail",
@@ -1288,10 +1282,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-extend",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :extend)"],
     data = [
         ":extend",
@@ -1299,10 +1293,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-direct_chunk",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :direct_chunk)"],
     data = [
         ":direct_chunk",
@@ -1310,10 +1304,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-external",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :external)"],
     data = [
         ":external",
@@ -1321,10 +1315,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-efc",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :efc)"],
     data = [
         ":efc",
@@ -1332,10 +1326,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-links",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :links)"],
     data = [
         ":links",
@@ -1343,10 +1337,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-unlink",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :unlink)"],
     data = [
         ":unlink",
@@ -1354,10 +1348,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-twriteorder",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :twriteorder)"],
     data = [
         ":twriteorder",
@@ -1365,10 +1359,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-big",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :big)"],
     data = [
         ":big",
@@ -1376,10 +1370,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-mtime",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :mtime)"],
     data = [
         ":mtime",
@@ -1387,10 +1381,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-fillval",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :fillval)"],
     data = [
         ":fillval",
@@ -1398,10 +1392,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-mount",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :mount)"],
     data = [
         ":mount",
@@ -1409,10 +1403,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-app_ref",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :app_ref)"],
     data = [
         ":app_ref",
@@ -1420,10 +1414,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-enum",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :enum)"],
     data = [
         ":enum",
@@ -1431,9 +1425,9 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-set_extent",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :set_extent)"],
     data = [
         ":set_extent",
@@ -1441,9 +1435,9 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-ttsafe",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :ttsafe)"],
     data = [
         ":ttsafe",
@@ -1451,10 +1445,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-enc_dec_plist",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :enc_dec_plist)"],
     data = [
         ":enc_dec_plist",
@@ -1462,10 +1456,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-enc_dec_plist_cross_platform",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :enc_dec_plist_cross_platform)"],
     data = [
         ":enc_dec_plist_cross_platform",
@@ -1473,10 +1467,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-getname",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :getname)"],
     data = [
         ":getname",
@@ -1484,10 +1478,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-vfd",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :vfd)"],
     data = [
         ":vfd",
@@ -1495,10 +1489,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-ntypes",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :ntypes)"],
     data = [
         ":ntypes",
@@ -1506,10 +1500,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-dangle",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :dangle)"],
     data = [
         ":dangle",
@@ -1517,10 +1511,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-dtransform",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :dtransform)"],
     data = [
         ":dtransform",
@@ -1528,10 +1522,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-cross_read",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :cross_read)"],
     data = [
         ":cross_read",
@@ -1539,10 +1533,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-freespace",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :freespace)"],
     data = [
         ":freespace",
@@ -1550,10 +1544,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-mf",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :mf)"],
     data = [
         ":mf",
@@ -1561,9 +1555,9 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-vds",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :vds)"],
     data = [
         ":vds",
@@ -1571,10 +1565,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-file_image",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :file_image)"],
     data = [
         ":file_image",
@@ -1582,10 +1576,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-unregister",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :unregister)"],
     data = [
         ":unregister",
@@ -1593,10 +1587,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-cache_logging",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :cache_logging)"],
     data = [
         ":cache_logging",
@@ -1604,10 +1598,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-cork",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :cork)"],
     data = [
         ":cork",
@@ -1615,10 +1609,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-swmr",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :swmr)"],
     data = [
         ":swmr",
@@ -1626,10 +1620,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-vol",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :vol)"],
     data = [
         ":vol",
@@ -1637,10 +1631,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-timer",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :timer)"],
     data = [
         ":timer",
@@ -1648,10 +1642,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-cmpd_dtransform",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :cmpd_dtransform)"],
     data = [
         ":cmpd_dtransform",
@@ -1659,10 +1653,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-event_set",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :event_set)"],
     data = [
         ":event_set",
@@ -1670,10 +1664,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-onion",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :onion)"],
     data = [
         ":onion",
@@ -1681,10 +1675,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-cache",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :cache)"],
     data = [
         ":cache",
@@ -1692,9 +1686,9 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-cache_image",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :cache_image)"],
     data = [
         ":cache_image",
@@ -1702,10 +1696,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-external_env",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :external_env)"],
     data = [
         ":external_env",
@@ -1716,10 +1710,10 @@ sh_test(
     },
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-vds_env",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :vds_env)"],
     data = [
         ":vds_env",
@@ -1730,10 +1724,10 @@ sh_test(
     },
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-flush1",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :flush1)"],
     data = [
         ":flush1",
@@ -1741,10 +1735,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-flush2",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = [
         "--before",
         "$(rlocationpath :flush1)",
@@ -1757,10 +1751,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-tcheck_version-major",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = [
         "--will-fail",
         "$(rlocationpath :tcheck_version)",
@@ -1772,10 +1766,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-tcheck_version-minor",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = [
         "--will-fail",
         "$(rlocationpath :tcheck_version)",
@@ -1787,10 +1781,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-tcheck_version-release",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = [
         "$(rlocationpath :tcheck_version)",
         "-tr",
@@ -1801,10 +1795,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-filenotclosed",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :filenotclosed)"],
     data = [
         ":filenotclosed",
@@ -1812,10 +1806,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-del_many_dense_attrs",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :del_many_dense_attrs)"],
     data = [
         ":del_many_dense_attrs",
@@ -1823,10 +1817,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-err_compat",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :err_compat)"],
     data = [
         ":err_compat",
@@ -1834,10 +1828,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-error_test",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :error_test)"],
     data = [
         ":error_test",
@@ -1848,10 +1842,10 @@ sh_test(
     },
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-tapi_version_default_v16",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :tapi_version_default_v16)"],
     data = [
         ":tapi_version_default_v16",
@@ -1859,10 +1853,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-tapi_version_default_v18",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :tapi_version_default_v18)"],
     data = [
         ":tapi_version_default_v18",
@@ -1870,10 +1864,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-tapi_version_default_v110",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :tapi_version_default_v110)"],
     data = [
         ":tapi_version_default_v110",
@@ -1881,10 +1875,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-tapi_version_default_v112",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :tapi_version_default_v112)"],
     data = [
         ":tapi_version_default_v112",
@@ -1892,10 +1886,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-tapi_version_default_v114",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :tapi_version_default_v114)"],
     data = [
         ":tapi_version_default_v114",
@@ -1903,10 +1897,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-tapi_version_default_v200",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :tapi_version_default_v200)"],
     data = [
         ":tapi_version_default_v200",
@@ -1914,10 +1908,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "H5TEST-links_env",
     size = "small",
-    srcs = [":run_test"],
+    srcs = [":run_test.c"],
     args = ["$(rlocationpath :links_env)"],
     data = [
         ":links_env",

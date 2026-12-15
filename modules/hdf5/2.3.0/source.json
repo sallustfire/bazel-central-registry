@@ -5,7 +5,7 @@
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
         "BUILD.bazel": "sha256-uHDpYQguKqEKXvdo5YuiSvSFIEgapN7dsAcETEr4r9E=",
-        "MODULE.bazel": "sha256-DjhReWMIc35E0DkloJLgWViE5LENSnp6KJYT1jWfFhw=",
+        "MODULE.bazel": "sha256-dNh0mTYQIGw5QyOO0IrJv4AqYKewm4LqMl4FoLWJEcA=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
         "autoconf/BUILD.bazel": "sha256-SUbSL76TWuc3wN505LHkV7FUNp53reS1+45cPLS8wVU=",
         "autoconf/LICENSE.cmake": "sha256-Gwxk67Je2oL/DVeX//kPF20raAtrh+Bf14vBAEiMe8U=",
@@ -42,19 +42,19 @@
         "bcr_test/MODULE.bazel": "sha256-zneq/2Gm/A6KsrwaNLo0jsvg0SQR+kdysqLNe8iHtvg=",
         "bcr_test/main.cc": "sha256-R5tiFDCryFanwHPQ0+3WvssSVcQryyFuLg0w4rSWpis=",
         "c++/src/BUILD.bazel": "sha256-Y2dHKI2JknifujkHQw8BspacFcFmyduPmJS5wKzfddE=",
-        "c++/test/BUILD.bazel": "sha256-N869EJ/25zQh058j0jbFIpqVY5VsWJ6CV/A2YVs4QJo=",
+        "c++/test/BUILD.bazel": "sha256-R8J7A0JXSZ+AQG7tAPCqc5ziRVfRCb4SvwFn+Dtmazo=",
         "case_check.bzl": "sha256-XmXbYBHmWblJnOW8Uw29ctq/h8hTo7dlW6vu0Pl4v38=",
         "config/BUILD.bazel": "sha256-NIWXPrZadKzfAhf90HcwRxsWtx+UtEvJS9aq8BdRTS8=",
         "hl/c++/src/BUILD.bazel": "sha256-+FL5PwIBDqxQceMXMAtId2jyJxCvwb2N+YlVCSVVwqQ=",
-        "hl/c++/test/BUILD.bazel": "sha256-II2280VKNAXOkpCKU+fRj8VMEmBhTsSIyj3yTEBGHKk=",
+        "hl/c++/test/BUILD.bazel": "sha256-9JrDwifoMXHW4xoTS2Q48CArFBcrM03JTVUzPXsGNes=",
         "hl/src/BUILD.bazel": "sha256-eNSp84xhMDBnOgBz3UJ033Zzl50AHBrJU/572JpwVD4=",
         "hl/src/LICENSE.bison": "sha256-3Xtb0EcyUPKWMM40UUy1m3qtx6RnSRJ8Pc+Ud88QHqc=",
-        "hl/test/BUILD.bazel": "sha256-aTakb7f3QTlQHA3IaFJHZjjp0c0rt7659NGbAPjo1As=",
+        "hl/test/BUILD.bazel": "sha256-1An4Rw7ACDTKnfl1LBHEhd9CruQQxLHfFvW+b2/wres=",
         "src/BUILD.bazel": "sha256-8MYc4q+WPjZ/nSxPyy2D4DolbFlL1e8dREQYL/3n9rI=",
         "src/LICENSE.cpp11-on-multicore": "sha256-H2kNpy2wHqNmPhc9Y7BE/FL5EFQ5CWYurB97F815YQE=",
         "src/LICENSE.nspr": "sha256-Pz2eACSxkhsGfW9/iN60pgy+enjnbGTj8df8O3ebnQQ=",
         "src/LICENSE.uthash": "sha256-tJZ73GwwEgwtnFl9UHIoD3SZ+Q3lahWl/0bncMVv/0U=",
-        "test/BUILD.bazel": "sha256-rXkhS1wtsDHZokIw9EGCHgPOUkhY0M8yAzb/BnZLFrc=",
-        "test/run_test.sh": "sha256-bU9VDtRYeoMfcoRHf/3UeU8Ue/6bM0ZACEKF/ciLA94="
+        "test/BUILD.bazel": "sha256-mt8N9wqTEh+uG4C7wL/inJJcRLsrIutXXPHef0/2JsU=",
+        "test/run_test.c": "sha256-S8Qj/wrphHKxrf656B6M/WGj/J67DdpK7VCcp+Q4ROs="
     }
 }

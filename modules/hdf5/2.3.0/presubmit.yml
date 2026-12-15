@@ -13,11 +13,6 @@ matrix:
     - 7.x
     # The floor, which 7.x floats past.
     - 7.4.0
-  # HDF5's tests read their input through a runfiles tree, which Windows does not lay out by default.
-  unix_platform:
-    - debian13
-    - ubuntu2404
-    - macos_arm64
 tasks:
   verify_targets:
     name: Verify build targets
@@ -27,7 +22,7 @@ tasks:
       - "@hdf5//..."
   run_tests:
     name: Run test targets
-    platform: ${{ unix_platform }}
+    platform: ${{ platform }}
     bazel: ${{ bazel }}
     test_targets:
       - "@hdf5//..."

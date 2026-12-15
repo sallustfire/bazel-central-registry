@@ -1,13 +1,13 @@
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("//:case_check.bzl", "case_check")
 
 # The high-level library's tests, as hl/test/CMakeLists.txt builds them and hl/test/CMakeTests.cmake runs them: one
-# test per CTest entry, under CTest's name, through the C tests' launcher (//test:run_test.sh). CTest runs them with
-# srcdir set to the directory it copies testfiles/ into; the launcher sets srcdir to this package in the runfiles, where
-# the testfiles below land. H5srcdir_str.h, which CMake renders here too, is read only by the test library, which has
-# its own.
+# test per CTest entry, under CTest's name, through the C tests' launcher (//test:run_test.c). CTest runs them with
+# srcdir set to the directory it copies testfiles/ into; the launcher copies the testfiles below into the test's working
+# directory and sets srcdir to it. H5srcdir_str.h, which CMake renders here too, is read only by the test library,
+# which has its own.
 
 # h5hltest.h, which every test here and the high-level C++ test include. Upstream finds it on the include path
 # (HDF5_HL_TST_DIR in hl/c++/test), and it includes the test library's h5test.h and the high-level library's
@@ -129,10 +129,10 @@ cc_binary(
 
 # HL_add_test: each runs in a working directory of its own, so HL_test-clear-objects and HL_test-clean-objects, which
 # only delete the files the tests write, have nothing to do.
-sh_test(
+cc_test(
     name = "HL_test_lite",
     size = "small",
-    srcs = ["//test:run_test"],
+    srcs = ["//test:run_test.c"],
     args = ["$(rlocationpath :hl_test_lite_bin)"],
     data = [
         ":hl_test_lite_bin",
@@ -140,10 +140,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "HL_test_image",
     size = "small",
-    srcs = ["//test:run_test"],
+    srcs = ["//test:run_test.c"],
     args = ["$(rlocationpath :hl_test_image_bin)"],
     data = [
         ":hl_test_image_bin",
@@ -151,10 +151,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "HL_test_file_image",
     size = "small",
-    srcs = ["//test:run_test"],
+    srcs = ["//test:run_test.c"],
     args = ["$(rlocationpath :hl_test_file_image_bin)"],
     data = [
         ":hl_test_file_image_bin",
@@ -162,10 +162,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "HL_test_table",
     size = "small",
-    srcs = ["//test:run_test"],
+    srcs = ["//test:run_test.c"],
     args = ["$(rlocationpath :hl_test_table_bin)"],
     data = [
         ":hl_test_table_bin",
@@ -173,10 +173,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "HL_test_ds",
     size = "small",
-    srcs = ["//test:run_test"],
+    srcs = ["//test:run_test.c"],
     args = ["$(rlocationpath :hl_test_ds_bin)"],
     data = [
         ":hl_test_ds_bin",
@@ -184,10 +184,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "HL_test_packet",
     size = "small",
-    srcs = ["//test:run_test"],
+    srcs = ["//test:run_test.c"],
     args = ["$(rlocationpath :hl_test_packet_bin)"],
     data = [
         ":hl_test_packet_bin",
@@ -195,10 +195,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "HL_test_ld",
     size = "small",
-    srcs = ["//test:run_test"],
+    srcs = ["//test:run_test.c"],
     args = ["$(rlocationpath :hl_test_ld_bin)"],
     data = [
         ":hl_test_ld_bin",
@@ -206,10 +206,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "HL_test_dset_append",
     size = "small",
-    srcs = ["//test:run_test"],
+    srcs = ["//test:run_test.c"],
     args = ["$(rlocationpath :hl_test_dset_append_bin)"],
     data = [
         ":hl_test_dset_append_bin",
@@ -217,10 +217,10 @@ sh_test(
     ],
 )
 
-sh_test(
+cc_test(
     name = "HL_test_h5do_compat",
     size = "small",
-    srcs = ["//test:run_test"],
+    srcs = ["//test:run_test.c"],
     args = ["$(rlocationpath :hl_test_h5do_compat_bin)"],
     data = [
         ":hl_test_h5do_compat_bin",
