@@ -65,7 +65,12 @@ filegroup(
         "dfilter.c",
         "dplugins.c",
         "dhttp.c",
-    ],
+    ] + select({
+        # Makefile.am and CMakeLists.txt add it where config.h defines REGEDIT.
+        "@rules_cc//cc/compiler:clang-cl": ["dreg.c"],
+        "@rules_cc//cc/compiler:msvc-cl": ["dreg.c"],
+        "//conditions:default": [],
+    }),
     visibility = ["//liblib:__pkg__"],
 )
 
