@@ -10,8 +10,8 @@ namespace rules_cc_autoconf {
 
 namespace {
 
-// The result-file reading of rules_cc_autoconf 0.39.0, kept literal so a
-// value renders here exactly as autoconf_hdr renders it:
+// The result-file reading of rules_cc_autoconf 0.28.0 to 0.39.0, kept
+// literal so a value renders here exactly as autoconf_hdr renders it:
 // CheckResult::from_json (autoconf/private/checker/check_result.cc) and
 // SourceGenerator::format_value_for_define and format_value_for_subst
 // (autoconf/private/resolver/source_generator.cc).

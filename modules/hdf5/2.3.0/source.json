@@ -5,7 +5,7 @@
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
         "BUILD.bazel": "sha256-wJIXJQppzsx0m2Hw38588bpFCsGmO3yAh3Uwhp5NiKA=",
-        "MODULE.bazel": "sha256-o78QcAF+j5fRSNxjtRh4hnFeVihqRJy09WBnHTQq0/c=",
+        "MODULE.bazel": "sha256-DjhReWMIc35E0DkloJLgWViE5LENSnp6KJYT1jWfFhw=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
         "autoconf/BUILD.bazel": "sha256-iIL1fvWpPZOJtrCVsOI2gwmFnMxFUwN5KaEkywi/ky4=",
         "autoconf/LICENSE.cmake": "sha256-Gwxk67Je2oL/DVeX//kPF20raAtrh+Bf14vBAEiMe8U=",
@@ -16,7 +16,7 @@
         "autoconf/private/cmake/configure.h": "sha256-ULpK3ZzmcYrJXrCcY7q9jIyT/ah7/O3SkmOYcsgT9Ks=",
         "autoconf/private/cmake/configure_test.cc": "sha256-zkRScG7cvwWZgUD3MzFjfvqlrQ6RBi29EhY/sGq1Gu0=",
         "autoconf/private/cmake/main.cc": "sha256-2W+vOicnCpWQqPNI2Hffy/GCONyto1K0XwzF/Mtcz2E=",
-        "autoconf/private/cmake/variables.cc": "sha256-iKNYl9vV3YF7eD9GSXT3ERm7MLabaJbpLAba43JpapY=",
+        "autoconf/private/cmake/variables.cc": "sha256-xKpKks/C3mLkDds48bc0qiB4P3TmAmFcIPJeTh3I/Sc=",
         "autoconf/private/cmake/variables.h": "sha256-ByqQYA1wl5AAl/OB+YQdn5RWQLRB8v+BWmQOc29c8U4=",
         "autoconf/private/cmake/variables_test.cc": "sha256-3/OZIbaFSO/6TYIcfXHZ8M21WBHKtoFty9zMQe5zd3w=",
         "autoconf/tests/cmake/BUILD.bazel": "sha256-k8ACPynFUyuNa8ipMWxKVpw2wd1kInJGGQ9TY0qlgoo=",
