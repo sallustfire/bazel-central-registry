@@ -1,0 +1,5 @@
+/* autoconf_package_info results: C string literals, unless unquoted. */
+#define PACKAGE_NAME_AS_IS @PACKAGE_NAME@
+#define PACKAGE_NAME "@PACKAGE_NAME@"
+#define PACKAGE_VERSION "${PACKAGE_VERSION}"
+#cmakedefine PACKAGE_STRING "@PACKAGE_STRING@"

@@ -1,0 +1,79 @@
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//:case_check.bzl", "case_check")
+
+# The C++ library's test, as c++/test/CMakeLists.txt builds it and c++/test/CMakeTests.cmake runs it: CPP_testhdf5,
+# through the C tests' launcher (//test:run_test.sh). H5srcdir_str.h, which CMake renders here too, is read only by the
+# test library, which has its own.
+
+# CPP_TEST_SOURCES, linked to the C++ library, the C library and the test library. The program takes a _bin suffix:
+# upstream's cpp_testhdf5 differs from its test's name, CPP_testhdf5, only by case, and where case is ignored (Windows,
+# and macOS by default) the program and the test would be one file.
+cc_binary(
+    name = "cpp_testhdf5_bin",
+    testonly = True,
+    srcs = [
+        "testhdf5.cpp",
+        "tarray.cpp",
+        "tattr.cpp",
+        "tcompound.cpp",
+        "tdspl.cpp",
+        "tfile.cpp",
+        "tfilter.cpp",
+        "th5s.cpp",
+        "titerate.cpp",
+        "tlinks.cpp",
+        "tobject.cpp",
+        "trefer.cpp",
+        "ttypes.cpp",
+        "tvlstr.cpp",
+        "dsets.cpp",
+        "h5cpputil.cpp",
+        "h5cpputil.h",
+    ],
+    # /EHsc and C++14 on MSVC and clang-cl, as for the C++ library (//c++/src:hdf5_cpp): h5test.h includes H5private.h,
+    # which includes complex.h, and at the toolchain's C++17 the Windows SDK's complex.h declares none of the types
+    # H5win32defs.h maps HDF5's complex types onto.
+    copts = select({
+        "//:windows_clang_cl": [
+            "/EHsc",
+            "/std:c++14",
+        ],
+        "//:windows_msvc": [
+            "/EHsc",
+            "/std:c++14",
+        ],
+        "//conditions:default": [],
+    }),
+    deps = [
+        "//c++/src:hdf5_cpp",
+        "//src:hdf5",
+        "//test:h5test",
+    ],
+)
+
+# th5s.cpp opens th5s.h5 through H5_get_srcdir_filename(), so as $srcdir/testfiles/th5s.h5. CMakeTests.cmake copies
+# this directory's th5s.h5 into the working directory, but CTest sets no srcdir for the test, so upstream reads the
+# test library's configured srcdir, test/, and its testfiles/th5s.h5, which has the same bytes. The launcher sets srcdir
+# to this package, so this directory's copy goes where the program looks.
+copy_file(
+    name = "th5s_h5",
+    testonly = True,
+    src = "th5s.h5",
+    out = "testfiles/th5s.h5",
+)
+
+sh_test(
+    name = "CPP_testhdf5",
+    size = "small",
+    srcs = ["//test:run_test"],
+    args = ["$(rlocationpath :cpp_testhdf5_bin)"],
+    data = [
+        ":cpp_testhdf5_bin",
+        ":th5s_h5",
+    ],
+)
+
+# Last, so that it sees every rule above.
+case_check()

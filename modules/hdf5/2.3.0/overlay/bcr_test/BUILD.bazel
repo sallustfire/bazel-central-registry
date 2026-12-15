@@ -1,0 +1,13 @@
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+cc_test(
+    name = "consumer_test",
+    size = "small",
+    srcs = ["main.cc"],
+    deps = [
+        "@hdf5",
+        "@hdf5//:hdf5_cpp",
+        "@hdf5//:hdf5_hl",
+        "@hdf5//:hdf5_hl_cpp",
+    ],
+)
