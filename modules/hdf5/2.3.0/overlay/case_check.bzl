@@ -3,7 +3,7 @@
 def case_check():
     """Fails the package if two of its rules' names, or the files they declare, differ only by case.
 
-    Windows' file systems ignore case, and macOS's do by default. A cc_binary and an sh_test named hl_test_ds and
+    Windows' file systems ignore case, and macOS's do by default. A cc_binary and a cc_test named hl_test_ds and
     HL_test_ds both write hl/test/HL_test_ds.exe on Windows, where Bazel 7.4.0 stops with an action conflict, and
     both land in the test's runfiles directory on macOS, where the sandbox fails with "File exists". Here the same pair
     fails as the package loads, on every platform. A trailing .exe is ignored, since Windows gives one to every

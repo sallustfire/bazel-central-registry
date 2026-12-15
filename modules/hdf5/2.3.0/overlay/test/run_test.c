@@ -14,7 +14,10 @@
  * macOS sees only the tree). Every file a program reads is a plain copy, never a runfiles symlink. */
 
 #if defined(_WIN32)
+/* Bazel's MSVC toolchain defines it on the command line already. */
+#ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS
+#endif
 #include <direct.h>
 #include <windows.h>
 #else

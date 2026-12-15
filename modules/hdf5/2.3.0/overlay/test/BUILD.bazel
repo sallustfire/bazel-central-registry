@@ -1359,9 +1359,12 @@ cc_test(
     ],
 )
 
+# Large: upstream gives big, like cache, its longest time limit (CTEST_VERY_LONG_TIMEOUT in test/CMakeTests.cmake). On
+# GitHub's Windows runners it finished twice in about a minute, and nine times got through only one to three of its
+# five rounds in that minute, so a whole run there can come near medium's five.
 cc_test(
     name = "H5TEST-big",
-    size = "small",
+    size = "large",
     srcs = [":run_test.c"],
     args = ["$(rlocationpath :big)"],
     data = [
@@ -1675,9 +1678,10 @@ cc_test(
     ],
 )
 
+# Medium, the default: upstream gives cache, like big, its longest time limit (CTEST_VERY_LONG_TIMEOUT in
+# test/CMakeTests.cmake). On GitHub's Windows runners it took 24 to 52 seconds, and was stopped at a minute twice.
 cc_test(
     name = "H5TEST-cache",
-    size = "small",
     srcs = [":run_test.c"],
     args = ["$(rlocationpath :cache)"],
     data = [

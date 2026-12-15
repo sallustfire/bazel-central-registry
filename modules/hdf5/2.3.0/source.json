@@ -19,7 +19,7 @@
         "autoconf/private/cmake/variables.cc": "sha256-xKpKks/C3mLkDds48bc0qiB4P3TmAmFcIPJeTh3I/Sc=",
         "autoconf/private/cmake/variables.h": "sha256-ByqQYA1wl5AAl/OB+YQdn5RWQLRB8v+BWmQOc29c8U4=",
         "autoconf/private/cmake/variables_test.cc": "sha256-3/OZIbaFSO/6TYIcfXHZ8M21WBHKtoFty9zMQe5zd3w=",
-        "autoconf/tests/cmake/BUILD.bazel": "sha256-Y8WR5Vve5LQCAw0zqnk9zBh6I3Gif1tLPn2V+8z+nJo=",
+        "autoconf/tests/cmake/BUILD.bazel": "sha256-oZuryvdDvpyG51CQ+5/OjKpnSXbW307XFhHD0E1efOs=",
         "autoconf/tests/cmake/cmake_mode_first.h": "sha256-hMfQVxjcnwGbpoHd3/eJcDJfOdBkudryt8SCtkMO7wQ=",
         "autoconf/tests/cmake/cmake_mode_second.h": "sha256-/xPZ9reLjMq/J1K0N44/JlsLjwjWgSNXTf6xrvr/CyU=",
         "autoconf/tests/cmake/cmake_mode_variable.c": "sha256-PayBKQlDbKRF6MA4DWUm1B12vpq+P2phEB30rnI94N4=",
@@ -43,7 +43,7 @@
         "bcr_test/main.cc": "sha256-R5tiFDCryFanwHPQ0+3WvssSVcQryyFuLg0w4rSWpis=",
         "c++/src/BUILD.bazel": "sha256-Y2dHKI2JknifujkHQw8BspacFcFmyduPmJS5wKzfddE=",
         "c++/test/BUILD.bazel": "sha256-R8J7A0JXSZ+AQG7tAPCqc5ziRVfRCb4SvwFn+Dtmazo=",
-        "case_check.bzl": "sha256-XmXbYBHmWblJnOW8Uw29ctq/h8hTo7dlW6vu0Pl4v38=",
+        "case_check.bzl": "sha256-FswVON5UCPfx7vseVhXL5mZZPmZcT3g0Uby5e0c5ny4=",
         "config/BUILD.bazel": "sha256-NIWXPrZadKzfAhf90HcwRxsWtx+UtEvJS9aq8BdRTS8=",
         "hl/c++/src/BUILD.bazel": "sha256-+FL5PwIBDqxQceMXMAtId2jyJxCvwb2N+YlVCSVVwqQ=",
         "hl/c++/test/BUILD.bazel": "sha256-9JrDwifoMXHW4xoTS2Q48CArFBcrM03JTVUzPXsGNes=",
@@ -54,7 +54,7 @@
         "src/LICENSE.cpp11-on-multicore": "sha256-H2kNpy2wHqNmPhc9Y7BE/FL5EFQ5CWYurB97F815YQE=",
         "src/LICENSE.nspr": "sha256-Pz2eACSxkhsGfW9/iN60pgy+enjnbGTj8df8O3ebnQQ=",
         "src/LICENSE.uthash": "sha256-tJZ73GwwEgwtnFl9UHIoD3SZ+Q3lahWl/0bncMVv/0U=",
-        "test/BUILD.bazel": "sha256-mt8N9wqTEh+uG4C7wL/inJJcRLsrIutXXPHef0/2JsU=",
-        "test/run_test.c": "sha256-S8Qj/wrphHKxrf656B6M/WGj/J67DdpK7VCcp+Q4ROs="
+        "test/BUILD.bazel": "sha256-sfIqgY6OZwkK8ZApIhw62xY1gzwYhsHA7IdOdkeUWNc=",
+        "test/run_test.c": "sha256-Z2rpNL+ES2txjutpDRvYXGxIuRRjLvNYP8sFzU8JyRo="
     }
 }
