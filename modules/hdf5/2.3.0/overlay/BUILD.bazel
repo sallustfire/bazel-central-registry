@@ -8,6 +8,10 @@ load("@rules_cc_autoconf//autoconf:autoconf_package_info.bzl", "autoconf_package
 load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 load("//autoconf:cmake_checks.bzl", "cmake_checks")
 
+# ConfigureChecks.cmake runs before config/flags/HDFCompilerFlags.cmake puts the C11 option in CMAKE_C_FLAGS, so the
+# checks here compile without the toolchain's default C standard (/std:c17 from rules_cc's MSVC toolchain).
+package(features = ["-default_c_std"])
+
 # HDF5's LICENSE since 2.0.0: SPDX's HDF5 entry and ScanCode's hdf5 key are the earlier text, which had HDF5's own
 # disclaimer where this one has BSD-3-Clause's, and neither matches this one.
 license_kind(

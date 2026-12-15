@@ -42,6 +42,12 @@ cc_library(
         # testhdf5.h and io_perf.c include it; upstream finds it on the test directory's include path.
         "testframe.h",
     ],
+    # ws2_32.lib on Windows, for h5test.c's WSAStartup and gethostname. On MinGW the C library's LINK_LIBS carries it.
+    linkopts = select({
+        "//:windows_clang_cl": ["ws2_32.lib"],
+        "//:windows_msvc": ["ws2_32.lib"],
+        "//conditions:default": [],
+    }),
     # H5_TEST_EXPRESS_LEVEL_DEFAULT is HDF_TEST_EXPRESS's default in CMakeTests.cmake. HDF5TestExpress in the
     # environment overrides it at run time.
     local_defines = ["H5_TEST_EXPRESS_LEVEL_DEFAULT=3"],

@@ -76,10 +76,17 @@ cc_library(
         "H5StrType.h",
         "H5VarLenType.h",
     ],
-    # /EHsc in CMAKE_CXX_FLAGS (config/flags/HDFCompilerCXXFlags.cmake) for MSVC and clang-cl.
+    # /EHsc in CMAKE_CXX_FLAGS (config/flags/HDFCompilerCXXFlags.cmake) for MSVC and clang-cl. CMAKE_CXX_STANDARD 11
+    # passes them no option, so upstream builds C++ there at their default, C++14.
     copts = select({
-        "//:windows_clang_cl": ["/EHsc"],
-        "//:windows_msvc": ["/EHsc"],
+        "//:windows_clang_cl": [
+            "/EHsc",
+            "/std:c++14",
+        ],
+        "//:windows_msvc": [
+            "/EHsc",
+            "/std:c++14",
+        ],
         "//conditions:default": [],
     }),
     # Upstream installs these headers into the C library's include directory.
