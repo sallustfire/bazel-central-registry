@@ -120,6 +120,28 @@ package_metadata(
     ],
 )
 
+# Hans Dietrich's XGetopt 1.2 dedicates itself to the public domain ("This software is released into
+# the public domain."), which ScanCode matches to its public-domain key and Debian records as
+# public-domain; its no-warranty sentences match no licence. Upstream changed both files (the
+# Windows command-line splitter, the export macro), so they carry netcdf-c's record too.
+license_kind(
+    name = "public_domain",
+    full_name = "Public Domain",
+    identifier = "LicenseRef-scancode-public-domain",
+)
+
+license(
+    name = "xgetopt_license",
+    kind = ":public_domain",
+)
+
+package_metadata(
+    name = "xgetopt_package_metadata",
+    attributes = [":xgetopt_license"],
+    purl = "pkg:generic/xgetopt@1.2",  # "XGetopt.cpp  Version 1.2" in XGetopt.c
+    visibility = ["//include:__pkg__"],
+)
+
 # libdispatch_la_SOURCES (Makefile.am), with byte-range access's source.
 filegroup(
     name = "libdispatch",
@@ -290,4 +312,16 @@ filegroup(
         ":utf8proc_package_metadata",
         "//:package_metadata",
     ],
+)
+
+# getopt() for Microsoft's compiler, which CMakeLists.txt compiles into each program under MSVC
+# (USE_X_GETOPT); //include:xgetopt builds it.
+filegroup(
+    name = "xgetopt_c",
+    srcs = ["XGetopt.c"],
+    applicable_licenses = [
+        ":xgetopt_package_metadata",
+        "//:package_metadata",
+    ],
+    visibility = ["//include:__pkg__"],
 )

@@ -45,6 +45,7 @@ cc_binary(
     deps = [
         "//:config",
         "//:lib_flags",
+        "//include:xgetopt",
         "//libdap4:internal_hdrs",
         "//liblib:netcdf",
     ],

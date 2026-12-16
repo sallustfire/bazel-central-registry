@@ -151,3 +151,50 @@ filegroup(
         "//:package_metadata",
     ],
 )
+
+filegroup(
+    name = "xgetopt_h",
+    srcs = ["XGetopt.h"],
+    applicable_licenses = [
+        "//libdispatch:xgetopt_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+# The programs' getopt() under Microsoft's compiler, as CMakeLists.txt gives them (USE_X_GETOPT, on
+# for MSVC): each includes XGetopt.h where _WIN32 is defined and __MINGW32__ isn't, so clang-cl
+# takes it too, and MinGW keeps its C library's getopt(). Elsewhere it is empty. XGetopt.c splits
+# the command line with netcdf-c's own list and buffer.
+cc_library(
+    name = "xgetopt",
+    srcs = select({
+        "@rules_cc//cc/compiler:clang-cl": ["//libdispatch:xgetopt_c"],
+        "@rules_cc//cc/compiler:msvc-cl": ["//libdispatch:xgetopt_c"],
+        "//conditions:default": [],
+    }),
+    hdrs = select({
+        "@rules_cc//cc/compiler:clang-cl": [":xgetopt_h"],
+        "@rules_cc//cc/compiler:msvc-cl": [":xgetopt_h"],
+        "//conditions:default": [],
+    }),
+    strip_include_prefix = "/include",
+    visibility = [
+        "//dap4_test:__pkg__",
+        "//ncdump:__pkg__",
+        "//ncgen:__pkg__",
+        "//ncgen3:__pkg__",
+        "//nczarr_test:__pkg__",
+        "//unit_test:__pkg__",
+    ],
+    deps = select({
+        "@rules_cc//cc/compiler:clang-cl": [
+            ":internal_hdrs",
+            "//liblib:netcdf",
+        ],
+        "@rules_cc//cc/compiler:msvc-cl": [
+            ":internal_hdrs",
+            "//liblib:netcdf",
+        ],
+        "//conditions:default": [],
+    }),
+)

@@ -117,6 +117,7 @@ cc_binary(
         "//:config",
         "//:lib_flags",
         "//include:internal_hdrs",
+        "//include:xgetopt",
         "//liblib:netcdf",
     ],
 )
@@ -129,6 +130,7 @@ cc_binary(
         "//:config",
         "//:lib_flags",
         "//include:internal_hdrs",
+        "//include:xgetopt",
         "//liblib:netcdf",
     ],
 )
