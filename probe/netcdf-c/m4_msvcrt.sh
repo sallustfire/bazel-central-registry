@@ -29,7 +29,8 @@
 # way: the converter's program (PROBE_USES_MSVCRT), native Windows alone, and the C runtime the
 # headers name (PROBE_HEADERS_UCRT), so a UCRT toolchain can be told from an msvcrt one.
 #
-# Writes into OUT: <variant>-setup.txt, <variant>-build.txt (--keep_going), <variant>-runtime.h,
+# Writes into OUT: <variant>-setup.txt, <variant>-build.txt (--keep_going), <variant>-outputs.txt
+# (where cquery puts the two targets' files, which the rest reads from), <variant>-runtime.h,
 # <variant>-results.txt (m4's USES_MSVCRT and its check, stdio-consolesafe's generated source's first
 # line, m4's smoke run), and <variant>-verdict.txt, one line. Exits 0 when the build ran, whatever
 # its result; the caller judges (the check variant must link and agree with runtime.h).
@@ -95,12 +96,21 @@ cd "$D"
 brc=0
 # shellcheck disable=SC2086
 $BZL build --keep_going --output_groups=+autoconf_results @m4//:m4 //:runtime_h > "$OUT/$V-build.txt" 2>&1 || brc=$?
-BIN="$($BZL info bazel-bin 2>/dev/null | tr -d '\r' || true)"
+# Where the two targets' outputs are, as cquery names them under the build's own configuration:
+# bazel info bazel-bin names none under the llvm module's platforms (the mingw rows).
+EXR="$($BZL info execution_root 2>/dev/null | tr -d '\r' || true)"
+# shellcheck disable=SC2086
+$BZL cquery --output=files '@m4//:m4 + //:runtime_h' > "$OUT/$V-outputs.txt" 2>/dev/null || true
+RHREL="$(tr -d '\r' < "$OUT/$V-outputs.txt" | grep -E '(^|/)runtime\.h$' | head -1 || true)"
+M4REL="$(tr -d '\r' < "$OUT/$V-outputs.txt" | grep -E '/external/m4[+~]/src/m4(\.exe)?$' | head -1 || true)"
+if [ -n "$RHREL" ]; then BIN="$EXR/${RHREL%/runtime.h}"; else BIN="$($BZL info bazel-bin 2>/dev/null | tr -d '\r' || true)"; fi
 RH="$BIN/runtime.h"
 if [ -f "$RH" ]; then tr -d '\r' < "$RH" > "$OUT/$V-runtime.h"; else echo "/* runtime.h: not rendered */" > "$OUT/$V-runtime.h"; fi
 # m4's repository folder: m4+ from Bazel 8, m4~ on 7.
 MR=""
-for c in "$BIN/external/m4+" "$BIN/external/m4~"; do [ -d "$c" ] && MR="$c" && break; done
+for c in "${M4REL:+$EXR/${M4REL%/src/m4*}}" "$BIN/external/m4+" "$BIN/external/m4~"; do
+  if [ -n "$c" ] && [ -d "$c" ]; then MR="$c"; break; fi
+done
 val() { # val FILE: the "value" of a check's result file, or "none"
   if [ -f "$1" ]; then tr -d '\r\n ' < "$1" | sed -n 's/.*"value":\([^,}]*\).*/\1/p'; else echo none; fi
 }
