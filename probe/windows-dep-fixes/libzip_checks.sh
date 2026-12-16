@@ -15,8 +15,13 @@
 #   library links, advapi32 on Windows. HAVE_GETSECURITYINFO must read "set" under MSVC, as CMake's.
 #
 # Steps, in two fresh consumers wired for KIND by toolchain.sh (with its libzip lines for MinGW):
-# 1. @libzip//:config of libzip 1.12.1, copied to OUT/config-released.h.
-# 2. @libzip//:config of libzip 1.12.1.bcr.1, copied to OUT/config-drafted.h.
+# 1. @libzip//:config of libzip 1.12.1, copied to OUT/config-released.h. 1.12.1 names
+#    rules_cc_autoconf 0.15.0, whose own checker tool doesn't compile on a MinGW execution platform
+#    (file_util.h opens files with std::ofstream(std::wstring), which only Microsoft's standard
+#    library has). So this consumer also asks for rules_cc_autoconf AUTOCONF_FLOOR, the draft's
+#    floor, on every kind: the two headers then differ only by libzip's own checks.
+# 2. @libzip//:config of libzip 1.12.1.bcr.1, copied to OUT/config-drafted.h. Its graph must
+#    resolve rules_cc_autoconf to exactly AUTOCONF_FLOOR, so the draft's own floor is what ran.
 # 3. libzip_checks.py gen: a CMake project of upstream's function and symbol checks, from the
 #    CMakeLists.txt in libzip's archive as Bazel fetched it, configured with CMake (CMAKE_VERSION)
 #    and the row's compiler: cl.exe from vcvars64.bat (msvc), MSYS2's GCC (mingw-gcc), the hermetic
@@ -44,14 +49,19 @@ NAMES=(HAVE__SNPRINTF HAVE__SNPRINTF_S HAVE__SNWPRINTF_S HAVE__STRICMP HAVE_LOCA
 MUST=(); for n in "${NAMES[@]}"; do MUST+=(--must "$n"); done
 mkdir -p "$OUT"
 
+AUTOCONF_FLOOR=0.26.0
 render() {
-  local variant=$1 version=$2 T="$OUT/tree-$1" rc=0 f
+  local variant=$1 version=$2 T="$OUT/tree-$1" rc=0 f g
   mkdir -p "$T"
   {
     echo 'module(name = "libzip_checks")'
     echo
     echo "bazel_dep(name = \"libzip\", version = \"$version\")"
     echo "bazel_dep(name = \"rules_cc\", version = \"0.2.9\")"
+    if [ "$variant" = released ]; then
+      echo "# libzip_checks.sh: 1.12.1's rules_cc_autoconf 0.15.0 doesn't build on a MinGW host; the draft's floor."
+      echo "bazel_dep(name = \"rules_cc_autoconf\", version = \"$AUTOCONF_FLOOR\")"
+    fi
   } > "$T/MODULE.bazel"
   {
     echo 'load("@rules_cc//cc:cc_binary.bzl", "cc_binary")'
@@ -72,7 +82,13 @@ render() {
   [ -f "$T/$f" ] || { echo "::error::no output file for @libzip//:config ('$f')"; return 1; }
   tr -d '\r' < "$T/$f" > "$OUT/config-$variant.h"
   # shellcheck disable=SC2086
-  echo "libzip ($variant): $( (cd "$T" && $BZL mod graph 2>/dev/null) | tr -d '\r' | grep -oE '(libzip|rules_cc_autoconf)@[^ ]+' | sort -u | tr '\n' ' ')"
+  # shellcheck disable=SC2086
+  g="$( (cd "$T" && $BZL mod graph 2>/dev/null) | tr -d '\r' | grep -oE '(libzip|rules_cc_autoconf)@[^ ]+' | sort -u | tr '\n' ' ')"
+  echo "libzip ($variant): $g"
+  case " $g" in
+    *" rules_cc_autoconf@$AUTOCONF_FLOOR "*) ;;
+    *) echo "::error::libzip $version's graph does not resolve rules_cc_autoconf to $AUTOCONF_FLOOR: $g"; return 1 ;;
+  esac
 }
 
 render released 1.12.1

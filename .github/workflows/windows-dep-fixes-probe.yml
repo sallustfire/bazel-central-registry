@@ -15,6 +15,10 @@
 #   - msvc (windows-latest, Bazel's default cl.exe toolchain): every Bazel track the entry's
 #     presubmit names for windows, pinned: 7.x as 7.7.3, 8.x as 8.9.0, 9.x as 9.3.3, rolling as
 #     ROLLING_BAZEL. A task runs only where its platform and bazel lists cover the row.
+#   - libzip's floor: its MODULE.bazel says bazel_compatibility >=7.4.0 (rules_cc_autoconf calls
+#     attr.string_keyed_label_dict, which 7.3.2 and earlier lack), so one msvc row and one mingw-gcc
+#     row run 7.4.0 itself. 7.4.0 is in the 7.x track, so the msvc row runs the presubmit's Bazel 7
+#     Windows task; the mingw-gcc row, as every MinGW row, runs every task that names windows.
 #   - mingw-gcc (Bazel's own MinGW-w64 GCC toolchain, MSYS2's GCC) and mingw (the llvm module's
 #     hermetic clang and lld, which loads from Bazel 8.5.0 on), on 9.3.3 and 10.0.0rc4. The
 #     registry's CI never runs MinGW, so these rows run every task that names windows, on releases
@@ -31,7 +35,7 @@
 #   planted faults (libzip_checks.sh). Under MSVC, HAVE_GETSECURITYINFO must read "set" in
 #   1.12.1.bcr.1's header, as CMake's check_function_exists() finds it.
 #
-# It runs only on a push to the branch ci-probe/libzip-libxml2-boringssl-windows, uses no secret,
+# It runs only on a push to the branch ci-probe/libzip-libxml2-boringssl-windows-r2, uses no secret,
 # and its token can only read. Its actions from outside are GitHub's own setup-python and
 # upload-artifact, pinned by commit.
 name: libzip, libxml2 and BoringSSL drafts on Windows (MSVC, MinGW GCC, LLVM MinGW)
@@ -39,7 +43,7 @@ name: libzip, libxml2 and BoringSSL drafts on Windows (MSVC, MinGW GCC, LLVM Min
 on:
   push:
     branches:
-      - "ci-probe/libzip-libxml2-boringssl-windows"
+      - "ci-probe/libzip-libxml2-boringssl-windows-r2"
 
 permissions:
   contents: read
@@ -53,8 +57,8 @@ env:
   BASE_COMMIT: 5cac50d8fc0da96450c4f8ce7a719b9552d21e13
   # Each drafted version's branch on this fork, and its head, pinned. To re-pin, change both here
   # and merge the new head into this branch.
-  LIBZIP_BRANCH: libzip-1.12.1.bcr.1
-  LIBZIP_COMMIT: 4cba3255f5f1bf964bcc0a67e3233ab0d9e65fb1
+  LIBZIP_BRANCH: libzip-1.12.1.bcr.1-r2
+  LIBZIP_COMMIT: 7a13b042740813f16a13f83ddfd84cf536c0ca9a
   LIBXML2_BRANCH: libxml2-2.15.4.bcr.1
   LIBXML2_COMMIT: 0b7c8cb847d9391c5a737577cd1232e2718d1713
   BORINGSSL_BRANCH: boringssl-0.20260616.0.bcr.1-mingw-threads
@@ -93,9 +97,11 @@ jobs:
         # its bssl tool, which calls Winsock, links only with -lws2_32 (a separate fault, not one
         # of the drafted fixes; the bssl-without-winsock step shows it).
         include:
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "7.4.0" }
           - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "7.7.3" }
           - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "8.9.0" }
           - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "9.3.3" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "7.4.0" }
           - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "9.3.3" }
           - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "10.0.0rc4" }
           - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw, platform: windows, runner: windows-latest, bazel: "9.3.3" }
