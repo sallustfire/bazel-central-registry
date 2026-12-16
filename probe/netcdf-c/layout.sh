@@ -16,7 +16,7 @@ P="$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1])).get("st
 [ -n "$P" ] || { echo "::error::layout.sh: $2/source.json has no strip_prefix"; exit 2; }
 T="$3.extract"
 rm -rf "$T"; mkdir -p "$T"
-tar -xzf "$1" -C "$T"
+tar -xzf - -C "$T" < "$1"
 [ -d "$T/$P" ] || { echo "::error::layout.sh: $(basename "$1") has no $P folder"; exit 2; }
 mv "$T/$P" "$3"
 rm -rf "$T"

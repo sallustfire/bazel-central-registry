@@ -44,7 +44,7 @@ KIND=$1; TARBALL=$2; DEPS=$3; OUT=$4
 [ ! -e "$OUT" ] || { echo "::error::cmake_ref.sh: $OUT exists already"; exit 2; }
 [ -f "$DEPS/include/H5pubconf.h" ] || { echo "::error::no HDF5 under $DEPS (hdf5_dep.sh)"; exit 1; }
 mkdir -p "$OUT/extract"
-tar -xzf "$TARBALL" -C "$OUT/extract"
+tar -xzf - -C "$OUT/extract" < "$TARBALL"
 [ -f "$OUT/extract/netcdf-c-4.10.1/CMakeLists.txt" ] || { echo "::error::no netcdf-c-4.10.1/CMakeLists.txt in $TARBALL"; exit 1; }
 mv "$OUT/extract/netcdf-c-4.10.1" "$OUT/src"
 cmake_tools
