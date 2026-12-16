@@ -1,5 +1,6 @@
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("//:windows_tests.bzl", "NOT_WINDOWS")
 
 # check_PROGRAMS (Makefile.am) of NETCDF_ENABLE_DAP, which read testdata3/ through file:// URLs.
 
@@ -10,6 +11,8 @@ cc_binary(
         "t_dap3a.c",
         "t_srcdir.h",
     ],
+    # ncdap_test/CMakeLists.txt registers its test only IF(NOT WIN32).
+    target_compatible_with = NOT_WINDOWS,
     deps = [
         "//:lib_flags",
         "//:private_config",
@@ -24,6 +27,8 @@ cc_binary(
         "t_srcdir.h",
         "test_cvt.c",
     ],
+    # ncdap_test/CMakeLists.txt registers its test only IF(NOT WIN32).
+    target_compatible_with = NOT_WINDOWS,
     deps = [
         "//:lib_flags",
         "//:private_config",
@@ -38,6 +43,8 @@ cc_binary(
         "t_srcdir.h",
         "test_vara.c",
     ],
+    # ncdap_test/CMakeLists.txt registers its test only IF(NOT WIN32).
+    target_compatible_with = NOT_WINDOWS,
     deps = [
         "//:config",
         "//:lib_flags",

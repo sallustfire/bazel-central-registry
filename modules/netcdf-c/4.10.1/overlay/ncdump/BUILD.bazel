@@ -1,5 +1,6 @@
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("//:windows_tests.bzl", "NOT_MINGW", "NOT_WINDOWS")
 
 # bin_PROGRAMS (Makefile.am): ncdump, nccopy, and with HDF5 and DAP, nc4print and ocprint.
 
@@ -584,6 +585,8 @@ cc_binary(
         "//:config_h",
         "//:test_common_sh",
     ],
+    # Neither of upstream's Windows builds runs it: CMake's "NOT MSVC AND NOT MINGW", Makefile.am's "if !ISMINGW".
+    target_compatible_with = NOT_WINDOWS,
 )
 
 cc_binary(
@@ -826,6 +829,8 @@ cc_binary(
         "//:test_common_sh",
         "//ncgen",
     ],
+    # Makefile.am's "if !ISMINGW" leaves it out for MinGW; CMake runs it for Microsoft's compiler.
+    target_compatible_with = NOT_MINGW,
 )
 
 cc_binary(
@@ -851,6 +856,8 @@ cc_binary(
         "//:test_common_sh",
         "//ncgen",
     ],
+    # Makefile.am's "if !ISMINGW" leaves it out for MinGW; CMake runs it for Microsoft's compiler.
+    target_compatible_with = NOT_MINGW,
 )
 
 cc_binary(
@@ -968,6 +975,8 @@ cc_binary(
         "//:test_common_sh",
         "//ncgen",
     ],
+    # Makefile.am's "if !ISMINGW" leaves it out for MinGW; CMake runs it for Microsoft's compiler.
+    target_compatible_with = NOT_MINGW,
 )
 
 cc_binary(
@@ -1422,6 +1431,8 @@ cc_binary(
         "//ncgen",
         "//ncgen:test_files",
     ],
+    # Neither of upstream's Windows builds runs it: CMake's "NOT MSVC AND NOT MINGW", Makefile.am's "if !ISMINGW".
+    target_compatible_with = NOT_WINDOWS,
 )
 
 cc_binary(
@@ -1531,6 +1542,8 @@ cc_binary(
         "//ncgen",
         "//ncgen:test_files",
     ],
+    # Makefile.am's "if !ISMINGW" leaves it out for MinGW; CMake runs it for Microsoft's compiler.
+    target_compatible_with = NOT_MINGW,
 )
 
 cc_binary(
@@ -1622,6 +1635,8 @@ cc_binary(
         "//ncgen",
         "//ncgen:test_files",
     ],
+    # Makefile.am's "if !ISMINGW" leaves it out for MinGW; CMake runs it for Microsoft's compiler.
+    target_compatible_with = NOT_MINGW,
 )
 
 cc_binary(
@@ -1769,6 +1784,8 @@ cc_binary(
         "//ncgen",
         "//ncgen:test_files",
     ],
+    # CMake's "NOT MSVC AND NOT MINGW" leaves it out on Windows.
+    target_compatible_with = NOT_WINDOWS,
 )
 
 cc_binary(
@@ -1794,6 +1811,8 @@ cc_binary(
         "//:test_common_sh",
         "//ncgen",
     ],
+    # Makefile.am's "if !ISMINGW" leaves it out for MinGW; CMake runs it for Microsoft's compiler.
+    target_compatible_with = NOT_MINGW,
 )
 
 cc_binary(
@@ -1848,6 +1867,8 @@ cc_binary(
         "//ncgen",
         "//ncgen:test_files",
     ],
+    # Neither of upstream's Windows builds runs it: CMake's "NOT MSVC AND NOT MINGW", Makefile.am's "if !ISMINGW".
+    target_compatible_with = NOT_WINDOWS,
 )
 
 filegroup(

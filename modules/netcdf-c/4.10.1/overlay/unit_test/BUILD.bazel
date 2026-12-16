@@ -1,5 +1,6 @@
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("//:windows_tests.bzl", "NOT_WINDOWS")
 
 # check_PROGRAMS (Makefile.am) that TESTS runs, directly or through run_pathcvt.sh.
 
@@ -7,6 +8,8 @@ cc_binary(
     name = "tst_nclist",
     testonly = True,
     srcs = ["tst_nclist.c"],
+    # unit_test/CMakeLists.txt registers its test only IF(NOT WIN32).
+    target_compatible_with = NOT_WINDOWS,
     deps = [
         "//:config",
         "//:lib_flags",
@@ -31,6 +34,8 @@ cc_binary(
     name = "tst_nc4internal",
     testonly = True,
     srcs = ["tst_nc4internal.c"],
+    # unit_test/CMakeLists.txt registers its test only IF(NOT WIN32).
+    target_compatible_with = NOT_WINDOWS,
     deps = [
         "//:config",
         "//:lib_flags",

@@ -2,6 +2,7 @@ load("@package_metadata//licenses/rules:license.bzl", "license")
 load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("//:windows_tests.bzl", "NOT_WINDOWS")
 
 license(
     name = "utf8_test_license",
@@ -89,6 +90,8 @@ cc_binary(
     name = "tst_utf8_validate",
     testonly = True,
     srcs = [":tst_utf8_validate_c"],
+    # nc_test/CMakeLists.txt registers its test only IF(NOT WIN32).
+    target_compatible_with = NOT_WINDOWS,
     deps = [
         "//:lib_flags",
         "//:private_config",

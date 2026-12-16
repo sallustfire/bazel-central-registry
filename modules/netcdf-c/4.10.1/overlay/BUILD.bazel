@@ -692,19 +692,20 @@ cc_library(
     ],
 )
 
-# Microsoft's compilers on Windows, which test_config's select() takes over @platforms//os:windows.
+# Microsoft's compilers on Windows, which test_config's select() and windows_tests.bzl's NOT_MINGW
+# take over @platforms//os:windows.
 config_setting(
     name = "windows_clang_cl",
     constraint_values = ["@platforms//os:windows"],
     flag_values = {"@rules_cc//cc/compiler:compiler": "clang-cl"},
-    visibility = ["//visibility:private"],
+    visibility = ["//ncdump:__pkg__"],
 )
 
 config_setting(
     name = "windows_msvc_cl",
     constraint_values = ["@platforms//os:windows"],
     flag_values = {"@rules_cc//cc/compiler:compiler": "msvc-cl"},
-    visibility = ["//visibility:private"],
+    visibility = ["//ncdump:__pkg__"],
 )
 
 # configure's values that the test scripts read, in test_common.sh, which they all source, and

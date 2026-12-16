@@ -1,5 +1,6 @@
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("//:windows_tests.bzl", "NOT_WINDOWS")
 
 # nczarr_test compiles these as its own tests (Makefile.am's BUILT_SOURCES).
 exports_files(
@@ -256,6 +257,8 @@ cc_binary(
     name = "tst_interops5",
     testonly = True,
     srcs = ["tst_interops5.c"],
+    # nc_test4/CMakeLists.txt registers its test only IF(NOT WIN32).
+    target_compatible_with = NOT_WINDOWS,
     deps = [
         "//:lib_flags",
         "//:private_config",
@@ -503,6 +506,9 @@ cc_binary(
     name = "tst_camrun",
     testonly = True,
     srcs = ["tst_camrun.c"],
+    # nc_test4/CMakeLists.txt registers its test only IF(NOT WIN32); tst_camrun.c includes unistd.h,
+    # which Microsoft's C library lacks.
+    target_compatible_with = NOT_WINDOWS,
     deps = [
         "//:lib_flags",
         "//:private_config",
