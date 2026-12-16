@@ -1,0 +1,10 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+cc_library(
+    name = "test_util",
+    srcs = ["test_util.cc"],
+    hdrs = ["test_util.hh"],
+    # Upstream's sources include it from the folder that holds this repository.
+    include_prefix = "abscab-cpp/test_util",
+    visibility = ["//:__subpackages__"],
+)

@@ -1,0 +1,18 @@
+{
+    "homepage": "https://github.com/jonathanschilling/abscab-cpp",
+    "maintainers": [
+        {
+            "email": "sallustfire@gmail.com",
+            "github": "sallustfire",
+            "github_user_id": 565618,
+            "name": "Connor McEntee"
+        }
+    ],
+    "repository": [
+        "github:jonathanschilling/abscab-cpp"
+    ],
+    "versions": [
+        "1.0.4-20261101-0027dd9"
+    ],
+    "yanked_versions": {}
+}

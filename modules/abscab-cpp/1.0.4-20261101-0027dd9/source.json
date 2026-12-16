@@ -1,0 +1,21 @@
+{
+    "integrity": "sha256-3TNWoY9amZx/d/r2k39b23IZycKGiTGOoEsNKX2ro+Y=",
+    "strip_prefix": "abscab-cpp-0027dd97325621dd6d7d7245b148be9347e03870",
+    "url": "https://github.com/jonathanschilling/abscab-cpp/archive/0027dd97325621dd6d7d7245b148be9347e03870.tar.gz",
+    "overlay": {
+        ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
+        "BUILD.bazel": "sha256-DujM5soa7fty2DfGOZJGk0EqFdMSPiJ9g9gJfTg+jIM=",
+        "MODULE.bazel": "sha256-GUwoXT8V+/op1VfL3p6/mH+FVBM91Pn5nY8ImEsKsio=",
+        "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
+        "abscab/BUILD.bazel": "sha256-tYIvw0A3hCbNlgrdL0uZSJUVs3mTgeogCEYsp9yAJoQ=",
+        "bcr_test/BUILD.bazel": "sha256-yRkzGlSqgENHpwt8DHJISTYNU5RvYB8aFxv5NBMN6M4=",
+        "bcr_test/MODULE.bazel": "sha256-8ZjyFy8+MUhWLyh4IifTzROOAq8un07REChyoIVMdnM=",
+        "bcr_test/consumer_test.cc": "sha256-tr4nw5IW71T2qAmKnCxGskXZI9Jk+NAVoTqlpyxdd2Q=",
+        "test_util/BUILD.bazel": "sha256-gDefq3SWMMqFyU3htPhwX7lzNv4KsN/PAMgRy6Mn+8M="
+    },
+    "patches": {
+        "0001-zero-magnetic-field-in-test.patch": "sha256-DSD2XRXxEpLfvgPCjGv8+AF2VfozASX4vaPAGmEjGw0=",
+        "0002-test-data-through-runfiles.patch": "sha256-85nXMKGcecos0cpmdY9qWC4hTZcsWSgRH01fXcJYE08="
+    },
+    "patch_strip": 1
+}
