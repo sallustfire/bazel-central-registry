@@ -27,8 +27,11 @@
 #   nothing. mingw_gcc.sh adds a bazel_dep on platforms at PLATFORMS_VERSION where the tree has none,
 #   which the caller gives as the version the row's graph resolves anyway.
 #
+# - m4 (ci-probe/netcdf-c-4.10.1-mingw-gcc-m4-msvcrt only): consumer, root and test, of every kind,
+#   get m4_override.sh's single_version_override of m4 1.4.21.bcr.8, unless M4_OVERRIDE is 0.
+#
 # Reads W (the probe's work folder: W/probe holds this file's neighbours) and PIN_REGISTRY, and for
-# mingw-gcc PLATFORMS_VERSION, from the environment.
+# mingw-gcc PLATFORMS_VERSION, from the environment; M4_OVERRIDE, when set.
 set -eu
 [ $# = 3 ] || { echo "usage: toolchain.sh KIND ROLE DIR"; exit 2; }
 KIND=$1; ROLE=$2; D=$3
@@ -61,5 +64,11 @@ fi
 } >> "$D/.bazelrc"
 if [ "$KIND" = mingw-gcc ]; then
   bash "$W/probe/mingw_gcc.sh" wire "$D" "${PLATFORMS_VERSION:?PLATFORMS_VERSION is not set}"
+fi
+# This branch's addition (ci-probe/netcdf-c-4.10.1-mingw-gcc-m4-msvcrt): every root module, of every
+# kind, gets m4 1.4.21.bcr.8 with its USES_MSVCRT from a check compiled for the target
+# (m4_override.sh), unless M4_OVERRIDE is 0 (m4_msvcrt.sh's released variant).
+if [ "${M4_OVERRIDE:-1}" != 0 ]; then
+  bash "$W/probe/m4_override.sh" "$D" > /dev/null
 fi
 echo "toolchain.sh: $KIND, $ROLE: $D"

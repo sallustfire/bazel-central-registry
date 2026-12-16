@@ -1,0 +1,61 @@
+# The m4 job's consumer (m4_msvcrt.sh): beside its bazel_dep on m4, three checks of its own,
+# compiled for the row's target as rules_cc_autoconf compiles m4's:
+# - PROBE_USES_MSVCRT: the program rules_cc_autoconf's converter emits for gnulib's USES_MSVCRT
+#   with the fix (m4-uses-msvcrt-check.patch carries the same one into m4): native Windows and
+#   _UCRT undefined, with no #include, as gnulib-comp.m4's AC_EGREP_CPP program has none;
+# - PROBE_NATIVE_WINDOWS: native Windows alone (_WIN32 and not __CYGWIN__);
+# - PROBE_HEADERS_UCRT: the C runtime the headers name: _UCRT once <stdio.h> is in (mingw-w64's
+#   _mingw.h defines it for a UCRT build), so a UCRT toolchain can be told from an msvcrt one.
+load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks", "utils")
+
+autoconf(
+    name = "runtime",
+    checks = [
+        checks.AC_TRY_COMPILE(
+            name = "_probe_uses_msvcrt",
+            code = utils.AC_LANG_PROGRAM(
+                [
+                    "#if !(defined _WIN32 && !defined __CYGWIN__) || defined _UCRT",
+                    "#error \"not native Windows with the old msvcrt\"",
+                    "#endif",
+                ],
+                [],
+            ),
+            define = "PROBE_USES_MSVCRT",
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "_probe_native_windows",
+            code = utils.AC_LANG_PROGRAM(
+                [
+                    "#if !(defined _WIN32 && !defined __CYGWIN__)",
+                    "#error \"not native Windows\"",
+                    "#endif",
+                ],
+                [],
+            ),
+            define = "PROBE_NATIVE_WINDOWS",
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "_probe_headers_ucrt",
+            code = utils.AC_LANG_PROGRAM(
+                [
+                    "#include <stdio.h>",
+                    "#ifndef _UCRT",
+                    "#error \"the headers name no UCRT\"",
+                    "#endif",
+                ],
+                [],
+            ),
+            define = "PROBE_HEADERS_UCRT",
+        ),
+    ],
+)
+
+autoconf_hdr(
+    name = "runtime_h",
+    out = "runtime.h",
+    template = "runtime.h.in",
+    deps = [":runtime"],
+)

@@ -58,6 +58,7 @@ on:
       - "ci-probe/netcdf-c-4.10.1-r*"
       - "ci-probe/netcdf-c-4.10.1-early-windows"
       - "ci-probe/netcdf-c-4.10.1-mingw-gcc-autoconf-env"
+      - "ci-probe/netcdf-c-4.10.1-mingw-gcc-m4-msvcrt"
 
 permissions:
   contents: read
@@ -161,6 +162,9 @@ jobs:
   config:
     name: ${{ matrix.kind }}, Bazel ${{ matrix.bazel }}, against upstream's ${{ matrix.build }}
     needs: source
+    # Off on ci-probe/netcdf-c-4.10.1-mingw-gcc-m4-msvcrt: its run is about m4, which the config
+    # headers don't build (their MinGW GCC rows ran on ci-probe/netcdf-c-4.10.1-mingw-gcc-autoconf-env).
+    if: ${{ false }}
     runs-on: windows-latest
     timeout-minutes: 120
     strategy:
@@ -427,6 +431,8 @@ jobs:
   # output are in the log. cc1.exe is also started directly, with and without the folder on PATH.
   autoconf_env:
     name: rules_cc_autoconf's checks under MinGW GCC, Bazel ${{ matrix.bazel }}
+    # Off on ci-probe/netcdf-c-4.10.1-mingw-gcc-m4-msvcrt: run 49696035486 settled it.
+    if: ${{ false }}
     runs-on: windows-latest
     timeout-minutes: 90
     strategy:
@@ -534,6 +540,166 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  # This branch's own job (ci-probe/netcdf-c-4.10.1-mingw-gcc-m4-msvcrt): m4 1.4.21.bcr.8, the build
+  # tool netcdf-c's libsrc needs, built in a fresh consumer with each Windows toolchain, as released
+  # (USES_MSVCRT from a select() on the compiler) and with m4-uses-msvcrt-check.patch (USES_MSVCRT
+  # from a check compiled for the target, as rules_cc_autoconf's converter emits it with the fix on
+  # sallustfire/rules_cc_autoconf's fix/convert-msvcrt-build-time-check). m4_msvcrt.sh says why.
+  # On the mingw-gcc rows, gnulib's own test (its AC_EGREP_CPP program, preprocessed) is also run
+  # with MSYS2's MINGW64 GCC (the old msvcrt) and its UCRT64 GCC, beside the check's program, so the
+  # check's answer can be held against configure's on both C runtimes.
+  m4_msvcrt:
+    name: m4 with a build-time USES_MSVCRT check, ${{ matrix.kind }}, Bazel ${{ matrix.bazel }}
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { kind: mingw-gcc, bazel: floor }
+          - { kind: mingw-gcc, bazel: "9.3.3" }
+          - { kind: mingw-gcc, bazel: "10.0.0rc4" }
+          - { kind: msvc, bazel: "9.3.3" }
+          # clang-cl: Visual Studio's own LLVM; 10.0.0rc4's graph brings a rules_cc that reads its
+          # version (the xz probe's notes on ci-probe/xz-5.8.5-r4).
+          - { kind: clang-cl, bazel: "10.0.0rc4" }
+          # mingw: the llvm module's hermetic clang (from Bazel 8.5.0).
+          - { kind: mingw, bazel: "9.3.3" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      KIND: ${{ matrix.kind }}
+      PLATFORMS_VERSION: "1.0.0"
+      RULES_CC_VERSION: "0.2.9"
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 16 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$NETCDF_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$NETCDF_MODULE_BRANCH: $MOD (pinned: $NETCDF_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$NETCDF_REGISTRY_COMMIT" ] || { echo "::error::$NETCDF_MODULE_BRANCH is at $MOD, not the pinned $NETCDF_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$NETCDF_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $NETCDF_REGISTRY_COMMIT (within 16 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$NETCDF_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/netcdf-c/|\.github/workflows/netcdf-c-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/netcdf-c "$W/probe"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$NETCDF_REGISTRY_COMMIT" >> "$GITHUB_ENV"
+
+      - name: The toolchain and the Bazel release
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          V="${{ matrix.bazel }}"
+          [ "$V" != floor ] || V="$NETCDF_FLOOR_BAZEL"
+          export USE_BAZEL_VERSION="$V"
+          echo "USE_BAZEL_VERSION=$V" >> "$GITHUB_ENV"
+          if [ -x /c/msys64/usr/bin/bash.exe ]; then SH='C:\msys64\usr\bin\bash.exe'; else SH='C:\Program Files\Git\usr\bin\bash.exe'; fi
+          [ "$KIND" != mingw-gcc ] || [ "$SH" = 'C:\msys64\usr\bin\bash.exe' ] || { echo "::error::no MSYS2 at C:\\msys64: Bazel's MinGW toolchain needs it"; exit 1; }
+          echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+          export BAZEL_SH="$SH"
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+          VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+          VS="$("$VSWHERE" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | tr -d '\r')"
+          if [ "$KIND" = msvc ] || [ "$KIND" = clang-cl ]; then
+            test -n "$VS" || { echo "::error::No Visual Studio with the C++ x64 tools found"; exit 1; }
+            echo "BAZEL_VC=$VS\\VC" >> "$GITHUB_ENV"
+            echo "Visual Studio: $VS"
+          fi
+          {
+            echo "### m4 1.4.21.bcr.8 with each USES_MSVCRT, $KIND, Bazel $V"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$KIND" = clang-cl ]; then
+            # Bazel's clang-cl toolchain takes clang-cl.exe, lld-link.exe and llvm-lib.exe from
+            # BAZEL_LLVM: Visual Studio's own LLVM, for x64 hosts, VC\Tools\Llvm\x64.
+            LLVM="$VS\\VC\\Tools\\Llvm\\x64"
+            U="$(cygpath -u "$LLVM")"
+            for t in clang-cl lld-link llvm-lib; do
+              test -x "$U/bin/$t.exe" || { echo "::error::Visual Studio's LLVM has no $t.exe in $LLVM\\bin"; exit 1; }
+            done
+            CV="$("$U/bin/clang-cl.exe" --version | tr -d '\r' | sed -n 1p)"
+            echo "BAZEL_LLVM=$LLVM" >> "$GITHUB_ENV"
+            echo "clang-cl: $CV ($LLVM)"
+            echo "- clang-cl: $CV, Visual Studio's" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$KIND" = mingw-gcc ]; then
+            bash "$W/probe/mingw_gcc.sh" install
+          fi
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+
+      # gnulib's own test, as configure runs it: its AC_EGREP_CPP program (gnulib-comp.m4 of m4
+      # 1.4.21, lines 1861-1864, no #include), preprocessed, "Special" found => USES_MSVCRT=1; and
+      # the check's program, compiled (-fsyntax-only), beside it. With MSYS2's MINGW64 GCC (the old
+      # msvcrt, the toolchain's) and its UCRT64 GCC, installed for this step alone; and, for each,
+      # whether <stdio.h> brings _UCRT, the C runtime its headers name.
+      - name: gnulib's own test against the check's program, MSYS2's MINGW64 and UCRT64 GCC
+        if: ${{ matrix.kind == 'mingw-gcc' }}
+        run: |
+          MSYS=/c/msys64/usr/bin/bash.exe
+          ok=0
+          for i in 1 2 3; do
+            if env CHERE_INVOKING=1 MSYSTEM=MSYS "$MSYS" -lc 'pacman -S --noconfirm --needed --noprogressbar mingw-w64-ucrt-x86_64-gcc'; then ok=1; break; fi
+            echo "pacman failed (try $i of 3)"; sleep 20
+          done
+          [ "$ok" = 1 ] || { echo "::error::pacman could not install mingw-w64-ucrt-x86_64-gcc"; exit 1; }
+          T="$W/gnulib-test"; mkdir -p "$T"
+          printf '\n  #ifndef _UCRT\n   Special\n  #endif\n        \n' > "$T/egrep.c"
+          printf '#if !(defined _WIN32 && !defined __CYGWIN__) || defined _UCRT\n#error "not native Windows with the old msvcrt"\n#endif\n\nint main(void) {\n    \n    return 0;\n}\n' > "$T/check.c"
+          printf '#include <stdio.h>\n#ifndef _UCRT\n#error "the headers name no UCRT"\n#endif\nint main(void) { return 0; }\n' > "$T/headers.c"
+          bad=0
+          for env in mingw64 ucrt64; do
+            B="/c/msys64/$env/bin"
+            G="$B/gcc.exe"
+            V="$(PATH="$B:$PATH" "$G" --version | tr -d '\r' | sed -n 1p)"
+            PATH="$B:$PATH" "$G" -E "$T/egrep.c" > "$T/egrep-$env.i"
+            if tr -d '\r' < "$T/egrep-$env.i" | grep Special > /dev/null; then E=1; else E=0; fi
+            if PATH="$B:$PATH" "$G" -fsyntax-only "$T/check.c" 2>/dev/null; then C=1; else C=0; fi
+            if PATH="$B:$PATH" "$G" -fsyntax-only "$T/headers.c" 2>/dev/null; then H=UCRT; else H=msvcrt; fi
+            U="$(printf '' | PATH="$B:$PATH" "$G" -dM -E -x c - | tr -d '\r' | grep -E '^#define _UCRT\b' || echo 'not predefined')"
+            L="MSYS2 $env GCC ($V): headers name $H; _UCRT before any header: $U; gnulib's test (configure) USES_MSVCRT=$E; the check's program USES_MSVCRT=$C"
+            echo "$L" | tee -a "$T/verdict.txt"
+            echo "- $L" >> "$GITHUB_STEP_SUMMARY"
+            [ "$E" = "$C" ] || { echo "::error::$env: the check's program ($C) and gnulib's test ($E) disagree"; bad=1; }
+          done
+          exit $bad
+
+      - name: m4 as released, then with the check (m4_msvcrt.sh)
+        run: |
+          bad=0
+          for v in released check; do
+            rc=0; bash "$W/probe/m4_msvcrt.sh" "$KIND" "$v" "$W/m4" || rc=$?
+            echo "::group::$v"; tr -d '\r' < "$W/m4/$v-setup.txt"; tr -d '\r' < "$W/m4/$v-build.txt" | tail -300; echo "== results"; cat "$W/m4/$v-results.txt"; echo "== runtime.h"; cat "$W/m4/$v-runtime.h"; echo "::endgroup::"
+            echo "- $(cat "$W/m4/$v-verdict.txt" 2>/dev/null || echo "$v: m4_msvcrt.sh exit $rc")" >> "$GITHUB_STEP_SUMMARY"
+            [ "$rc" = 0 ] || bad=1
+          done
+          # The row fails if, with the check, m4 does not link and run, or m4's USES_MSVCRT is not
+          # the answer of the same program compiled in the consumer.
+          R="$W/m4/check-results.txt"
+          grep -q '^m4: links and runs' "$R" || { echo "::error::with the check, m4: $(grep '^m4:' "$R")"; bad=1; }
+          S="$(sed -n 's/^m4 USES_MSVCRT: //p' "$R")"; P="$(sed -n 's/^runtime.h: PROBE_USES_MSVCRT=\([^ ]*\).*/\1/p' "$R")"
+          [ "$S" = "$P" ] || { echo "::error::m4's USES_MSVCRT ($S) is not the consumer's own check ($P)"; bad=1; }
+          exit $bad
+
+      - name: Keep the probe's output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: m4-msvcrt-${{ matrix.kind }}-${{ matrix.bazel }}
+          path: |
+            ${{ env.W }}/m4/
+            ${{ env.W }}/gnulib-test/
+          if-no-files-found: warn
+          retention-days: 30
+
   module:
     name: ${{ matrix.system }} (${{ matrix.kind }}), Bazel ${{ matrix.bazel }}, the module built and its tests run
     needs: source
@@ -547,7 +713,9 @@ jobs:
         # no floor row; the MinGW floor is mingw-gcc's, as in the config job. Bazel 10's newest release
         # candidate when this was written: 10.0.0rc4. linux_x86_64 is the control row.
         include:
-          # This branch's run: the MinGW GCC rows alone, with --keep_going (below).
+          # This branch's run: the MinGW GCC rows alone, with --keep_going (below), and m4 with its
+          # USES_MSVCRT from a build-time check (toolchain.sh, m4_override.sh); the floor too.
+          - { system: windows_mingw, kind: mingw-gcc, runner: windows-latest, arch: x86_64, bazel: floor }
           - { system: windows_mingw, kind: mingw-gcc, runner: windows-latest, arch: x86_64, bazel: "9.3.3" }
           - { system: windows_mingw, kind: mingw-gcc, runner: windows-latest, arch: x86_64, bazel: "10.0.0rc4" }
     defaults:
