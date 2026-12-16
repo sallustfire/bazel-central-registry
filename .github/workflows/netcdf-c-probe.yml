@@ -225,7 +225,17 @@ jobs:
           echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
           export BAZEL_SH="$SH"
           # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
-          echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+          # But MinGW GCC before Bazel 9 (no repository contents cache) swaps a header's relative path
+          # for its resolved absolute one whenever that is shorter, and Bazel's include check then fails
+          # the compile (zstd, BoringSSL). An output base of 64 characters keeps every path relative
+          # (BoringSSL needs 54 or more) and stays within Windows path limits (96 broke them).
+          ROOT="$(cygpath -m "$RUNNER_TEMP")/b"
+          if [ "$KIND" = mingw-gcc ] && [ "${V%%.*}" -lt 9 ]; then
+            ROOT="$(cygpath -m "$RUNNER_TEMP")/mingw-gcc-output-root"
+            ROOT="$ROOT$(printf '%0*d' $((55 - ${#ROOT})) 0)"   # + "/" + Bazel's 8 characters = 64
+          fi
+          echo "Output root: $ROOT"
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$ROOT" >> "$GITHUB_ENV"
           if [ "$KIND" = msvc ]; then
             VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
             VS="$("$VSWHERE" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | tr -d '\r')"
@@ -499,7 +509,17 @@ jobs:
             echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
             export BAZEL_SH="$SH"
             # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
-            echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+            # But MinGW GCC before Bazel 9 (no repository contents cache) swaps a header's relative path
+            # for its resolved absolute one whenever that is shorter, and Bazel's include check then fails
+            # the compile (zstd, BoringSSL). An output base of 64 characters keeps every path relative
+            # (BoringSSL needs 54 or more) and stays within Windows path limits (96 broke them).
+            ROOT="$(cygpath -m "$RUNNER_TEMP")/b"
+            if [ "$KIND" = mingw-gcc ] && [ "${V%%.*}" -lt 9 ]; then
+              ROOT="$(cygpath -m "$RUNNER_TEMP")/mingw-gcc-output-root"
+              ROOT="$ROOT$(printf '%0*d' $((55 - ${#ROOT})) 0)"   # + "/" + Bazel's 8 characters = 64
+            fi
+            echo "Output root: $ROOT"
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$ROOT" >> "$GITHUB_ENV"
             if [ "$KIND" = msvc ]; then
               VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
               VS="$("$VSWHERE" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | tr -d '\r')"
