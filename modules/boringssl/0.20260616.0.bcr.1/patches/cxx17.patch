@@ -1,6 +1,6 @@
 --- util/util.bzl
 +++ util/util.bzl
-@@ -69,12 +69,13 @@
+@@ -69,10 +69,16 @@
      "//conditions:default": [],
  })
  
@@ -12,10 +12,11 @@
 +# set it for BoringSSL's own sources, as CMakeLists.txt does. Code that includes
 +# BoringSSL's headers keeps its own C++ version.
  boringssl_cxxopts = select({
--    "@platforms//os:windows": [],
--    "//conditions:default": gcc_cxxopts,
-+    "@platforms//os:windows": ["/std:c++17"],
-+    "//conditions:default": ["-std=c++17"] + gcc_cxxopts,
++    # MinGW's clang and GCC take the GNU spelling.
++    "@rules_cc//cc/compiler:clang-cl": ["/std:c++17"],
++    "@rules_cc//cc/compiler:msvc-cl": ["/std:c++17"],
++    "//conditions:default": ["-std=c++17"],
++}) + select({
+     "@platforms//os:windows": [],
+     "//conditions:default": gcc_cxxopts,
  })
- 
- # We specify the C version because Bazel projects often do not remember to
