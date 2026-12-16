@@ -38,7 +38,8 @@
 #   presubmit tasks the way the registry's CI does (presubmit.py reads presubmit.yml, so tasks added
 #   later run too): every task under tasks: in a fresh consumer that names only netcdf-c (today
 #   verify_targets, building @netcdf-c//..., and run_tests, testing @netcdf-c//...), and every
-#   bcr_test_module task in a tree laid out afresh from the tarball and the entry (layout.sh).
+#   bcr_test_module task in a tree laid out afresh from the tarball and the entry, its patches
+#   applied (layout.sh).
 #   presubmit.yml keeps to Linux for now, so its platform fields are printed and not applied: these
 #   rows are how Windows gets its first look. Its bazel fields are applied: a task runs on a row
 #   only when its bazel list covers the row's release, as the registry's CI would run it. So the
@@ -72,7 +73,7 @@ env:
   # head (hdf5-2.3.0-r9, edcb32dc). It goes up as the new branch netcdf-c-4.10.1-r2, which must be
   # at this commit, and this branch on it, before a push. To re-pin, change the commit, and the
   # branch if the draft goes up under a new name. Each fetch reaches 16 commits deep, which reaches
-  # the base below the draft's eleven commits, and the pin below this branch's nine.
+  # the base below the draft's eleven commits, and the pin below this branch's ten.
   NETCDF_MODULE_BRANCH: netcdf-c-4.10.1-r2
   NETCDF_REGISTRY_COMMIT: e57b0e07d5e09a31bc6b812aed73390aa43318bc
   # The hash gate's scope check: nothing outside modules/netcdf-c/ changed since this commit, the
@@ -647,8 +648,8 @@ jobs:
           python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock "$PIN_REGISTRY/" hdf5/2.3.0
 
       # Every bcr_test_module task of the presubmit (today run_tests, testing //... in bcr_test), each
-      # in a tree laid out afresh from the checked tarball and the entry, with the row's toolchain
-      # lines, when its bazel list covers this row's release. netcdf-c is the root module when
+      # in a tree laid out afresh from the checked tarball and the entry (patches applied), with the
+      # row's toolchain lines, when its bazel list covers this row's release. netcdf-c is the root module when
       # module_path is empty; otherwise the test module is, and reads netcdf-c's tree through its own
       # local_path_override. Whenever the tarball step passed: no other step's failure skips it.
       - name: The presubmit's bcr_test_module tasks
