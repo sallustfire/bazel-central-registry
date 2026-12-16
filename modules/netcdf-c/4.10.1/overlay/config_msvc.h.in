@@ -54,3 +54,4 @@ are set when opening a binary file on Windows. */
 
 /* Define if we have filelengthi64. */
 #undef HAVE_FILE_LENGTH_I64
+#undef YY_NO_UNISTD_H

@@ -207,6 +207,14 @@ autoconf(
         "@rules_cc//cc/compiler:clang-cl": [checks.AC_CHECK_FUNC("_filelengthi64", define = "HAVE_FILE_LENGTH_I64")],
         "@rules_cc//cc/compiler:msvc-cl": [checks.AC_CHECK_FUNC("_filelengthi64", define = "HAVE_FILE_LENGTH_I64")],
         "//conditions:default": [],
+    }) + select({
+        # CMakeLists.txt defines it where unistd.h is missing, and the lexers ncgen and ncgen3
+        # include (ncgenl.c, through config.h) then leave unistd.h out; configure's template has no
+        # slot for it, so config_msvc.h.in carries config.h.cmake.in's. The answer is the
+        # unistd.h probe above, run against the target's own compiler.
+        "@rules_cc//cc/compiler:clang-cl": [checks.AC_DEFINE("YY_NO_UNISTD_H", 1, requires = ["!HAVE_UNISTD_H"])],
+        "@rules_cc//cc/compiler:msvc-cl": [checks.AC_DEFINE("YY_NO_UNISTD_H", 1, requires = ["!HAVE_UNISTD_H"])],
+        "//conditions:default": [],
     }) + [
         checks.AC_TRY_COMPILE(
             name = "havemapanon",
@@ -581,8 +589,8 @@ autoconf(
 
 # config.h.cmake.in, the template of upstream's CMake build, opens with a block for Microsoft's
 # compiler that config.h.in lacks. config_msvc.h.in is config.h.in's first line, that block verbatim
-# (guarded by _MSC_VER itself), and config.h.cmake.in's HAVE_FILE_LENGTH_I64 slot as an #undef. Both
-# copies of config.h take it, or the sources that include each would disagree on off_t.
+# (guarded by _MSC_VER itself), and config.h.cmake.in's HAVE_FILE_LENGTH_I64 and YY_NO_UNISTD_H slots as
+# #undefs. Both copies of config.h take it, or the sources that include each would disagree on off_t.
 _MSVC_BLOCK = select({
     "@rules_cc//cc/compiler:clang-cl": {
         "/* config.h.in.  Generated from configure.ac by autoheader.  */": "config_msvc.h.in",
