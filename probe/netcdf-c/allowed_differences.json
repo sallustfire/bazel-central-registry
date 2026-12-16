@@ -123,6 +123,15 @@
       "why": "CMake always puts its install prefix's plugin folder (default C:/Program Files/netCDF) before %ALLUSERSPROFILE%'s; configure gives the latter alone, and the module keeps configure's value, as its MSVC commit says: a Bazel build installs nothing under a prefix. HDF5_PLUGIN_PATH overrides both at run time."
     },
     {
+      "builds": ["configure"],
+      "kinds": ["mingw-gcc", "mingw"],
+      "headers": ["config.h"],
+      "names": ["NETCDF_PLUGIN_SEARCH_PATH"],
+      "ref": "=\"/mingw64/hdf5/lib/plugin;C:/ProgramData/hdf5/lib/plugin\"",
+      "render": "=\"C:/ProgramData/hdf5/lib/plugin\"",
+      "why": "MSYS2's MINGW64 shell runs configure with its /etc/config.site, which sets prefix to /mingw64 (config.log: 'default prefix set to /mingw64'), so configure puts that prefix's plugin folder before %ALLUSERSPROFILE%'s (configure.ac, table row 2). Without a prefix configure gives the latter alone, and the module keeps that value, as for CMake's rows: a Bazel build installs nothing under a prefix. HDF5_PLUGIN_PATH overrides both at run time."
+    },
+    {
       "builds": ["cmake"],
       "headers": ["config.h"],
       "names": ["S3TESTBUCKET"],
