@@ -1,0 +1,118 @@
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -135,6 +135,31 @@
+     template = "config.h.in",
+ )
+ 
++# Upstream's CMakeLists.txt checks nine of these names with
++# check_symbol_exists(), not check_function_exists(): the name must be a macro
++# in the header, or declared there with an address that links. Those checks
++# run CMake's own program (Modules/CheckSymbolExists.cmake), with upstream's
++# CMAKE_REQUIRED_DEFINITIONS as its first line. AC_CHECK_FUNC's default
++# program links a bare call with no header, so outside Microsoft's compiler it
++# misses a function that the C runtime defines only inline in its headers, as
++# mingw-w64's UCRT headers do for _snprintf_s, _snwprintf_s and localtime_s.
++_CHECK_SYMBOL_EXISTS = """\
++#define __STDC_WANT_LIB_EXT1__ 1
++/* */
++#include <{header}>
++
++int main(int argc, char** argv)
++{{
++  (void)argv;
++#ifndef {symbol}
++  return ((int*)(&{symbol}))[argc];
++#else
++  (void)argc;
++  return 0;
++#endif
++}}
++"""
++
+ autoconf(
+     name = "config_checks",
+     checks = [
+@@ -181,14 +206,26 @@
+         ),
+         checks.AC_CHECK_FUNC(
+             "_snprintf",
++            code = _CHECK_SYMBOL_EXISTS.format(
++                header = "stdio.h",
++                symbol = "_snprintf",
++            ),
+             define = "HAVE__SNPRINTF",
+         ),
+         checks.AC_CHECK_FUNC(
+             "_snprintf_s",
++            code = _CHECK_SYMBOL_EXISTS.format(
++                header = "stdio.h",
++                symbol = "_snprintf_s",
++            ),
+             define = "HAVE__SNPRINTF_S",
+         ),
+         checks.AC_CHECK_FUNC(
+             "_snwprintf_s",
++            code = _CHECK_SYMBOL_EXISTS.format(
++                header = "stdio.h",
++                symbol = "_snwprintf_s",
++            ),
+             define = "HAVE__SNWPRINTF_S",
+         ),
+         checks.AC_CHECK_FUNC(
+@@ -197,6 +234,10 @@
+         ),
+         checks.AC_CHECK_FUNC(
+             "_stricmp",
++            code = _CHECK_SYMBOL_EXISTS.format(
++                header = "string.h",
++                symbol = "_stricmp",
++            ),
+             define = "HAVE__STRICMP",
+         ),
+         checks.AC_CHECK_FUNC(
+@@ -253,10 +294,18 @@
+         ),
+         checks.AC_CHECK_FUNC(
+             "localtime_r",
++            code = _CHECK_SYMBOL_EXISTS.format(
++                header = "time.h",
++                symbol = "localtime_r",
++            ),
+             define = "HAVE_LOCALTIME_R",
+         ),
+         checks.AC_CHECK_FUNC(
+             "localtime_s",
++            code = _CHECK_SYMBOL_EXISTS.format(
++                header = "time.h",
++                symbol = "localtime_s",
++            ),
+             define = "HAVE_LOCALTIME_S",
+         ),
+         checks.AC_CHECK_FUNC(
+@@ -273,14 +322,26 @@
+         ),
+         checks.AC_CHECK_FUNC(
+             "snprintf",
++            code = _CHECK_SYMBOL_EXISTS.format(
++                header = "stdio.h",
++                symbol = "snprintf",
++            ),
+             define = "HAVE_SNPRINTF",
+         ),
+         checks.AC_CHECK_FUNC(
+             "snprintf_s",
++            code = _CHECK_SYMBOL_EXISTS.format(
++                header = "stdio.h",
++                symbol = "snprintf_s",
++            ),
+             define = "HAVE_SNPRINTF_S",
+         ),
+         checks.AC_CHECK_FUNC(
+             "strcasecmp",
++            code = _CHECK_SYMBOL_EXISTS.format(
++                header = "strings.h",
++                symbol = "strcasecmp",
++            ),
+             define = "HAVE_STRCASECMP",
+         ),
+         checks.AC_CHECK_FUNC(

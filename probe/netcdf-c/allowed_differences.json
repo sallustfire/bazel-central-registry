@@ -1,0 +1,177 @@
+{
+  "comment": "The differences config_diff.py allows between upstream's own configured headers and the module's Bazel render, each with its reason. Anything else fails the row. builds: configure (upstream's configure; same templates as the module, compared line for line) or cmake (upstream's CMake; config.h from config.h.cmake.in, compared by the macros a source sees). kinds: the rows' toolchains (gnu, mingw-gcc, mingw, msvc); an entry without kinds holds for every kind. ref and render: 'defined', 'undefined', 'any' or '=VALUE' (the value after its trailing comment is dropped). The values marked rehearsed were measured on Linux x86_64 on 2026-12-15 with this probe's own scripts (configure_ref.sh and cmake_ref.sh with the module's switches, HDF5 2.3.0 from hdf5_dep.sh); the Windows ones are expected, not yet seen.",
+  "first_line": {
+    "builds": ["configure"],
+    "lines": {
+      "config.h": "/* config.h.  Generated from config.h.in by configure.  */"
+    },
+    "why": "config.status stamps config.h with this line above the template's own first line; rules_cc_autoconf writes the template's lines only. No macro changes."
+  },
+  "trailing_spaces": {
+    "builds": ["configure", "cmake"],
+    "headers": ["netcdf_dispatch.h"],
+    "why": "netcdf_dispatch.h.in has four spaces on an otherwise blank line (line 234), which rules_cc_autoconf drops. No token changes."
+  },
+  "unread": {
+    "builds": ["configure", "cmake"],
+    "headers": ["config.h"],
+    "why": "the module translates only the checks whose answers some source reads (overlay BUILD.bazel names those it leaves out: libgen.h, atexit, mktemp, random, fileno, fsync, strncasecmp, struct timespec, size_t, ssize_t's size, _off64_t, the H5Literate, H5Pset_deflate and MPI probes, and the like); a macro that no source, generated-C m4 file or HDF5 header names changes no compile. Rehearsed: 26 such defines on MinGW, 27 on Linux arm64, 28 on Linux x86_64 against configure, as the earlier cross-build comparison found."
+  },
+  "fallbacks": [
+    {
+      "builds": ["cmake"],
+      "names": ["SIZEOF_UCHAR", "SIZEOF_UNSIGNED_CHAR"],
+      "why": "libsrc/ncx.m4 (and the ncx.c it generates) takes SIZEOF_UCHAR, else SIZEOF_UNSIGNED_CHAR; config.h.cmake.in names the first, config.h.in the second (when the C library has no uchar)."
+    },
+    {
+      "builds": ["cmake"],
+      "names": ["SIZEOF_USHORT", "SIZEOF_UNSIGNED_SHORT_INT", "SIZEOF_UNSIGNED_SHORT"],
+      "why": "libsrc/ncx.m4 takes SIZEOF_USHORT, else SIZEOF_UNSIGNED_SHORT_INT, else SIZEOF_UNSIGNED_SHORT; the two templates fill different ones."
+    },
+    {
+      "builds": ["cmake"],
+      "names": ["SIZEOF_UINT", "SIZEOF_UNSIGNED_INT"],
+      "why": "libsrc/ncx.m4 takes SIZEOF_UINT, else SIZEOF_UNSIGNED_INT; config.h.in fills the second only where the C library has no uint, CMake both."
+    },
+    {
+      "builds": ["cmake"],
+      "names": ["SIZEOF_LONGLONG", "SIZEOF_LONG_LONG"],
+      "why": "libsrc/ncx.m4 takes SIZEOF_LONGLONG, else SIZEOF_LONG_LONG; config.h.in has no SIZEOF_LONGLONG slot."
+    },
+    {
+      "builds": ["cmake"],
+      "names": ["SIZEOF_ULONGLONG", "SIZEOF_UNSIGNED_LONG_LONG"],
+      "why": "libsrc/ncx.m4 takes SIZEOF_ULONGLONG, else SIZEOF_UNSIGNED_LONG_LONG; config.h.in has no SIZEOF_ULONGLONG slot."
+    }
+  ],
+  "msvc_block_lines": [
+    {
+      "kinds": ["msvc"],
+      "cmake": "/* #define HAVE_WINSOCK2_H",
+      "render": "/* #cmakedefine HAVE_WINSOCK2_H",
+      "why": "upstream's template has '#cmakedefine HAVE_WINSOCK2_H' inside a comment; CMake still rewrites it (winsock2.h is found under MSVC) and the comment stays open to its '*/' two lines on, so _WINSOCKAPI_ stays undefined in both. The module copies the template's text (config_msvc.h.in). Rehearsed on Linux with HAVE_WINSOCK2_H preset: CMake writes this line."
+    }
+  ],
+  "slots": [
+    {
+      "builds": ["configure"],
+      "kinds": ["mingw-gcc", "mingw"],
+      "headers": ["config.h"],
+      "names": ["REGEDIT"],
+      "ref": "=1",
+      "render": "undefined",
+      "why": "configure.ac sets ISMSYS, and so REGEDIT, when the build shell has MSYSTEM set, as MSYS2's shells do: a fact of the build shell, not of the target. CMake's MinGW build (REGEDIT only under MSVC) and a configure run from another shell leave it unset, and so does the module, so libdispatch/dreg.c (the Windows registry reader) is not built for MinGW."
+    },
+    {
+      "builds": ["cmake"],
+      "headers": ["config.h"],
+      "names": ["H5_USE_16_API"],
+      "ref": "undefined",
+      "render": "=1",
+      "why": "upstream's two builds differ on every system (rehearsed): configure defines it whenever HDF5 is on (configure.ac), CMake never sets its slot. The module follows configure, as on every platform (the overlay marks it HAZARD: HDF5's H5version.h reads it)."
+    },
+    {
+      "builds": ["cmake"],
+      "headers": ["config.h"],
+      "names": ["HAVE_INTTYPES_H"],
+      "ref": "defined",
+      "render": "undefined",
+      "why": "upstream's two builds differ (rehearsed): configure's checks never define it (configure writes it unset on Linux too), CMake checks inttypes.h. The module follows configure; libhdf5/nc4hdf.c, libsrc/ncx.c and libdispatch/nccurl_setup.h only include <inttypes.h> under it."
+    },
+    {
+      "builds": ["cmake"],
+      "kinds": ["gnu"],
+      "headers": ["config.h"],
+      "names": ["HAVE_MMAP"],
+      "ref": "undefined",
+      "render": "=1",
+      "why": "config.h.cmake.in has no HAVE_MMAP slot (CMake uses its check only to turn mmap off); configure defines it where mmap exists, and the module follows configure (rehearsed). Windows has no mmap, so no Windows row sees this."
+    },
+    {
+      "builds": ["cmake"],
+      "kinds": ["gnu"],
+      "headers": ["config.h"],
+      "names": ["HAVE_STRUCT_STAT_ST_BLKSIZE"],
+      "ref": "undefined",
+      "render": "=1",
+      "why": "a decided default: CMake's check looks for st_blksize as a symbol, not as a member of struct stat (CMakeLists.txt CHECK_SYMBOL_EXISTS), so it never finds it; configure checks the member and the module's probe does too (rehearsed). Microsoft's struct stat has no st_blksize, so both leave it unset there."
+    },
+    {
+      "builds": ["cmake"],
+      "headers": ["config.h"],
+      "names": ["NCPROPERTIES_EXTRA"],
+      "ref": "undefined",
+      "render": "=\"\"",
+      "why": "both mean no extra _NCProperties pairs: configure defines it as the empty string, CMake's #cmakedefine of an empty value leaves it undefined (rehearsed), and libhdf5/nc4info.c and libnczarr/zprov.c skip an empty value."
+    },
+    {
+      "builds": ["cmake"],
+      "kinds": ["gnu"],
+      "headers": ["config.h"],
+      "names": ["NETCDF_PLUGIN_SEARCH_PATH"],
+      "ref": "=\"/usr/local/hdf5/lib/plugin:/usr/local/hdf5/lib/plugin\"",
+      "render": "=\"/usr/local/hdf5/lib/plugin\"",
+      "why": "CMake always puts its install prefix's plugin folder first (CMakeLists.txt), here the default /usr/local, so the path doubles (rehearsed); configure gives the platform default alone, and the module keeps configure's value: a Bazel build installs nothing under a prefix."
+    },
+    {
+      "builds": ["cmake"],
+      "kinds": ["msvc"],
+      "headers": ["config.h"],
+      "names": ["NETCDF_PLUGIN_SEARCH_PATH"],
+      "ref": "=\"C:/Program Files/netCDF/hdf5/lib/plugin;C:/ProgramData/hdf5/lib/plugin\"",
+      "render": "=\"C:/ProgramData/hdf5/lib/plugin\"",
+      "why": "CMake always puts its install prefix's plugin folder (default C:/Program Files/netCDF) before %ALLUSERSPROFILE%'s; configure gives the latter alone, and the module keeps configure's value, as its MSVC commit says: a Bazel build installs nothing under a prefix. HDF5_PLUGIN_PATH overrides both at run time."
+    },
+    {
+      "builds": ["configure"],
+      "kinds": ["mingw-gcc", "mingw"],
+      "headers": ["config.h"],
+      "names": ["NETCDF_PLUGIN_SEARCH_PATH"],
+      "ref": "=\"/mingw64/hdf5/lib/plugin;C:/ProgramData/hdf5/lib/plugin\"",
+      "render": "=\"C:/ProgramData/hdf5/lib/plugin\"",
+      "why": "MSYS2's MINGW64 shell runs configure with its /etc/config.site, which sets prefix to /mingw64 (config.log: 'default prefix set to /mingw64'), so configure puts that prefix's plugin folder before %ALLUSERSPROFILE%'s (configure.ac, table row 2). Without a prefix configure gives the latter alone, and the module keeps that value, as for CMake's rows: a Bazel build installs nothing under a prefix. HDF5_PLUGIN_PATH overrides both at run time."
+    },
+    {
+      "builds": ["cmake"],
+      "headers": ["config.h"],
+      "names": ["S3TESTBUCKET"],
+      "ref": "=\"\"",
+      "render": "=\"unidata-zarr-test-data\"",
+      "why": "read only by unit_test/test_s3sdk.c, an S3 test the module does not build (S3 is off); config.h.cmake.in expands ${S3TESTBUCKET} before CMakeLists.txt sets it, so CMake writes an empty string (rehearsed), configure the bucket's name."
+    },
+    {
+      "builds": ["cmake"],
+      "kinds": ["gnu"],
+      "headers": ["config.h"],
+      "names": ["WINVERMAJOR", "WINVERBUILD"],
+      "ref": "undefined",
+      "render": "=0",
+      "why": "CMake sets them under MSVC only; configure always writes 0 (it reads an unset variable, $WVER), and the module keeps 0 (rehearsed). Read only by libdispatch/dpathmgr.c's Windows code."
+    },
+    {
+      "builds": ["cmake"],
+      "kinds": ["msvc"],
+      "headers": ["config.h"],
+      "names": ["WINVERMAJOR", "WINVERBUILD"],
+      "ref": "defined",
+      "render": "=0",
+      "why": "CMake writes the build machine's Windows version (systeminfo, under MSVC); configure always writes 0 (it parses an unset variable, $WVER), and the module keeps 0, as its MSVC commit records. A fact of the build machine, not of the target; with 0, libdispatch/dpathmgr.c leaves WINUTF8 off where a CMake build on Windows 10 1803 or later turns it on. Decided: the module keeps 0 on MSVC, so this difference is allowed; the row still prints it."
+    },
+    {
+      "builds": ["cmake"],
+      "headers": ["config.h"],
+      "names": ["_DARWIN_USE_64_BIT_INODE"],
+      "ref": "=1",
+      "render": "undefined",
+      "why": "config.h.cmake.in defines it on every system (rehearsed); config.h.in has no such line and configure does not define it. Only Apple's headers read it, so no Linux or Windows compile sees a difference."
+    },
+    {
+      "builds": ["cmake"],
+      "headers": ["netcdf_meta.h"],
+      "names": ["NC_HAS_BZ2"],
+      "ref": "=1",
+      "render": "=0",
+      "why": "with no system libbz2, CMake falls back to its bundled bzip2 and reports bz2 support (cmake/dependencies.cmake sets HAVE_BZ2; rehearsed); configure reports it only for a system libbz2 (0 here). The bundled bzip2 serves only the filter plugins, which a static build does not have. The module follows configure."
+    }
+  ]
+}
