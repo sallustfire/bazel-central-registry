@@ -1,0 +1,50 @@
+matrix:
+  platform:
+    - debian13
+    - macos
+    - macos_arm64
+    - ubuntu2404
+    - ubuntu2404_arm64
+    # The registry builds Windows with MSVC, not MinGW.
+    - windows
+  bazel:
+    - rolling
+    # Bazel 10's newest release candidate until 10.0.0 ships: 10.x takes stable releases only.
+    - 10.*
+    - 9.x
+    - 8.x
+    # Bazel 7 runs in the test module, which builds no googletest. googletest 1.17.0.bcr.2 needs
+    # C++17, and Bazel 7's built-in toolchain compiles C++14.
+tasks:
+  run_tests:
+    name: Run test targets
+    platform: ${{ platform }}
+    bazel: ${{ bazel }}
+    test_targets:
+      - "@abscab-cpp//..."
+bcr_test_module:
+  module_path: bcr_test
+  matrix:
+    platform:
+      - debian13
+      - macos
+      - macos_arm64
+      - ubuntu2404
+      - ubuntu2404_arm64
+      # MSVC, as above.
+      - windows
+    bazel:
+      - rolling
+      - 10.*
+      - 9.x
+      - 8.x
+      - 7.x
+      # The floor, which 7.x floats past.
+      - 7.2.1
+  tasks:
+    run_tests:
+      name: Run test module
+      platform: ${{ platform }}
+      bazel: ${{ bazel }}
+      test_targets:
+        - "//..."

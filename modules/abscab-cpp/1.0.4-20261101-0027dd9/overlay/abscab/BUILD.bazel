@@ -1,0 +1,66 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+cc_library(
+    name = "abscab",
+    srcs = ["abscab.cc"],
+    hdrs = ["abscab.hh"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "test_data",
+    srcs = [
+        "resources/CircularWireLoop_A_phi_ref.dat",
+        "resources/CircularWireLoop_B_rho_ref.dat",
+        "resources/CircularWireLoop_B_z_ref.dat",
+        "resources/StraightWireSegment_A_z_ref.dat",
+        "resources/StraightWireSegment_B_phi_ref.dat",
+        "resources/idxRpCircularWireLoop.dat",
+        "resources/idxRpStraightWireSegment.dat",
+        "resources/idxZpCircularWireLoop.dat",
+        "resources/idxZpStraightWireSegment.dat",
+        "resources/testKnotsRpCircularWireLoop.dat",
+        "resources/testKnotsRpStraightWireSegment.dat",
+        "resources/testKnotsZpCircularWireLoop.dat",
+        "resources/testKnotsZpStraightWireSegment.dat",
+        "resources/testPointsCircularWireLoop.dat",
+        "resources/testPointsRpCircularWireLoop.dat",
+        "resources/testPointsRpStraightWireSegment.dat",
+        "resources/testPointsStraightWireSegment.dat",
+        "resources/testPointsZpCircularWireLoop.dat",
+        "resources/testPointsZpStraightWireSegment.dat",
+    ],
+)
+
+cc_test(
+    name = "TestAbscab",
+    size = "small",
+    srcs = ["test_abscab.cc"],
+    data = [":test_data"],
+    # MSVC's math.h declares M_PI only with it, and MinGW-w64's only with it or outside strict ISO
+    # mode.
+    local_defines = select({
+        "@platforms//os:windows": ["_USE_MATH_DEFINES"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        ":abscab",
+        "//test_util",
+        "@bazel_tools//tools/cpp/runfiles",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# A convergence study that runs for a long time and writes its results to the working directory:
+# built, as upstream builds it, but no test.
+cc_binary(
+    name = "DemoAbscab",
+    srcs = ["demo_abscab.cc"],
+    deps = [
+        ":abscab",
+        "//test_util",
+    ],
+)
