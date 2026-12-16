@@ -37,14 +37,28 @@ package_metadata(
     purl = "pkg:generic/pstdint@0.1.11",  # "Version 0.1.11" in pstdint.h
 )
 
+license_kind(
+    name = "pnetcdf",
+    full_name = "PnetCDF Licence",
+    identifier = "LicenseRef-PnetCDF",
+)
+
+# PnetCDF's COPYRIGHT is the old NetCDF licence with Northwestern University and Argonne National
+# Laboratory in UCAR's place and without "although this is not an obligation": no SPDX ID matches it,
+# and ScanCode gives its netcdf key only as a partial match, so it has an identifier of its own. The
+# text is the notice in ncdump/ncvalidator.c, lines 8 to 59, copied verbatim: the only full copy in
+# the tarball, where the other PnetCDF files carry PnetCDF's copyright line alone.
+license(
+    name = "pnetcdf_license",
+    kind = ":pnetcdf",
+    text = "LICENSE.pnetcdf",
+)
+
 # PnetCDF's code: ncx.m4 says it "is supposed to be the same as PnetCDF's ncx.m4", and ncdump's
-# ncvalidator.c, nc_test's four m4 tests and examples' parallel_vara.c come from PnetCDF too. Its
-# COPYRIGHT is the old NetCDF licence with Northwestern University and Argonne National Laboratory in
-# UCAR's place and without "although this is not an obligation": no SPDX ID matches it, and ScanCode
-# gives its netcdf key only as a partial match. Until that licence has an identifier, the record names
-# the code's origin and no licence.
+# ncvalidator.c, nc_test's four m4 tests and examples' parallel_vara.c come from PnetCDF too.
 package_metadata(
     name = "pnetcdf_package_metadata",
+    attributes = [":pnetcdf_license"],
     purl = "pkg:github/parallel-netcdf/pnetcdf",
     visibility = [
         "//examples/C:__pkg__",
