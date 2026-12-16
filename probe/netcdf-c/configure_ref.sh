@@ -64,6 +64,16 @@ case "$KIND" in
     # PATH takes MSYS2's own form (/d/a/...); the compilers, native Windows programs, take
     # D:/a/... in their flags.
     SRC_U="$(cygpath -u "$OUT/src")"; DEPS_U="$(cygpath -u "$DEPS")"; DEPS_M="$(cygpath -m "$DEPS")"
+    # configure's Windows plugin search path ends in %ALLUSERSPROFILE%\hdf5\lib\plugin, as a MinGW
+    # user's shell has it. The MSYS2 shell started below saw it empty on the runner, so it is passed
+    # in: this shell's value, else Windows' own folder for it (CommonApplicationData).
+    AUP="${ALLUSERSPROFILE:-}"; AUP_FROM="this shell"
+    if [ -z "$AUP" ]; then
+      AUP="$(powershell.exe -NoProfile -Command "[Environment]::GetFolderPath('CommonApplicationData')" | tr -d '\r')"
+      AUP_FROM="CommonApplicationData"
+    fi
+    [ -n "$AUP" ] || { echo "::error::no ALLUSERSPROFILE and no CommonApplicationData folder"; exit 1; }
+    echo "ALLUSERSPROFILE for configure: $AUP (from $AUP_FROM)"
     {
       echo "set -e"
       echo "cd '$SRC_U'"
@@ -79,6 +89,7 @@ case "$KIND" in
         echo "export PATH='$DEPS_U/bin':\"\$(echo \"\$PATH\" | tr ':' '\\n' | grep -v '^/mingw64/bin\$' | paste -sd:)\":/mingw64/bin"
       fi
       echo "export CPPFLAGS='-I$DEPS_M/include' LDFLAGS=\"\${LDFLAGS:+\$LDFLAGS }-L$DEPS_M/lib\""
+      echo "export ALLUSERSPROFILE='$AUP'"
       echo "echo \"MSYSTEM=\$MSYSTEM; CC=\$CC; \$(command -v xml2-config); ALLUSERSPROFILE=\$ALLUSERSPROFILE\""
       echo "./configure $FLAGS"
     } > "$OUT/run-configure.sh"
