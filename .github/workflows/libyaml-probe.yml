@@ -1,0 +1,369 @@
+# This branch, ci-probe/libyaml-0.2.7-clangcl, builds and tests libyaml 0.2.7 under clang-cl at the
+# fork's libyaml-0.2.7 head as it is now, 295b7b01: libyaml@0.2.7, then the maintainer commit, on
+# the same base e92a8f1b. It is the version the registry merged (registry pull request 12351):
+# source.json, MODULE.bazel, presubmit.yml and both BUILD files served by bcr.bazel.build equal the
+# pin's. The merged text says the module builds under MSVC and clang-cl; every earlier row of this
+# probe built it with cl.exe, MinGW-w64 GCC, the hermetic LLVM for MinGW-w64, Apple's clang, GCC
+# or clang, never with clang-cl. This branch runs only that.
+#
+# It is the probe of ci-probe/libyaml-0.2.7-head (4fa39573, run at the same pin) cut down to
+# clang-cl rows, with the clang-cl wiring of the xz and snappy probes:
+# - clang-cl is the one inside Visual Studio (VC\Tools\Llvm\x64), through Bazel's clang-cl toolchain
+#   (rules_cc's cc_configure extension, given that folder as BAZEL_LLVM), chosen by a platform with
+#   the x86_64, windows and clang-cl constraints, //probe_platform:x64_windows-clang-cl. The image's
+#   standalone LLVM is older than the Visual Studio C++ library accepts (snappy's probe run 2:
+#   "STL1000: expected Clang 22 or newer"); it is only shown;
+# - the rows are the presubmit's Bazels on which that toolchain can be picked:
+#   - 10.0.0rc4 as it comes (rules_cc 0.2.25 in its graph);
+#   - 9.3.3 and 8.9.0, the presubmit's 9.x and 8.x, with rules_cc 0.2.18 required by the probe's
+#     consumer and by the test module's root (not by libyaml), as a user of clang-cl there would:
+#     rules_cc before 0.2.18 takes a git hash for Visual Studio's clang version and points the
+#     toolchain at a clang header folder that doesn't exist (the xz probe's 9.3.3 row on rules_cc
+#     0.2.17). On both Bazels @bazel_tools//tools/cpp:clang-cl is an alias of rules_cc's own
+#     constraint, so the platform picks rules_cc's clang-cl toolchain (bazel query, on Linux);
+#   - no Bazel 7 row (the presubmit's 7.x and 7.2.1): there @bazel_tools//tools/cpp:clang-cl is a
+#     constraint of bazel_tools' own (cc_compiler; bazel query on 7.2.1, on Linux), not rules_cc's,
+#     so rules_cc's clang-cl toolchain doesn't match it, and the xz probe's 7.4.0 row compiled
+#     everything with cl.exe instead;
+# - each row: the graph a fresh consumer resolves, the presubmit's tasks (upstream's three tests in
+#   the consumer, the bcr_test_module's run_tests in its module_path inside the module's source as
+#   the registry serves it, both with the clang-cl platform), a check that libyaml's registry files
+#   came from the pin, the consumer's three C tests (one through each label users write), flags.py
+#   on the same build's compiles (every compile by Visual Studio's clang-cl.exe, YAML_DECLARE_STATIC
+#   on every compile, the version defines and _CRT_SECURE_NO_WARNINGS on the library's alone, no
+#   warnings silenced), and last the consumer's C++ test, which uses Visual Studio's C++ library,
+#   run whenever the C tests passed, so that a refusal by that library can't hide the C results;
+# - on the 10.0.0rc4 row, faults planted in the overlay's Windows settings, one at a time
+#   (plants.sh): the static switch removed (the build must fail, as yaml.h then declares the whole
+#   API __declspec(dllimport) for clang-cl too) or kept private to the library, and the clang-cl
+#   arm of the _CRT_SECURE_NO_WARNINGS select() dropped (flags.py must see these two);
+# - fastbuild only: the question is whether clang-cl builds the module at all;
+# - no MinGW, macOS, Linux, registry-user or buildifier job: ci-probe/libyaml-0.2.7-head ran those
+#   at this pin. The "source" job (the release tarball against source.json, then the hash gate) is
+#   that branch's, unchanged.
+#
+# Every job fetches both branches from the fork by name: this one (its head must be this run's
+# commit) and libyaml-0.2.7, whose head must be the pinned commit. This branch must sit on the pinned
+# commit and change nothing since it but the probe's own files (probe/libyaml/ and this workflow).
+# The diff lists a rename as both of its paths (--no-renames), so a module file moved into the
+# probe's folder still counts as a change to the module.
+# The branch runs only on a push to a branch named ci-probe/libyaml-0.2.7-clangcl*, uses no secret,
+# and its token can only read. Its one action from outside is GitHub's own upload-artifact, pinned
+# by commit, which keeps each row's action listing and the checks' output as a run artifact.
+name: libyaml 0.2.7 probe at the merged 295b7b01 (clang-cl; Bazel 8.9.0, 9.3.3, 10.0.0rc4)
+
+on:
+  push:
+    branches:
+      - "ci-probe/libyaml-0.2.7-clangcl*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libyaml-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The registry tree under test: the fork's libyaml-0.2.7 branch head, pinned. It is the registry's
+  # main at e92a8f1b with libyaml 0.2.7 added in two commits, libyaml@0.2.7 and the maintainer
+  # entry, as the registry merged it. To re-pin, change this commit alone (and, if the floors moved,
+  # the graph table in "Record the toolchain"); the fork's libyaml-0.2.7 must be at the new commit,
+  # and this branch on it, before a push.
+  LIBYAML_MODULE_BRANCH: libyaml-0.2.7
+  LIBYAML_REGISTRY_COMMIT: 295b7b01aeee246a7510441813322e276907655c
+  # The registry's main that the draft branches from (the hash gate's scope check).
+  LIBYAML_BASE_COMMIT: e92a8f1b42ee49d8fd236cfd13505dba868fe5ad
+  LIBYAML_TARBALL_URL: https://github.com/yaml/libyaml/releases/download/0.2.7/yaml-0.2.7.tar.gz
+  # The SHA-256 that source.json's integrity names.
+  LIBYAML_TARBALL_SHA256: 0c39256b8be0fc689f5c7bfdea1bc9f3fb1fd648468fd3cc6fd375e09ffb6f13
+  # Git Bash must pass Bazel labels such as //... through unchanged.
+  MSYS_NO_PATHCONV: "1"
+  MSYS2_ARG_CONV_EXCL: "*"
+
+jobs:
+  source:
+    name: The release tarball against source.json, then the hash gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 8 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBYAML_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$LIBYAML_MODULE_BRANCH: $MOD (pinned: $LIBYAML_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$LIBYAML_REGISTRY_COMMIT" ] || { echo "::error::$LIBYAML_MODULE_BRANCH is at $MOD, not the pinned $LIBYAML_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$LIBYAML_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $LIBYAML_REGISTRY_COMMIT (within 8 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$LIBYAML_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/libyaml/|\.github/workflows/libyaml-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          git merge-base --is-ancestor "$LIBYAML_BASE_COMMIT" "$LIBYAML_REGISTRY_COMMIT" || { echo "::error::the pin does not sit on the base $LIBYAML_BASE_COMMIT (within 8 commits)"; exit 1; }
+          W="$RUNNER_TEMP/w"; mkdir -p "$W"
+          git show "$THIS:probe/libyaml/hashgate.py" > "$W/hashgate.py"
+          # The hash gate reads the pinned commit itself, from a clean checkout of it.
+          git -c core.autocrlf=false checkout -q "$LIBYAML_REGISTRY_COMMIT"
+          echo "W=$W" >> "$GITHUB_ENV"
+
+      - name: Download the release tarball once and compare it to source.json
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o yaml-0.2.7.tar.gz "$LIBYAML_TARBALL_URL"
+          GOT="$(sha256sum yaml-0.2.7.tar.gz | cut -d' ' -f1)"
+          SJ="$RUNNER_TEMP/src/modules/libyaml/0.2.7/source.json"
+          SRI="$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["integrity"])' "$SJ")"
+          WANT="$(python3 -I -c 'import base64, sys; a, _, b = sys.argv[1].partition("-"); assert a == "sha256", a; print(base64.b64decode(b).hex())' "$SRI")"
+          URL="$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["url"])' "$SJ")"
+          echo "tarball: $(wc -c < yaml-0.2.7.tar.gz) bytes, sha256 $GOT"
+          echo "source.json: $URL, $SRI = $WANT; the workflow's: $LIBYAML_TARBALL_URL, $LIBYAML_TARBALL_SHA256"
+          {
+            echo "### libyaml 0.2.7: the release tarball"
+            echo "- Registry commit: \`$LIBYAML_REGISTRY_COMMIT\`"
+            echo "- Downloaded sha256 \`$GOT\`; source.json names \`$WANT\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$URL" = "$LIBYAML_TARBALL_URL" ] || { echo "::error::source.json's url is not the workflow's"; exit 1; }
+          [ "$WANT" = "$LIBYAML_TARBALL_SHA256" ] || { echo "::error::source.json's integrity is not the workflow's"; exit 1; }
+          [ "$GOT" = "$WANT" ] || { echo "::error::the release tarball has sha256 $GOT, source.json names $WANT"; exit 1; }
+
+      - name: The draft's hash gate, on the release tarball
+        run: |
+          rc=0
+          python3 -I "$W/hashgate.py" "$RUNNER_TEMP/src" libyaml 0.2.7 "$LIBYAML_BASE_COMMIT" "$W/yaml-0.2.7.tar.gz" HEAD 2>&1 | tee "$W/hashgate.txt" || rc=$?
+          echo "- Hash gate: $(sed -n '$p' "$W/hashgate.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+  probe:
+    name: windows clang-cl, Bazel ${{ matrix.bazel }}${{ matrix.rules_cc && format(' with rules_cc {0}', matrix.rules_cc) || '' }}
+    needs: source
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Bazel 10's newest release candidate when this was written: 10.0.0rc4, as it comes. 9.3.3
+          # and 8.9.0 with rules_cc 0.2.18 required by the probe (see the header).
+          - { bazel: "8.9.0", rules_cc: "0.2.18" }
+          - { bazel: "9.3.3", rules_cc: "0.2.18" }
+          - { bazel: "10.0.0rc4", plants: true }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      MODE: fastbuild
+      KIND: clang-cl
+      # The rules_cc that this row's consumer and test module require, or empty for the Bazel's own
+      # graph.
+      RULES_CC_FORCE: ${{ matrix.rules_cc || '' }}
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 8 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBYAML_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$LIBYAML_MODULE_BRANCH: $MOD (pinned: $LIBYAML_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$LIBYAML_REGISTRY_COMMIT" ] || { echo "::error::$LIBYAML_MODULE_BRANCH is at $MOD, not the pinned $LIBYAML_REGISTRY_COMMIT"; exit 1; }
+          # The probe's commits sit on the pin and change nothing but the probe's own files, so the
+          # module under test is the pinned one.
+          git merge-base --is-ancestor "$LIBYAML_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $LIBYAML_REGISTRY_COMMIT (within 8 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$LIBYAML_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/libyaml/|\.github/workflows/libyaml-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          echo "probe commits on the pin: $(git rev-list --count "$LIBYAML_REGISTRY_COMMIT..$THIS")"
+          git -c core.autocrlf=false checkout -q "$THIS"
+          W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/libyaml "$W/probe"
+          cp -r modules/libyaml/0.2.7 "$W/entry"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LIBYAML_REGISTRY_COMMIT" >> "$GITHUB_ENV"
+          find "$W/entry" -type f | sort
+
+      - name: Record the toolchain
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+          VS="$("$VSWHERE" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | tr -d '\r')"
+          test -n "$VS" || { echo "::error::No Visual Studio with the C++ x64 tools found"; exit 1; }
+          echo "BAZEL_VC=$VS\\VC" >> "$GITHUB_ENV"
+          if [ -x /c/msys64/usr/bin/bash.exe ]; then SH='C:\msys64\usr\bin\bash.exe'; else SH='C:\Program Files\Git\usr\bin\bash.exe'; fi
+          echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+          echo "Visual Studio: $VS"
+          # Bazel's clang-cl toolchain takes clang-cl.exe, lld-link.exe and llvm-lib.exe from
+          # BAZEL_LLVM. Visual Studio's own LLVM, for x64 hosts, is VC\Tools\Llvm\x64; the one in
+          # C:\Program Files\LLVM is only shown.
+          LLVM="$VS\\VC\\Tools\\Llvm\\x64"
+          U="$(cygpath -u "$LLVM")"
+          for t in clang-cl lld-link llvm-lib; do
+            test -x "$U/bin/$t.exe" || { echo "::error::Visual Studio's LLVM has no $t.exe in $LLVM\\bin"; exit 1; }
+          done
+          V="$("$U/bin/clang-cl.exe" --version | tr -d '\r' | sed -n 1p)"
+          echo "clang-cl, Visual Studio's: $V ($LLVM)"
+          echo "clang-cl, the image's standalone LLVM (not used): $("/c/Program Files/LLVM/bin/clang-cl.exe" --version 2>/dev/null | tr -d '\r' | sed -n 1p || true)"
+          echo "BAZEL_LLVM=$LLVM" >> "$GITHUB_ENV"
+          # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+          [ "$(uname -m)" = x86_64 ] || { echo "::error::expected an x86_64 machine, got $(uname -m)"; exit 1; }
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          bazelisk version 2>/dev/null | grep -E "Bazelisk version|Build label" || true
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          # What the graph must resolve, measured on Linux for the pinned commit with the consumer this
+          # job writes (bazel_dep libyaml, rules_cc at RULES_CC_FORCE or libyaml's floor 0.0.10,
+          # platforms 0.0.10, rules_cc's cc_configure extension): rules_cc 0.2.18 where the row
+          # requires it, else what Bazel's own bazel_tools lifts it to; platforms as each Bazel lifts it.
+          case "$BL${RULES_CC_FORCE:+ with rules_cc $RULES_CC_FORCE}" in
+            "8.9.0 with rules_cc 0.2.18") RCC=0.2.18; PLAT=0.0.11 ;;
+            "9.3.3 with rules_cc 0.2.18") RCC=0.2.18; PLAT=1.0.0 ;;
+            10.0.0rc4) RCC=0.2.25; PLAT=1.0.0 ;;
+            *) echo "::error::no expected graph for Bazel $BL${RULES_CC_FORCE:+ with rules_cc $RULES_CC_FORCE}"; exit 1 ;;
+          esac
+          echo "GRAPH_WANT=libyaml@0.2.7 rules_cc@$RCC platforms@$PLAT package_metadata@0.0.5" >> "$GITHUB_ENV"
+          {
+            echo "### libyaml 0.2.7, windows clang-cl, Bazel $BL${RULES_CC_FORCE:+ with rules_cc $RULES_CC_FORCE}, $MODE"
+            echo "- Registry commit: \`$LIBYAML_REGISTRY_COMMIT\`"
+            echo "- clang-cl: $V, Visual Studio's (\`$LLVM\`)"
+            [ -z "$RULES_CC_FORCE" ] || echo "- rules_cc $RULES_CC_FORCE required by the probe's consumer and test module (not by libyaml)"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fetch the release tarball and check it
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o yaml-0.2.7.tar.gz "$LIBYAML_TARBALL_URL"
+          GOT="$(sha256sum yaml-0.2.7.tar.gz | cut -d' ' -f1 | tr -d '\r')"
+          GOT="${GOT#\\}"
+          echo "sha256: $GOT"
+          [[ "$GOT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::sha256sum gave no sha256 digest"; exit 1; }
+          [ "$GOT" = "$LIBYAML_TARBALL_SHA256" ] || { echo "::error::yaml-0.2.7.tar.gz has sha256 $GOT, not $LIBYAML_TARBALL_SHA256"; exit 1; }
+
+      # The clang-cl lines: platforms for the platform's constraints, which lifts nothing (each Bazel
+      # resolves 0.0.11 or 1.0.0), and rules_cc's cc_configure extension, whose local_config_cc must
+      # be visible from the root for --extra_toolchains. The platform is an execution platform too,
+      # since the runner runs what it builds.
+      - name: Write a fresh consumer of the module with the clang-cl toolchain, check its graph
+        run: |
+          mkdir -p "$W/consumer/probe_platform"
+          cd "$W/consumer"
+          {
+            echo 'module(name = "libyaml_probe_consumer")'
+            echo
+            echo 'bazel_dep(name = "libyaml", version = "0.2.7")'
+            echo "bazel_dep(name = \"rules_cc\", version = \"${RULES_CC_FORCE:-0.0.10}\")"
+            echo
+            echo '# Added by the CI probe: clang-cl.'
+            echo 'bazel_dep(name = "platforms", version = "0.0.10")'
+            echo 'cc_configure = use_extension("@rules_cc//cc:extensions.bzl", "cc_configure_extension")'
+            echo 'use_repo(cc_configure, "local_config_cc")'
+          } > MODULE.bazel
+          {
+            echo '# Added by the CI probe: the platform that selects Bazel'"'"'s clang-cl toolchain.'
+            echo 'platform(name = "x64_windows-clang-cl", constraint_values = ["@platforms//cpu:x86_64", "@platforms//os:windows", "@bazel_tools//tools/cpp:clang-cl"])'
+          } > probe_platform/BUILD.bazel
+          cp "$W"/probe/consumer/* .
+          {
+            echo "common --registry=$PIN_REGISTRY"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "common --extra_toolchains=@local_config_cc//:cc-toolchain-x64_windows-clang-cl"
+            echo "common --extra_execution_platforms=//probe_platform:x64_windows-clang-cl"
+            echo "common --platforms=//probe_platform:x64_windows-clang-cl"
+            echo "build --verbose_failures"
+            echo "build --compilation_mode=$MODE"
+          } > .bazelrc
+          cat MODULE.bazel probe_platform/BUILD.bazel .bazelrc
+          $BZL mod graph > "$W/graph.txt"
+          grep -oE '(libyaml|rules_cc|platforms|bazel_skylib|package_metadata|rules_license)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+          rc=0
+          # shellcheck disable=SC2086 # GRAPH_WANT is a list of name@version words.
+          python3 -I "$W/probe/graph_check.py" "$W/graph.txt" $GRAPH_WANT 2>&1 | tr -d '\r' | tee "$W/graph-check.txt" || rc=$?
+          echo "- Graph ($GRAPH_WANT): $(sed -n '$p' "$W/graph-check.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      # The registry's presubmit, read from the pinned presubmit.yml (presubmit.py) and run by
+      # presubmit_run.sh: each task that applies to this row with its own targets, flags and
+      # environment; the "tasks" in the consumer, where upstream's three tests must pass, and the
+      # bcr_test_module's tasks in its module_path inside the module's source as the registry serves
+      # it, given the consumer's clang-cl lines.
+      - name: Presubmit tasks, and the bcr_test_module
+        run: bash "$W/probe/presubmit_run.sh" windows
+
+      - name: Check libyaml's registry files came from the pinned commit
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock "$PIN_REGISTRY/" libyaml/0.2.7
+
+      - name: The consumer's C tests, one through each label
+        id: ctests
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          $BZL test --test_output=all //:consumer_default //:consumer_libyaml //:consumer_yaml 2>&1 | tee "$W/consumer.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/consumer.txt" | grep -cE '^//:consumer_(default|libyaml|yaml) +(\(cached\) )?PASSED' || true)
+          echo "- consumer, C: exit $rc; $n of 3 passed" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] && [ "$n" = 3 ]
+
+      # compiler_param_file off: Bazel's Windows toolchains pass each compile's arguments in a param
+      # file, which Bazel 7.x and 9.x don't list, even with --include_param_files (the libexpat
+      # probe's first run). Off, the same arguments are listed inline. flags.py also requires every
+      # compile's program to be clang-cl.exe from BAZEL_LLVM's bin folder, so a fall back to cl.exe,
+      # or another clang-cl on the machine, fails here.
+      - name: Visual Studio's clang-cl and the overlay's settings on every compile (flags.py)
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          $BZL aquery --features=-compiler_param_file --include_param_files --output=jsonproto \
+            "mnemonic('CppCompile', deps(@libyaml//:yaml) + deps(@libyaml//tests:all) + deps(//:all))" > "$W/aquery.json"
+          rc=0
+          python3 -I "$W/probe/flags.py" "$W/aquery.json" clang-cl "$BAZEL_LLVM" 2>&1 | tr -d '\r' | tee "$W/flags.txt" || rc=$?
+          echo "- Settings: $(sed -n '$p' "$W/flags.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      # The release tarball with the entry's overlay laid in, as the registry serves the module, read
+      # by a copy of the consumer through local_path_override.
+      - name: Faults planted in the overlay's Windows settings, one at a time
+        if: matrix.plants
+        run: |
+          cd "$W"
+          mkdir mod && tar -xzf yaml-0.2.7.tar.gz -C mod --strip-components=1
+          test ! -e mod/BUILD.bazel || { echo "::error::the tarball has its own BUILD.bazel"; exit 1; }
+          cp -r entry/overlay/. mod/
+          cmp entry/MODULE.bazel mod/MODULE.bazel
+          mkdir plant && cp consumer/BUILD.bazel consumer/main.c consumer/main_cc.cc consumer/.bazelrc plant/
+          cp -r consumer/probe_platform plant/
+          { cat consumer/MODULE.bazel; echo; echo "local_path_override(module_name = \"libyaml\", path = \"$W/mod\")"; } > plant/MODULE.bazel
+          bash probe/plants.sh "$W/mod" "$W/plant" "$KIND"
+
+      # Last, and whenever the C tests passed: the one test that uses Visual Studio's C++ library,
+      # which refuses a clang older than it expects (STL1000).
+      - name: The consumer's C++ test through @libyaml (Visual Studio's C++ library)
+        if: ${{ !cancelled() && steps.ctests.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          $BZL test --test_output=all //:consumer_cc 2>&1 | tee "$W/consumer-cc.txt" || rc=$?
+          n=$(tr -d '\r' < "$W/consumer-cc.txt" | grep -cE '^//:consumer_cc +(\(cached\) )?PASSED' || true)
+          echo "- consumer, C++: exit $rc; $n of 1 passed$(tr -d '\r' < "$W/consumer-cc.txt" | grep -m1 -oE 'STL1000[^"]*' | sed 's/^/; /' || true)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] && [ "$n" = 1 ]
+
+      # The listings and the checks' output, kept whatever happened, so a failure can be read later.
+      - name: Keep the action listings and the checks' output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libyaml-probe-windows-clang-cl-${{ matrix.bazel }}
+          path: |
+            ${{ env.W }}/*.json
+            ${{ env.W }}/*.txt
+            ${{ env.W }}/plants-*
+          if-no-files-found: warn
+          retention-days: 30
