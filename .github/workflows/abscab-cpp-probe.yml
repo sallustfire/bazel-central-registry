@@ -1,0 +1,424 @@
+# A CI probe for the abscab-cpp 1.0.4-20261101-0027dd9 registry draft, not part of the draft.
+#
+# The draft (the fork's abscab-cpp-1.0.4-20261101-0027dd9-r2 branch, pinned below) was written and
+# tested on Linux x86_64 only. This probe runs its presubmit where it couldn't be run then: GitHub's
+# own Linux Arm, macOS (Apple silicon and Intel) and Windows machines, Windows both with Microsoft's
+# cl.exe (Bazel's default there, and the registry's "windows" platform) and as MinGW-w64, and Linux
+# x86_64 again beside them. Each row runs on one Bazel: the module's floor 7.2.1, today's 9.3.3, or
+# Bazel 10's newest release candidate, 10.0.0rc4.
+#
+# What a row of the "probe" job runs (probe/abscab-cpp/steps.sh says more of each):
+# - the source archive against source.json, and a fresh consumer whose MODULE.bazel names only
+#   abscab-cpp, as the registry's presubmit writes one, with the module graph it must resolve;
+# - the pinned presubmit.yml's tasks that the registry would run on that platform and Bazel, read
+#   from the file itself: on Bazel 9 and 10, "run_tests" (upstream's 12 test cases, each counted)
+#   and the bcr_test module; on 7.2.1, the bcr_test module alone, as the presubmit lists Bazel 7
+#   there only. The bcr_test module runs inside the source as the registry serves it: the archive,
+#   the overlay files and both patches, each checked against source.json;
+# - that abscab-cpp's registry files came from the pinned commit;
+# - the toolchain's defaults, shown rather than assumed: whether it fuses a*b+c into one rounding
+#   (one upstream test fails when clang contracts freely), and that OpenMP is off with no flag;
+# - the ways a user turns OpenMP on with this toolchain, each tried and reported, never gating:
+#   vmecpp's own flags (-fopenmp, -lgomp) and -fopenmp alone with GCC and Apple clang, Apple clang
+#   with Homebrew's libomp when Homebrew has a prebuilt one for the runner's macOS (never built from
+#   source), cl.exe's /openmp and /openmp:llvm. These steps, the contraction rerun and the Bazel 7
+#   C++17 report continue on error, so they can't fail a row;
+# - a project shaped like vmecpp, the module's one known user (not in the registry), with vmecpp's
+#   repository name, labels, pins and C++20;
+# - clang's layering_check on the module's targets, with a planted violation that must be refused
+#   (macOS and Linux, Bazel 9 and 10); on one Linux x86_64 row, upstream's tests linked by GNU ld;
+# - on Bazel 7 rows, report only: the suite with C++17 asked for, which a Bazel 7 user needs.
+# If a test case fails, the same test runs again with contraction off, to show whether it is the
+# cause. The "mingw" job runs the same on Windows with the registry's hermetic LLVM toolchain
+# (MinGW-w64 ABI) on 9.3.3 and 10.0.0rc4; it can't run on Bazel 7, so "mingw_gcc" runs the floor with
+# Bazel's own MinGW-w64 GCC toolchain and MSYS2's GCC. There the first run's test module failed
+# Bazel 7.2.1's check for includes by absolute path, for a cause not yet known, so that row also
+# reports where its view of abscab-cpp resolves and runs the test module with abscab-cpp from the
+# registry; both report only. "source" checks the entry's bytes once;
+# "lint" runs buildifier on the module's files and only reports. The module has no users in the
+# registry yet, so there is no users job.
+#
+# Every job fetches both branches by name and checks them first: this branch's head must be this
+# run's commit, the module branch's head the pinned commit, and this branch must sit on the pin and
+# change nothing but probe/abscab-cpp/ and this file. So the module branch must be on the fork, at
+# the pin, before this branch goes up. The workflow runs only on a push to this one branch, uses no
+# secret, can only read, and its one outside action is GitHub's upload-artifact, pinned by commit.
+name: abscab-cpp 1.0.4-20261101-0027dd9 probe r2 (Linux, Arm, macOS, Windows MSVC and MinGW; Bazel 7.2.1, 9.3.3, 10.0.0rc4)
+
+on:
+  push:
+    branches:
+      - ci-probe/abscab-cpp-1.0.4-20261101-0027dd9-r2
+
+permissions:
+  contents: read
+
+concurrency:
+  group: abscab-cpp-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The registry tree under test: the fork's module branch, pinned. Registry main at the base, plus
+  # one commit that adds modules/abscab-cpp/. To re-pin, change these and the graph table in
+  # probe/abscab-cpp/toolchain.sh if the floors moved.
+  ABSCAB_MODULE_BRANCH: abscab-cpp-1.0.4-20261101-0027dd9-r2
+  ABSCAB_REGISTRY_COMMIT: a1dc69a18f58c6f17cf08f656565d00d0a698f2e
+  ABSCAB_BASE_COMMIT: 5cac50d8fc0da96450c4f8ce7a719b9552d21e13
+  ABSCAB_VERSION: 1.0.4-20261101-0027dd9
+  ABSCAB_ARCHIVE_URL: https://github.com/jonathanschilling/abscab-cpp/archive/0027dd97325621dd6d7d7245b148be9347e03870.tar.gz
+  # source.json's integrity, as hex.
+  ABSCAB_ARCHIVE_SHA256: dd3356a18f5a999c7f77faf6937f5bdb7219c9c28689318ea04b0d297daba3e6
+  # The hermetic MinGW toolchain, as probe/abscab-cpp/llvm_mingw_toolchain.MODULE.bazel asks for it.
+  LLVM_MODULE: llvm@0.8.27
+  # Bazelisk for the Linux rows (the Arm image has none), checked by SHA-256.
+  BAZELISK_VERSION: v1.28.1
+  BAZELISK_SHA256_LINUX_ARM64: 8ded44b58a0d9425a4178af26cf17693feac3b87bdcfef0a2a0898fcd1afc9f2
+  BAZELISK_SHA256_LINUX_AMD64: 22e7d3a188699982f661cf4687137ee52d1f24fec1ec893d91a6c4d791a75de8
+  # Git Bash must pass Bazel labels such as //... through unchanged.
+  MSYS_NO_PATHCONV: "1"
+  MSYS2_ARG_CONV_EXCL: "*"
+
+jobs:
+  source:
+    name: The source archive and the entry's bytes (hash gate)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch this branch and the module branch by name, and check both heads
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 6 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$ABSCAB_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA); $ABSCAB_MODULE_BRANCH: $MOD (pinned: $ABSCAB_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$ABSCAB_REGISTRY_COMMIT" ] || { echo "::error::$ABSCAB_MODULE_BRANCH is at $MOD, not the pinned $ABSCAB_REGISTRY_COMMIT"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          bash probe/abscab-cpp/pin.sh
+
+      - name: Download the archive and run the hash gate on the pinned commit
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o source.tar.gz "$ABSCAB_ARCHIVE_URL"
+          GOT="$(sha256sum source.tar.gz | cut -d' ' -f1)"
+          echo "archive sha256 $GOT; expected $ABSCAB_ARCHIVE_SHA256"
+          rc=0
+          python3 -I probe/hashgate.py "$RUNNER_TEMP/src" abscab-cpp "$ABSCAB_VERSION" "$ABSCAB_BASE_COMMIT" \
+            "$W/source.tar.gz" "$ABSCAB_REGISTRY_COMMIT" 2>&1 | tee "$W/hashgate.txt" || rc=$?
+          {
+            echo "### abscab-cpp $ABSCAB_VERSION: the entry's bytes"
+            echo "- Registry commit: \`$ABSCAB_REGISTRY_COMMIT\`; archive sha256 \`$GOT\`"
+            echo "- Hash gate: $(sed -n '$p' "$W/hashgate.txt")"
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$GOT" = "$ABSCAB_ARCHIVE_SHA256" ] || { echo "::error::the archive is not the one source.json names"; exit 1; }
+          exit $rc
+
+  probe:
+    name: ${{ matrix.row }}, Bazel ${{ matrix.bazel }}, ${{ matrix.mode }}
+    needs: source
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Windows with cl.exe, in both compilation modes.
+          - { row: windows, runner: windows-latest, arch: x86_64, kind: msvc, bazel: "7.2.1", mode: fastbuild }
+          - { row: windows, runner: windows-latest, arch: x86_64, kind: msvc, bazel: "7.2.1", mode: opt }
+          - { row: windows, runner: windows-latest, arch: x86_64, kind: msvc, bazel: "9.3.3", mode: fastbuild }
+          - { row: windows, runner: windows-latest, arch: x86_64, kind: msvc, bazel: "9.3.3", mode: opt }
+          - { row: windows, runner: windows-latest, arch: x86_64, kind: msvc, bazel: "10.0.0rc4", mode: fastbuild }
+          - { row: windows, runner: windows-latest, arch: x86_64, kind: msvc, bazel: "10.0.0rc4", mode: opt }
+          # macOS: five jobs at most, as Apple-silicon capacity is scarce. The opt row is where Apple
+          # clang's contraction default would show, if it fused.
+          - { row: macos_arm64, runner: macos-latest, arch: arm64, kind: gnu, bazel: "7.2.1", mode: fastbuild }
+          - { row: macos_arm64, runner: macos-latest, arch: arm64, kind: gnu, bazel: "9.3.3", mode: fastbuild }
+          - { row: macos_arm64, runner: macos-latest, arch: arm64, kind: gnu, bazel: "9.3.3", mode: opt }
+          - { row: macos_arm64, runner: macos-latest, arch: arm64, kind: gnu, bazel: "10.0.0rc4", mode: fastbuild }
+          # Intel: the one row for x86_64 Macs, while GitHub still offers the image; it fails like any other.
+          - { row: macos, runner: macos-15-intel, arch: x86_64, kind: gnu, bazel: "9.3.3", mode: fastbuild }
+          # Linux Arm: GCC contracts only when it optimises, so the opt row is the one that shows it.
+          - { row: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, kind: gnu, bazel: "7.2.1", mode: fastbuild }
+          - { row: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, kind: gnu, bazel: "9.3.3", mode: fastbuild }
+          - { row: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, kind: gnu, bazel: "9.3.3", mode: opt }
+          - { row: linux_arm64, runner: ubuntu-24.04-arm, arch: aarch64, kind: gnu, bazel: "10.0.0rc4", mode: fastbuild }
+          - { row: linux_x86_64, runner: ubuntu-24.04, arch: x86_64, kind: gnu, bazel: "7.2.1", mode: fastbuild }
+          - { row: linux_x86_64, runner: ubuntu-24.04, arch: x86_64, kind: gnu, bazel: "9.3.3", mode: fastbuild, gnu_ld: true }
+          - { row: linux_x86_64, runner: ubuntu-24.04, arch: x86_64, kind: gnu, bazel: "10.0.0rc4", mode: fastbuild }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      ROW: ${{ matrix.row }}
+      MODE: ${{ matrix.mode }}
+    steps:
+      - name: Fetch this branch and the module branch by name, and check both heads
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 6 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$ABSCAB_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA); $ABSCAB_MODULE_BRANCH: $MOD (pinned: $ABSCAB_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$ABSCAB_REGISTRY_COMMIT" ] || { echo "::error::$ABSCAB_MODULE_BRANCH is at $MOD, not the pinned $ABSCAB_REGISTRY_COMMIT"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          bash probe/abscab-cpp/pin.sh
+
+      - name: Record the toolchain and Bazel
+        run: bash "$W/probe/toolchain.sh" "${{ matrix.kind }}" "${{ matrix.arch }}"
+
+      - name: Download the source archive and check it
+        run: bash "$W/probe/steps.sh" archive
+
+      - name: Write the anonymous consumer and check its module graph
+        run: bash "$W/probe/steps.sh" suite
+
+      - name: The presubmit's tasks for this platform and Bazel
+        run: bash "$W/probe/steps.sh" presubmit
+
+      - name: abscab-cpp's registry files came from the pinned commit
+        if: ${{ !cancelled() }}
+        run: bash "$W/probe/steps.sh" origin
+
+      - name: If a test case failed, the same test with contraction off (report only)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: bash "$W/probe/steps.sh" contract
+
+      - name: The toolchain's defaults (contraction, OpenMP, language standard)
+        if: ${{ !cancelled() }}
+        run: bash "$W/probe/steps.sh" facts
+
+      - name: Ways to turn OpenMP on with this toolchain (report only)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        continue-on-error: true
+        run: bash "$W/probe/steps.sh" openmp
+
+      - name: A project shaped like vmecpp
+        if: ${{ !cancelled() }}
+        run: bash "$W/probe/steps.sh" vmecpp
+
+      - name: layering_check on the module's targets, and a planted violation
+        if: ${{ !cancelled() && runner.os != 'Windows' && matrix.bazel != '7.2.1' }}
+        run: bash "$W/probe/steps.sh" layering
+
+      - name: Upstream's tests linked by GNU ld from static archives
+        if: ${{ !cancelled() && matrix.gnu_ld }}
+        run: bash "$W/probe/steps.sh" gnu_ld
+
+      - name: Bazel 7 with C++17 asked for (report only)
+        if: ${{ !cancelled() && matrix.bazel == '7.2.1' }}
+        continue-on-error: true
+        run: bash "$W/probe/steps.sh" cxx17
+
+      - name: Keep the probe's output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: abscab-cpp-probe-${{ matrix.row }}-${{ matrix.bazel }}-${{ matrix.mode }}
+          path: |
+            ${{ env.W }}/*.txt
+            ${{ env.W }}/*.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  mingw:
+    name: windows MinGW-w64 (hermetic LLVM), Bazel ${{ matrix.bazel }}
+    needs: source
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # The llvm module needs Bazel 7.7 or later, and repository_ctx.repo_metadata, which no
+        # Bazel 7 has: the floor's MinGW row is "mingw_gcc".
+        bazel: ["9.3.3", "10.0.0rc4"]
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      ROW: mingw
+      MODE: fastbuild
+    steps:
+      - name: Fetch this branch and the module branch by name, and check both heads
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 6 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$ABSCAB_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA); $ABSCAB_MODULE_BRANCH: $MOD (pinned: $ABSCAB_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$ABSCAB_REGISTRY_COMMIT" ] || { echo "::error::$ABSCAB_MODULE_BRANCH is at $MOD, not the pinned $ABSCAB_REGISTRY_COMMIT"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          bash probe/abscab-cpp/pin.sh
+
+      - name: Record the runner and Bazel
+        run: bash "$W/probe/toolchain.sh" mingw x86_64
+
+      - name: Download the source archive and check it
+        run: bash "$W/probe/steps.sh" archive
+
+      - name: Write the anonymous consumer with the hermetic toolchain and check its module graph
+        run: bash "$W/probe/steps.sh" suite
+
+      - name: The presubmit's tasks for windows, built as MinGW-w64
+        run: bash "$W/probe/steps.sh" presubmit
+
+      - name: abscab-cpp's registry files came from the pinned commit
+        if: ${{ !cancelled() }}
+        run: bash "$W/probe/steps.sh" origin
+
+      - name: If a test case failed, the same test with contraction off (report only)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: bash "$W/probe/steps.sh" contract
+
+      - name: The toolchain's defaults (contraction, OpenMP, language standard)
+        if: ${{ !cancelled() }}
+        run: bash "$W/probe/steps.sh" facts
+
+      - name: Ways to turn OpenMP on with this toolchain (report only)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        continue-on-error: true
+        run: bash "$W/probe/steps.sh" openmp
+
+      - name: Keep the probe's output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: abscab-cpp-probe-mingw-${{ matrix.bazel }}
+          path: |
+            ${{ env.W }}/*.txt
+            ${{ env.W }}/*.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  mingw_gcc:
+    name: windows MinGW-w64 GCC (Bazel's own toolchain), Bazel ${{ matrix.bazel }}
+    needs: source
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # The floor. platforms is the version the graph resolves there anyway (1.0.0, through
+        # googletest), so the bazel_dep the wiring adds moves nothing.
+        include:
+          - { bazel: "7.2.1", platforms: "1.0.0" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      ROW: mingw
+      MODE: fastbuild
+      PLATFORMS_VERSION: ${{ matrix.platforms }}
+    steps:
+      - name: Fetch this branch and the module branch by name, and check both heads
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 6 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$ABSCAB_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA); $ABSCAB_MODULE_BRANCH: $MOD (pinned: $ABSCAB_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$ABSCAB_REGISTRY_COMMIT" ] || { echo "::error::$ABSCAB_MODULE_BRANCH is at $MOD, not the pinned $ABSCAB_REGISTRY_COMMIT"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          bash probe/abscab-cpp/pin.sh
+
+      - name: Record the runner and Bazel; install MSYS2's MinGW-w64 GCC
+        run: |
+          bash "$W/probe/toolchain.sh" mingw-gcc x86_64
+          BAZEL_SH='C:\msys64\usr\bin\bash.exe' bash "$W/probe/mingw_gcc.sh" install
+
+      - name: Download the source archive and check it
+        run: bash "$W/probe/steps.sh" archive
+
+      - name: Write the anonymous consumer with Bazel's MinGW-w64 toolchain and check its module graph
+        run: bash "$W/probe/steps.sh" suite
+
+      - name: The presubmit's tasks for windows, built as MinGW-w64
+        run: bash "$W/probe/steps.sh" presubmit
+
+      - name: Where the test module's view of abscab-cpp resolves, and the test module through the registry (report only)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: bash "$W/probe/steps.sh" localpath
+
+      - name: abscab-cpp's registry files came from the pinned commit
+        if: ${{ !cancelled() }}
+        run: bash "$W/probe/steps.sh" origin
+
+      - name: The toolchain's defaults (contraction, OpenMP, language standard)
+        if: ${{ !cancelled() }}
+        run: bash "$W/probe/steps.sh" facts
+
+      - name: Ways to turn OpenMP on with this toolchain (report only)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        continue-on-error: true
+        run: bash "$W/probe/steps.sh" openmp
+
+      - name: Bazel 7 with C++17 asked for (report only)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: bash "$W/probe/steps.sh" cxx17
+
+      - name: Keep the probe's output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: abscab-cpp-probe-mingw-gcc-${{ matrix.bazel }}
+          path: |
+            ${{ env.W }}/*.txt
+            ${{ env.W }}/*.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  lint:
+    name: buildifier on the module's files (report only)
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch this branch and the module branch by name, and check both heads
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 6 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$ABSCAB_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA); $ABSCAB_MODULE_BRANCH: $MOD (pinned: $ABSCAB_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$ABSCAB_REGISTRY_COMMIT" ] || { echo "::error::$ABSCAB_MODULE_BRANCH is at $MOD, not the pinned $ABSCAB_REGISTRY_COMMIT"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          bash probe/abscab-cpp/pin.sh
+
+      - name: buildifier --mode=check --lint=warn on the entry
+        run: |
+          mkdir -p "$W/lint" && cd "$W/lint"
+          printf 'module(name = "abscab_cpp_probe_lint")\n\nbazel_dep(name = "buildifier_prebuilt", version = "10.3.0.2")\n' > MODULE.bazel
+          B=(bazelisk --nosystem_rc --nohome_rc run --noshow_progress @buildifier_prebuilt//:buildifier --)
+          USE_BAZEL_VERSION=9.3.3 "${B[@]}" --version > "$W/buildifier.txt" 2>&1 || { cat "$W/buildifier.txt"; echo "::error::probe: buildifier didn't run"; exit 2; }
+          FILES=()
+          while IFS= read -r f; do FILES+=("$f"); done < <(cd "$W/entry" && find . \( -name '*.bazel' -o -name BUILD -o -name '*.bzl' \) | sort)
+          rc=0
+          USE_BAZEL_VERSION=9.3.3 "${B[@]}" --mode=check --lint=warn -v "${FILES[@]/#/$W/entry/}" >> "$W/buildifier.txt" 2>&1 || rc=$?
+          cat "$W/buildifier.txt"
+          echo "### buildifier on abscab-cpp's files (report only)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- $(grep -m1 'buildifier version' "$W/buildifier.txt"); --mode=check --lint=warn over ${#FILES[@]} files: exit $rc" >> "$GITHUB_STEP_SUMMARY"
+          case "$rc" in 0|4) exit 0 ;; *) echo "::error::probe: buildifier exited $rc"; exit 2 ;; esac
