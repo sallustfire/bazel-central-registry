@@ -1,7 +1,8 @@
-/* Runs HDF5's four shell-script tests as test/ShellTests.cmake registers them on Linux and macOS, with no shell and no
- * host tool: the steps of test_swmr.sh.in, test_vds_swmr.sh.in, test_use_cases.sh.in and test_flush_refresh.sh.in, in
- * their order, with their arguments, their background processes and their message files, in a working directory of
- * the test's own ($TEST_TMPDIR), as CTest's WORKING_DIRECTORY.
+/* Runs HDF5's four shell-script tests as test/ShellTests.cmake registers them on Linux and macOS where CMake finds no
+ * PowerShell (where it finds one, it registers none of them), with no shell and no host tool: the steps of
+ * test_swmr.sh.in, test_vds_swmr.sh.in, test_use_cases.sh.in and test_flush_refresh.sh.in, in their order, with their
+ * arguments, their background processes and their message files, in a working directory of the test's own
+ * ($TEST_TMPDIR), as CTest's WORKING_DIRECTORY.
  *
  * shell_test swmr|vds_swmr|use_cases|flush_refresh PROGRAM...
  * Each PROGRAM is a runfiles path, as $(rlocationpath) gives it, and the steps find a program by its base name.
@@ -9,11 +10,13 @@
  * Where a script differs from this file, it is in what upstream's scripts only print: they copy the programs into the
  * subdirectory they work in, for libtool's .libs, and run them from the build directory all the same; they filter
  * some MPI and Lustre lines out of what use_cases' programs print; test_flush_refresh.sh takes the time from Perl when
- * CMake found it, else from date. One check is stricter: the scripts start each SWMR writer and reader as
- * `program 2>&1 | tee file &` and wait on $!, which is tee's process, so a writer or reader that fails does not fail
- * test_swmr.sh; here the program's own exit status counts, as the scripts' "writer had error" and "reader had error"
- * lines intend. A program that cannot start fails the test, where a script would skip on a missing
- * swmr_check_compat_vfd. */
+ * CMake found it, else from date. Two checks are stricter. test_swmr.sh starts its background SWMR writers and readers
+ * as `program 2>&1 | tee file &` and waits on $!, which is tee's process, so one that fails does not fail the script;
+ * here each program's own exit status counts, as the script's "writer had error" and "reader had error" lines intend.
+ * (Its add/remove writer runs in the foreground and is checked there too, and the other three scripts start their
+ * programs without tee.) And the scripts skip, and pass, on any failure of swmr_check_compat_vfd; here only on its
+ * EXIT_FAILURE, which it returns for a driver without SWMR, so that a checker that crashes, or a program that cannot
+ * start, fails the test. */
 
 /* nice() is X/Open. */
 #define _XOPEN_SOURCE 700
@@ -257,13 +260,21 @@ leave(const char *dir)
         remove_tree(dir);
 }
 
-/* The scripts' first step: swmr_check_compat_vfd fails when $HDF5_DRIVER or $HDF5_TEST_DRIVER names a file driver
- * without SWMR, and the script then passes without testing. Returns nonzero to skip. */
+/* The scripts' first step: swmr_check_compat_vfd exits with EXIT_FAILURE when $HDF5_DRIVER or $HDF5_TEST_DRIVER
+ * names a file driver without SWMR, and the script then passes without testing. Returns nonzero to skip. The scripts
+ * skip on any nonzero status; here only on the checker's EXIT_FAILURE, the one failure it returns, so that a checker
+ * that crashes or cannot start fails the test rather than passing it untested. */
 static int
 skip_without_swmr(const char *what)
 {
-    if (run("swmr_check_compat_vfd", NULL) == 0)
+    int rc = run("swmr_check_compat_vfd", NULL);
+
+    if (rc == 0)
         return 0;
+    if (rc != EXIT_FAILURE) {
+        fprintf(stderr, "shell_test: swmr_check_compat_vfd exited with status %d, not 0 or %d\n", rc, EXIT_FAILURE);
+        exit(1);
+    }
     printf("\nThe VFD specified by the HDF5_DRIVER or HDF5_TEST_DRIVER\nenvironment variable does not support "
            "SWMR.\n\n%s skipped\n\n",
            what);

@@ -5,6 +5,7 @@ load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
 load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 load("//:case_check.bzl", "case_check")
 load("//autoconf:cmake_configure_file.bzl", "cmake_configure_file")
+load(":library_archive.bzl", "library_archive")
 
 # HDF5's serial C tests, as test/CMakeLists.txt builds them and test/CMakeTests.cmake runs them: one test per CTest
 # entry, under CTest's name. Each is a cc_test of run_test.c, a launcher that runs the program in a working directory
@@ -2106,12 +2107,11 @@ cc_test(
 )
 
 # The C library's archive, which H5TEST-testlibinfo reads: $<TARGET_FILE:${HDF5_LIB_TARGET}>, as this module builds
-# HDF5 as one static library.
-filegroup(
+# HDF5 as one static library. The archive alone: the library's runfiles would bring its DLL into the build on Windows.
+library_archive(
     name = "hdf5_archive",
     testonly = True,
-    srcs = ["//src:hdf5"],
-    output_group = "archive",
+    library = "//src:hdf5",
 )
 
 # H5TEST-testlibinfo, registered on every platform: the library holds the build settings' heading.
@@ -2123,11 +2123,11 @@ cc_test(
     data = [":hdf5_archive"],
 )
 
-# The four tests of test/ShellTests.cmake, which CTest runs with bash on UNIX (HDF5_TEST_SHELL_SCRIPTS, on by
-# default). Each is a cc_test of shell_test.c, which takes its script's steps with fork and exec in place of bash, sed,
-# tee and date, so the tests need no tool from the host. They are left out of Windows, as upstream registers them only
-# on UNIX and shell_test.c needs fork. swmr_check_compat_vfd is the scripts' $utils_testdir program, built in
-# utils/test as upstream builds it.
+# The four tests of test/ShellTests.cmake, which CTest runs with bash on UNIX where CMake finds no PowerShell
+# (HDF5_TEST_SHELL_SCRIPTS, on by default). Each is a cc_test of shell_test.c, which takes its script's steps with fork
+# and exec in place of bash, sed, tee and date, so the tests need no tool from the host. They are left out of Windows,
+# as upstream registers them only on UNIX and shell_test.c needs fork. swmr_check_compat_vfd is the scripts'
+# $utils_testdir program, built in utils/test as upstream builds it.
 _NO_WINDOWS = select({
     "@platforms//os:windows": ["@platforms//:incompatible"],
     "//conditions:default": [],
@@ -2195,9 +2195,12 @@ _FLUSH_REFRESH_PROGRAMS = [
     ":flushrefresh",
 ]
 
+# Small, as it takes about 2 seconds, with a long time-out, so that a wait for flushrefresh's signal can run out its 300
+# seconds, as upstream's CTest time-out of 1200 seconds lets it, and fail with the script's message.
 cc_test(
     name = "H5SHELL-test_flush_refresh",
     size = "small",
+    timeout = "long",
     srcs = ["shell_test.c"],
     args = ["flush_refresh"] + ["$(rlocationpath %s)" % program for program in _FLUSH_REFRESH_PROGRAMS],
     data = _FLUSH_REFRESH_PROGRAMS,
