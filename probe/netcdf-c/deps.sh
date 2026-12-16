@@ -11,8 +11,10 @@
 # - gnu (Linux, a rehearsal off Windows): the system's packages, which must be installed already
 #   (libcurl4-openssl-dev, libxml2-dev, libzip-dev, zlib1g-dev); checked through pkg-config.
 # - mingw-gcc, mingw (Windows): MSYS2's mingw64 packages, installed with pacman, which checks each
-#   package's signature, and its make and diffutils for configure's own steps. On mingw-gcc, MSYS2's
-#   GCC sees them where they are (/mingw64/include, /mingw64/lib), as for any MSYS2 user. On mingw,
+#   package's signature, and its make, diffutils and m4 for configure's own steps (netcdf-c's
+#   configure stops with "Cannot find m4 utility" without m4, which the runner's MSYS2 lacks). On
+#   mingw-gcc, MSYS2's GCC sees them where they are (/mingw64/include, /mingw64/lib), as for any
+#   MSYS2 user. On mingw,
 #   the hermetic clang must not see /mingw64/include, which holds MSYS2's own C library headers, not
 #   the hermetic sysroot's: so the four libraries' own headers and import libraries are copied into
 #   DEPS/include and DEPS/lib (beside HDF5's), and the compiler is given only those.
@@ -35,7 +37,7 @@ case "$KIND" in
   mingw-gcc|mingw)
     MSYS=/c/msys64/usr/bin/bash.exe
     [ -x "$MSYS" ] || { echo "::error::no MSYS2 bash at $MSYS"; exit 1; }
-    PKGS="mingw-w64-x86_64-curl mingw-w64-x86_64-libxml2 mingw-w64-x86_64-libzip mingw-w64-x86_64-zlib make diffutils"
+    PKGS="mingw-w64-x86_64-curl mingw-w64-x86_64-libxml2 mingw-w64-x86_64-libzip mingw-w64-x86_64-zlib make diffutils m4"
     # As mingw_gcc.sh installs MSYS2's GCC: pacman in MSYS2's own login shell, three tries.
     ok=0
     for i in 1 2 3; do
