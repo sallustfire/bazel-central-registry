@@ -856,10 +856,11 @@ cc_library(
     ],
     includes = ["."],
     # The high-level library includes H5private.h, as upstream's does through the C library's source directory, and
-    # HDF5's test programs include the library's private and package headers.
+    # HDF5's test programs, swmr_check_compat_vfd among them, include the library's private and package headers.
     visibility = [
         "//hl/src:__pkg__",
         "//test:__pkg__",
+        "//utils/test:__pkg__",
     ],
 )
 

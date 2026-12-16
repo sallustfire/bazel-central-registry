@@ -9,7 +9,8 @@ load("//autoconf:cmake_configure_file.bzl", "cmake_configure_file")
 # HDF5's serial C tests, as test/CMakeLists.txt builds them and test/CMakeTests.cmake runs them: one test per CTest
 # entry, under CTest's name. Each is a cc_test of run_test.c, a launcher that runs the program in a working directory
 # of its own, copies the package's testfiles/ there and points $srcdir at it, as CTest does. It finds the files through
-# the runfiles manifest, so it needs no shell and no runfiles tree, and the tests run on Windows as elsewhere.
+# the runfiles manifest, so it needs no shell and no runfiles tree, and the tests run on Windows as elsewhere, bar the
+# four of test/ShellTests.cmake at the end, which upstream runs only on UNIX.
 exports_files(
     ["run_test.c"],
     # The API, C++ and high-level tests run through it too.
@@ -62,6 +63,7 @@ cc_library(
         "//hl/c++/test:__pkg__",
         "//hl/test:__pkg__",
         "//test/API:__pkg__",
+        "//utils/test:__pkg__",
     ],
     deps = [
         "//src:hdf5",
@@ -868,6 +870,18 @@ cc_binary(
     deps = [":h5test"],
 )
 
+# Run by H5SHELL-test_flush_refresh below.
+cc_binary(
+    name = "flushrefresh",
+    testonly = True,
+    srcs = ["flushrefresh.c"],
+    # It includes H5FDpkg.h.
+    deps = [
+        ":h5test",
+        "//src:internal_hdrs",
+    ],
+)
+
 cc_binary(
     name = "tapi_version_default_v16",
     testonly = True,
@@ -934,11 +948,156 @@ cc_binary(
     deps = [":h5test"],
 )
 
+# H5_SWMR_TESTS, run by H5SHELL-test_swmr below.
+cc_binary(
+    name = "swmr_addrem_writer",
+    testonly = True,
+    srcs = ["swmr_addrem_writer.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "swmr_generator",
+    testonly = True,
+    srcs = ["swmr_generator.c"],
+    # It includes H5Opkg.h.
+    deps = [
+        ":h5test",
+        "//src:internal_hdrs",
+    ],
+)
+
+cc_binary(
+    name = "swmr_reader",
+    testonly = True,
+    srcs = ["swmr_reader.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "swmr_remove_reader",
+    testonly = True,
+    srcs = ["swmr_remove_reader.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "swmr_remove_writer",
+    testonly = True,
+    srcs = ["swmr_remove_writer.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "swmr_sparse_reader",
+    testonly = True,
+    srcs = ["swmr_sparse_reader.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "swmr_sparse_writer",
+    testonly = True,
+    srcs = ["swmr_sparse_writer.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "swmr_start_write",
+    testonly = True,
+    srcs = ["swmr_start_write.c"],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "swmr_writer",
+    testonly = True,
+    srcs = ["swmr_writer.c"],
+    deps = [":h5test"],
+)
+
+# H5_VDS_SWMR_TESTS, run by H5SHELL-test_vds_swmr below.
+cc_binary(
+    name = "vds_swmr_gen",
+    testonly = True,
+    srcs = [
+        "vds_swmr_gen.c",
+        "vds_swmr.h",
+    ],
+    # vds_swmr.h includes hdf5.h.
+    deps = [
+        ":h5test",
+        "//src:hdf5",
+    ],
+)
+
+cc_binary(
+    name = "vds_swmr_reader",
+    testonly = True,
+    srcs = [
+        "vds_swmr_reader.c",
+        "vds_swmr.h",
+    ],
+    # vds_swmr.h includes hdf5.h.
+    deps = [
+        ":h5test",
+        "//src:hdf5",
+    ],
+)
+
+cc_binary(
+    name = "vds_swmr_writer",
+    testonly = True,
+    srcs = [
+        "vds_swmr_writer.c",
+        "vds_swmr.h",
+    ],
+    # vds_swmr.h includes hdf5.h.
+    deps = [
+        ":h5test",
+        "//src:hdf5",
+    ],
+)
+
 cc_binary(
     name = "accum_swmr_reader",
     testonly = True,
     srcs = ["accum_swmr_reader.c"],
     deps = [":h5test"],
+)
+
+# Run by H5SHELL-test_use_cases below, with twriteorder.
+cc_binary(
+    name = "use_append_chunk",
+    testonly = True,
+    srcs = [
+        "use_append_chunk.c",
+        "use_common.c",
+        "use.h",
+    ],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "use_append_mchunks",
+    testonly = True,
+    srcs = [
+        "use_append_mchunks.c",
+        "use_common.c",
+        "use.h",
+    ],
+    deps = [":h5test"],
+)
+
+cc_binary(
+    name = "use_disable_mdc_flushes",
+    testonly = True,
+    srcs = ["use_disable_mdc_flushes.c"],
+    # It includes H5Dpkg.h.
+    deps = [
+        ":h5test",
+        "//src:internal_hdrs",
+    ],
 )
 
 cc_test(
@@ -1944,6 +2103,105 @@ cc_test(
     env = {
         "HDF5_EXT_PREFIX": ".:tmp_links_env",
     },
+)
+
+# The C library's archive, which H5TEST-testlibinfo reads: $<TARGET_FILE:${HDF5_LIB_TARGET}>, as this module builds
+# HDF5 as one static library.
+filegroup(
+    name = "hdf5_archive",
+    testonly = True,
+    srcs = ["//src:hdf5"],
+    output_group = "archive",
+)
+
+# H5TEST-testlibinfo, registered on every platform: the library holds the build settings' heading.
+cc_test(
+    name = "H5TEST-testlibinfo",
+    size = "small",
+    srcs = ["libinfo_test.c"],
+    args = ["$(rlocationpaths :hdf5_archive)"],
+    data = [":hdf5_archive"],
+)
+
+# The four tests of test/ShellTests.cmake, which CTest runs with bash on UNIX (HDF5_TEST_SHELL_SCRIPTS, on by
+# default). Each is a cc_test of shell_test.c, which takes its script's steps with fork and exec in place of bash, sed,
+# tee and date, so the tests need no tool from the host. They are left out of Windows, as upstream registers them only
+# on UNIX and shell_test.c needs fork. swmr_check_compat_vfd is the scripts' $utils_testdir program, built in
+# utils/test as upstream builds it.
+_NO_WINDOWS = select({
+    "@platforms//os:windows": ["@platforms//:incompatible"],
+    "//conditions:default": [],
+})
+
+_SWMR_PROGRAMS = [
+    "//utils/test:swmr_check_compat_vfd",
+    ":swmr_addrem_writer",
+    ":swmr_generator",
+    ":swmr_reader",
+    ":swmr_remove_reader",
+    ":swmr_remove_writer",
+    ":swmr_sparse_reader",
+    ":swmr_sparse_writer",
+    ":swmr_start_write",
+    ":swmr_writer",
+]
+
+cc_test(
+    name = "H5SHELL-test_swmr",
+    size = "large",
+    srcs = ["shell_test.c"],
+    args = ["swmr"] + ["$(rlocationpath %s)" % program for program in _SWMR_PROGRAMS],
+    data = _SWMR_PROGRAMS,
+    target_compatible_with = _NO_WINDOWS,
+)
+
+_VDS_SWMR_PROGRAMS = [
+    "//utils/test:swmr_check_compat_vfd",
+    ":vds_swmr_gen",
+    ":vds_swmr_reader",
+    ":vds_swmr_writer",
+]
+
+cc_test(
+    name = "H5SHELL-test_vds_swmr",
+    size = "medium",
+    srcs = ["shell_test.c"],
+    args = ["vds_swmr"] + ["$(rlocationpath %s)" % program for program in _VDS_SWMR_PROGRAMS],
+    data = _VDS_SWMR_PROGRAMS,
+    target_compatible_with = _NO_WINDOWS,
+)
+
+_USE_CASES_PROGRAMS = [
+    "//utils/test:swmr_check_compat_vfd",
+    ":twriteorder",
+    ":use_append_chunk",
+    ":use_append_mchunks",
+    ":use_disable_mdc_flushes",
+]
+
+cc_test(
+    name = "H5SHELL-test_use_cases",
+    size = "medium",
+    srcs = ["shell_test.c"],
+    args = ["use_cases"] + ["$(rlocationpath %s)" % program for program in _USE_CASES_PROGRAMS],
+    data = _USE_CASES_PROGRAMS,
+    target_compatible_with = _NO_WINDOWS,
+)
+
+# Upstream registers this one only where CMake finds Perl (H5_PERL_FOUND), as its script reads the time from Perl,
+# or from date without it. Here the time comes from C, so it needs neither, and runs where the other three run.
+_FLUSH_REFRESH_PROGRAMS = [
+    "//utils/test:swmr_check_compat_vfd",
+    ":flushrefresh",
+]
+
+cc_test(
+    name = "H5SHELL-test_flush_refresh",
+    size = "small",
+    srcs = ["shell_test.c"],
+    args = ["flush_refresh"] + ["$(rlocationpath %s)" % program for program in _FLUSH_REFRESH_PROGRAMS],
+    data = _FLUSH_REFRESH_PROGRAMS,
+    target_compatible_with = _NO_WINDOWS,
 )
 
 # Last, so that it sees every rule above.
