@@ -1,0 +1,395 @@
+# A CI probe, not a registry change. It runs three drafted registry versions on GitHub's Windows
+# machines, with the three Windows toolchains: libzip 1.12.1.bcr.1, libxml2 2.15.4.bcr.1 and
+# BoringSSL 0.20260616.0.bcr.1, each as its own branch of this fork has it (pinned below). The
+# registry's own workflows run only on main, so these branches get no CI of their own.
+#
+# This branch is the registry's main at BASE_COMMIT, the three branch heads merged in unchanged, and
+# one commit with the probe's files (probe/windows-dep-fixes/ and this workflow). Every job checks
+# that first (guard.sh). The registry every row reads is this run's own commit, served from
+# raw.githubusercontent.com: main at the base plus the three versions, and nothing else.
+#
+# Jobs:
+# - "module", one row per module, toolchain and Bazel release: the entry's presubmit tasks, built
+#   and tested in a fresh consumer that asks for the module alone, and its bcr_test_module tasks in
+#   a tree laid out from the entry, as the registry's CI runs them (row.sh, presubmit.py, layout.sh).
+#   - msvc (windows-latest, Bazel's default cl.exe toolchain): every Bazel track the entry's
+#     presubmit names for windows, pinned: 7.x as 7.7.3, 8.x as 8.9.0, 9.x as 9.3.3, rolling as
+#     ROLLING_BAZEL. A task runs only where its platform and bazel lists cover the row.
+#   - mingw-gcc (Bazel's own MinGW-w64 GCC toolchain, MSYS2's GCC) and mingw (the llvm module's
+#     hermetic clang and lld, which loads from Bazel 8.5.0 on), on 9.3.3 and 10.0.0rc4. The
+#     registry's CI never runs MinGW, so these rows run every task that names windows, on releases
+#     the probe picks, with Microsoft's /std:c++17 spelled -std=c++17 (presubmit.py --gnu-flags).
+#     No row adds a C++ standard flag of its own: BoringSSL 0.20260616.0.bcr.1 sets C++17 for its own
+#     sources.
+#   - Linux control rows (gnu, ubuntu-24.04), one per module, where the same steps pass off CI, so
+#     that a Windows failure can be told from a fault of the probe's.
+#   What a MinGW row adds beyond the module, and why, is in toolchain.sh (libzip: BoringSSL's drafted
+#   version, zlib 1.3.1.bcr.7 under clang, and the action PATH under MSYS2's GCC) and below
+#   (BoringSSL: -lws2_32).
+# - "libzip-checks", one row per Windows toolchain on 9.3.3: libzip's rendered config.h, 1.12.1 and
+#   1.12.1.bcr.1, each against upstream libzip's own CMake checks with the same compiler, and two
+#   planted faults (libzip_checks.sh). Under MSVC, HAVE_GETSECURITYINFO must read "set" in
+#   1.12.1.bcr.1's header, as CMake's check_function_exists() finds it.
+#
+# It runs only on a push to the branch ci-probe/libzip-libxml2-boringssl-windows, uses no secret,
+# and its token can only read. Its actions from outside are GitHub's own setup-python and
+# upload-artifact, pinned by commit.
+name: libzip, libxml2 and BoringSSL drafts on Windows (MSVC, MinGW GCC, LLVM MinGW)
+
+on:
+  push:
+    branches:
+      - "ci-probe/libzip-libxml2-boringssl-windows"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-dep-fixes-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The registry's main that the three branches were cut from.
+  BASE_COMMIT: 5cac50d8fc0da96450c4f8ce7a719b9552d21e13
+  # Each drafted version's branch on this fork, and its head, pinned. To re-pin, change both here
+  # and merge the new head into this branch.
+  LIBZIP_BRANCH: libzip-1.12.1.bcr.1
+  LIBZIP_COMMIT: 4cba3255f5f1bf964bcc0a67e3233ab0d9e65fb1
+  LIBXML2_BRANCH: libxml2-2.15.4.bcr.1
+  LIBXML2_COMMIT: 0b7c8cb847d9391c5a737577cd1232e2718d1713
+  BORINGSSL_BRANCH: boringssl-0.20260616.0.bcr.1-mingw-threads
+  BORINGSSL_COMMIT: 012ec3fbc5d320986cb69f69e5523d3b90b02cb6
+  # Bazel's newest rolling release when this was written (16 December 2026), pinned so that every
+  # step of a rolling row runs the same one; each rolling row also prints what "rolling" names that
+  # day, and warns if it has moved.
+  ROLLING_BAZEL: "11.0.0-pre.20261206.2"
+  # The platforms and rules_cc versions for the mingw-gcc rows' bazel_deps where a tree has none
+  # (mingw_gcc.sh): the lowest any of the three modules asks for, which the graph lifts as needed.
+  PLATFORMS_VERSION: "1.0.0"
+  RULES_CC_VERSION: "0.2.9"
+  # Upstream's CMake for libzip's checks (tools.sh). The wheels' SHA-256 digests are in
+  # probe/windows-dep-fixes/requirements_tools.txt: change a version there too.
+  CMAKE_VERSION: "3.28.3"
+  NINJA_VERSION: "1.11.1.1"
+  # Bazelisk for the Linux control rows: this release, checked by SHA-256.
+  BAZELISK_VERSION: v1.28.1
+  BAZELISK_SHA256_LINUX_AMD64: 22e7d3a188699982f661cf4687137ee52d1f24fec1ec893d91a6c4d791a75de8
+  # Git Bash must pass Bazel labels such as //... through unchanged.
+  MSYS_NO_PATHCONV: "1"
+  MSYS2_ARG_CONV_EXCL: "*"
+
+jobs:
+  module:
+    name: ${{ matrix.module }} ${{ matrix.version }}, ${{ matrix.system }} (${{ matrix.kind }}), Bazel ${{ matrix.bazel }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # kind is the toolchain. platform is the row's name in presubmit.yml: windows for every
+        # Windows row, a Linux platform the entry names for the control rows. bazel is a release,
+        # or "rolling" (ROLLING_BAZEL). flags go after every task's own (row.sh): BoringSSL's
+        # :crypto names ws2_32 for Microsoft's linker only (-defaultlib:ws2_32.lib), so under MinGW
+        # its bssl tool, which calls Winsock, links only with -lws2_32 (a separate fault, not one
+        # of the drafted fixes; the bssl-without-winsock step shows it).
+        include:
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "7.7.3" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "8.9.0" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "9.3.3" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "9.3.3" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "10.0.0rc4" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw, platform: windows, runner: windows-latest, bazel: "9.3.3" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw, platform: windows, runner: windows-latest, bazel: "10.0.0rc4" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: linux, kind: gnu, platform: ubuntu2404, runner: ubuntu-24.04, bazel: "9.3.3" }
+          - { module: libxml2, version: 2.15.4.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "7.7.3" }
+          - { module: libxml2, version: 2.15.4.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "8.9.0" }
+          - { module: libxml2, version: 2.15.4.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: rolling }
+          - { module: libxml2, version: 2.15.4.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "9.3.3" }
+          - { module: libxml2, version: 2.15.4.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "10.0.0rc4" }
+          - { module: libxml2, version: 2.15.4.bcr.1, system: windows, kind: mingw, platform: windows, runner: windows-latest, bazel: "9.3.3" }
+          - { module: libxml2, version: 2.15.4.bcr.1, system: windows, kind: mingw, platform: windows, runner: windows-latest, bazel: "10.0.0rc4" }
+          - { module: libxml2, version: 2.15.4.bcr.1, system: linux, kind: gnu, platform: ubuntu2004, runner: ubuntu-24.04, bazel: "8.9.0" }
+          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "7.7.3" }
+          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "8.9.0" }
+          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "9.3.3" }
+          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: rolling }
+          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "9.3.3", flags: "--linkopt=-lws2_32" }
+          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "10.0.0rc4", flags: "--linkopt=-lws2_32" }
+          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: mingw, platform: windows, runner: windows-latest, bazel: "9.3.3", flags: "--linkopt=-lws2_32" }
+          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: mingw, platform: windows, runner: windows-latest, bazel: "10.0.0rc4", flags: "--linkopt=-lws2_32" }
+          - { module: boringssl, version: 0.20260616.0.bcr.1, system: linux, kind: gnu, platform: ubuntu2204, runner: ubuntu-24.04, bazel: "9.3.3" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      MOD: ${{ matrix.module }}
+      VER: ${{ matrix.version }}
+      KIND: ${{ matrix.kind }}
+      PLATFORM: ${{ matrix.platform }}
+      ROW_EXTRA_FLAGS: ${{ matrix.flags }}
+    steps:
+      - name: Fetch this branch and the three module branches by name (plain git, no token), and guard them
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 8 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBZIP_BRANCH:refs/probe/libzip" \
+            "+refs/heads/$LIBXML2_BRANCH:refs/probe/libxml2" "+refs/heads/$BORINGSSL_BRANCH:refs/probe/boringssl"
+          git -c core.autocrlf=false checkout -q refs/probe/this
+          bash probe/windows-dep-fixes/guard.sh
+          T="$RUNNER_TEMP"
+          [ "$RUNNER_OS" != Windows ] || T="$(cygpath -m "$RUNNER_TEMP")"
+          W="$T/w"
+          mkdir -p "$W"
+          cp -r probe/windows-dep-fixes "$W/probe"
+          [ -f "modules/$MOD/$VER/presubmit.yml" ] || { echo "::error::no modules/$MOD/$VER in this commit"; exit 1; }
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "REGISTRY_TREE=$T/src" >> "$GITHUB_ENV"
+          echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA" >> "$GITHUB_ENV"
+
+      - name: Python for the probe's tools
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Record the toolchain and the Bazel release
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          V="${{ matrix.bazel }}"
+          [ "$V" != rolling ] || V="$ROLLING_BAZEL"
+          export USE_BAZEL_VERSION="$V"
+          echo "USE_BAZEL_VERSION=$V" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = Windows ]; then
+            if [ -x /c/msys64/usr/bin/bash.exe ]; then SH='C:\msys64\usr\bin\bash.exe'; else SH='C:\Program Files\Git\usr\bin\bash.exe'; fi
+            [ "$KIND" != mingw-gcc ] || [ "$SH" = 'C:\msys64\usr\bin\bash.exe' ] || { echo "::error::no MSYS2 at C:\\msys64: Bazel's MinGW toolchain needs it"; exit 1; }
+            echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+            export BAZEL_SH="$SH"
+            # No system or user rc, and a short output root for Windows' path limits.
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+            if [ "$KIND" = msvc ]; then
+              VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+              VS="$("$VSWHERE" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | tr -d '\r')"
+              test -n "$VS" || { echo "::error::No Visual Studio with the C++ x64 tools found"; exit 1; }
+              echo "BAZEL_VC=$VS\\VC" >> "$GITHUB_ENV"
+              echo "Visual Studio: $VS"
+            fi
+            if [ "$KIND" = mingw-gcc ]; then
+              bash "$W/probe/mingw_gcc.sh" install
+              if [ "$MOD" = libzip ]; then
+                # For rules_cc_autoconf's checks (toolchain.sh says why), through --action_env=PATH.
+                printf '%s\n' 'C:\msys64\mingw64\bin' >> "$GITHUB_PATH"
+              fi
+            fi
+          else
+            sed -n 's/^PRETTY_NAME=//p' /etc/os-release; cc --version | sed -n 1p
+            mkdir -p "$W/bin"
+            curl -fsSL --retry 3 -o "$W/bin/bazelisk" \
+              "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-linux-amd64"
+            GOT="$(sha256sum "$W/bin/bazelisk" | cut -d' ' -f1)"
+            [ "$GOT" = "$BAZELISK_SHA256_LINUX_AMD64" ] || { echo "::error::bazelisk-linux-amd64 has SHA-256 $GOT, expected $BAZELISK_SHA256_LINUX_AMD64"; exit 1; }
+            chmod +x "$W/bin/bazelisk"
+            export PATH="$W/bin:$PATH"
+            echo "$W/bin" >> "$GITHUB_PATH"
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
+          fi
+          echo "uname: $(uname -s) $(uname -m)"
+          [ "$(uname -m)" = x86_64 ] || { echo "::error::expected an x86_64 machine, got $(uname -m)"; exit 1; }
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          NOTE=
+          if [ "${{ matrix.bazel }}" = rolling ]; then
+            NOW="$(USE_BAZEL_VERSION=rolling bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r' || true)"
+            NOTE=" (the pinned rolling release; Bazelisk's \"rolling\" today: ${NOW:-?})"
+            [ -z "$NOW" ] || [ "$NOW" = "$BL" ] || echo "::warning::a newer rolling release, $NOW, has shipped since ROLLING_BAZEL ($BL) was pinned"
+          fi
+          {
+            echo "### $MOD $VER, ${{ matrix.system }} ($KIND), Bazel $BL$NOTE"
+            echo "- This run's commit, the registry every row reads: \`$GITHUB_SHA\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The probe's tools (PyYAML for presubmit.py)
+        run: bash "$W/probe/tools.sh" "$REGISTRY_TREE"
+
+      - name: The entry's presubmit tasks (row.sh)
+        id: row
+        run: |
+          # MSYS2's mingw64 folder first on PATH, ahead of what Git's bash puts there (its own
+          # mingw64 and usr folders), since --action_env=PATH hands this PATH to rules_cc_autoconf.
+          [ "$KIND" != mingw-gcc ] || export PATH="/c/msys64/mingw64/bin:$PATH"
+          echo "PATH starts: ${PATH%%:*}"
+          M=
+          case "$KIND" in mingw|mingw-gcc) M=--mingw ;; esac
+          PB="${{ matrix.bazel }}"
+          bash "$W/probe/row.sh" "$MOD" "$VER" "$KIND" "$PLATFORM" "$PB" $M
+
+      # Shown, not judged: under MinGW, libzip with its own graph, without the BoringSSL and zlib
+      # versions the row adds (toolchain.sh), so the summary says what a MinGW user gets who adds
+      # no module, and from which module any failure comes. Under MSYS2's GCC the action PATH stays,
+      # as rules_cc_autoconf needs it (toolchain.sh), so that its fault hides no other.
+      - name: libzip under MinGW with its own graph (shown, not judged)
+        if: ${{ !cancelled() && matrix.module == 'libzip' && (matrix.kind == 'mingw' || matrix.kind == 'mingw-gcc') && steps.row.outcome != 'skipped' }}
+        continue-on-error: true
+        run: |
+          C="$W/consumer-own-graph"
+          rm -rf "$C"; mkdir -p "$C"
+          printf 'module(name = "probe_consumer")\n\nbazel_dep(name = "%s", version = "%s")\n' "$MOD" "$VER" > "$C/MODULE.bazel"
+          : > "$C/BUILD.bazel"
+          [ "$KIND" != mingw-gcc ] || export PATH="/c/msys64/mingw64/bin:$PATH"
+          PROBE_NO_LIFTS=1 bash "$W/probe/toolchain.sh" "$KIND" "$MOD" "$C"
+          G="$(cd "$C" && $BZL mod graph 2>/dev/null | tr -d '\r' | grep -oE '(boringssl|zlib)@[^ ]+' | sort -u | tr '\n' ' ' || true)"
+          rc=0
+          (cd "$C" && $BZL build --keep_going @libzip//:libzip) > "$W/logs/libzip-own-graph.txt" 2>&1 || rc=$?
+          F="$(tr -d '\r' < "$W/logs/libzip-own-graph.txt" | grep -oE 'external/[A-Za-z0-9_.+~-]+' | sed 's#external/##' | sort | uniq -c | sort -rn | head -5 | tr -s ' ' | tr '\n' ';' || true)"
+          echo "exit $rc; graph: $G; repositories named in errors and warnings: $F"
+          echo "- libzip with its own graph ($G): build @libzip//:libzip exit $rc; repositories most named in its output: $F" >> "$GITHUB_STEP_SUMMARY"
+          tr -d '\r' < "$W/logs/libzip-own-graph.txt" | grep -E '^ERROR' | head -5 | cut -c1-300 | sed 's/^/  - /' >> "$GITHUB_STEP_SUMMARY" || true
+
+      # Shown, not judged: under MinGW, BoringSSL's bssl tool as the entry builds it, without the
+      # row's -lws2_32, and the symbols its link can't find. The drafted fix is for the threads
+      # library; this shows what is left, by name.
+      - name: BoringSSL's bssl under MinGW without -lws2_32 (shown, not judged)
+        if: ${{ !cancelled() && matrix.module == 'boringssl' && (matrix.kind == 'mingw' || matrix.kind == 'mingw-gcc') && steps.row.outcome != 'skipped' }}
+        continue-on-error: true
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          $BZL build --keep_going @boringssl//:bssl > "$W/logs/bssl-without-ws2_32.txt" 2>&1 || rc=$?
+          U="$(tr -d '\r' < "$W/logs/bssl-without-ws2_32.txt" | grep -oE "undefined (reference to|symbol:) [\`']?[_A-Za-z0-9@]+" | sed -E "s/.* [\`']?//" | sort -u || true)"
+          echo "exit $rc; undefined: $(echo "$U" | tr '\n' ' ')"
+          echo "- bssl without -lws2_32: exit $rc; $(echo "$U" | grep -c . || true) undefined symbols: $(echo "$U" | tr '\n' ' ' | cut -c1-600)" >> "$GITHUB_STEP_SUMMARY"
+          pthread="$(echo "$U" | grep -c '^_*pthread_' || true)"
+          echo "- of them pthread_*: $pthread" >> "$GITHUB_STEP_SUMMARY"
+
+      # Shown, not judged: the control for the threads fix. BoringSSL 0.20260616.0, as on the
+      # registry's main and without the drafted patches, its bssl built under MinGW with the row's
+      # -lws2_32, and the symbols its link can't find: pthread_* ones there, and none in the drafted
+      # row, show that the fix is needed and does its work.
+      - name: BoringSSL 0.20260616.0's bssl under MinGW, the threads fix's control (shown, not judged)
+        if: ${{ !cancelled() && matrix.module == 'boringssl' && (matrix.kind == 'mingw' || matrix.kind == 'mingw-gcc') && steps.row.outcome != 'skipped' }}
+        continue-on-error: true
+        run: |
+          C="$W/consumer-released"
+          rm -rf "$C"; mkdir -p "$C"
+          printf 'module(name = "probe_consumer")\n\nbazel_dep(name = "boringssl", version = "0.20260616.0")\n' > "$C/MODULE.bazel"
+          : > "$C/BUILD.bazel"
+          bash "$W/probe/toolchain.sh" "$KIND" boringssl "$C"
+          rc=0
+          (cd "$C" && $BZL build --keep_going ${{ matrix.flags }} @boringssl//:bssl) > "$W/logs/bssl-released.txt" 2>&1 || rc=$?
+          U="$(tr -d '\r' < "$W/logs/bssl-released.txt" | grep -oE "undefined (reference to|symbol:) [\`']?[_A-Za-z0-9@]+" | sed -E "s/.* [\`']?//" | sort -u || true)"
+          echo "exit $rc; undefined: $(echo "$U" | tr '\n' ' ')"
+          pthread="$(echo "$U" | grep -c '^_*pthread_' || true)"
+          echo "- control, BoringSSL 0.20260616.0's bssl with ${{ matrix.flags }}: exit $rc; $(echo "$U" | grep -c . || true) undefined symbols, $pthread of them pthread_*: $(echo "$U" | tr '\n' ' ' | cut -c1-400)" >> "$GITHUB_STEP_SUMMARY"
+          tr -d '\r' < "$W/logs/bssl-released.txt" | grep -E '^ERROR' | head -3 | cut -c1-300 | sed 's/^/  - /' >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Keep the task listings and the build and test output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: module-${{ matrix.module }}-${{ matrix.kind }}-${{ matrix.bazel }}
+          path: |
+            ${{ env.W }}/logs/
+            ${{ env.W }}/consumer/MODULE.bazel
+            ${{ env.W }}/consumer/.bazelrc
+          if-no-files-found: warn
+          retention-days: 30
+
+  libzip-checks:
+    name: libzip's checks vs upstream's CMake, windows (${{ matrix.kind }}), Bazel ${{ matrix.bazel }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { kind: msvc, bazel: "9.3.3" }
+          - { kind: mingw-gcc, bazel: "9.3.3" }
+          - { kind: mingw, bazel: "9.3.3" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      KIND: ${{ matrix.kind }}
+    steps:
+      - name: Fetch this branch and the three module branches by name (plain git, no token), and guard them
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 8 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBZIP_BRANCH:refs/probe/libzip" \
+            "+refs/heads/$LIBXML2_BRANCH:refs/probe/libxml2" "+refs/heads/$BORINGSSL_BRANCH:refs/probe/boringssl"
+          git -c core.autocrlf=false checkout -q refs/probe/this
+          bash probe/windows-dep-fixes/guard.sh
+          W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/windows-dep-fixes "$W/probe"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA" >> "$GITHUB_ENV"
+
+      - name: Python for the probe's tools
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Record the toolchain and the Bazel release
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          export USE_BAZEL_VERSION="${{ matrix.bazel }}"
+          echo "USE_BAZEL_VERSION=$USE_BAZEL_VERSION" >> "$GITHUB_ENV"
+          SH='C:\msys64\usr\bin\bash.exe'
+          [ -x /c/msys64/usr/bin/bash.exe ] || { echo "::error::no MSYS2 at C:\\msys64"; exit 1; }
+          echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+          export BAZEL_SH="$SH"
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+          if [ "$KIND" = msvc ]; then
+            VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+            VS="$("$VSWHERE" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | tr -d '\r')"
+            test -n "$VS" || { echo "::error::No Visual Studio with the C++ x64 tools found"; exit 1; }
+            echo "BAZEL_VC=$VS\\VC" >> "$GITHUB_ENV"
+            echo "Visual Studio: $VS"
+          fi
+          if [ "$KIND" = mingw-gcc ]; then
+            bash "$W/probe/mingw_gcc.sh" install
+            printf '%s\n' 'C:\msys64\mingw64\bin' >> "$GITHUB_PATH"
+          fi
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          {
+            echo "### libzip's checks, windows ($KIND), Bazel $BL"
+            echo "- This run's commit, the registry every row reads: \`$GITHUB_SHA\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The probe's tools (CMake, Ninja, PyYAML)
+        run: bash "$W/probe/tools.sh" "$(cygpath -m "$RUNNER_TEMP")/src" --cmake
+
+      - name: libzip 1.12.1 and 1.12.1.bcr.1 against upstream's CMake checks (libzip_checks.sh)
+        run: |
+          # MSYS2's mingw64 folder first on PATH, ahead of what Git's bash puts there (its own
+          # mingw64 and usr folders), since --action_env=PATH hands this PATH to rules_cc_autoconf.
+          [ "$KIND" != mingw-gcc ] || export PATH="/c/msys64/mingw64/bin:$PATH"
+          echo "PATH starts: ${PATH%%:*}"
+          rc=0
+          bash "$W/probe/libzip_checks.sh" "$KIND" "$W/libzip" 2>&1 | tr -d '\r' | tee "$W/libzip.txt" || rc=$?
+          {
+            echo "- $(grep -E '^libzip_checks.sh: ' "$W/libzip.txt" | tail -1 | cut -c1-400)"
+            sed 's/^/  - /' "$W/libzip/names.txt" 2>/dev/null || true
+            grep -E '^planted fault' "$W/libzip.txt" | sed 's/^/- /' || true
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Keep the headers and the checks' output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libzip-checks-${{ matrix.kind }}-${{ matrix.bazel }}
+          path: |
+            ${{ env.W }}/libzip.txt
+            ${{ env.W }}/libzip/*.h
+            ${{ env.W }}/libzip/*.txt
+            ${{ env.W }}/libzip/cc.env
+            ${{ env.W }}/libzip/cmake-src/CMakeLists.txt
+            ${{ env.W }}/libzip/cmake-build/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: warn
+          retention-days: 30
