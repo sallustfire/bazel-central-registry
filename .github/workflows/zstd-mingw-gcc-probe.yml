@@ -39,12 +39,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # zstd alone: why Bazel 9 and later pass with the short root.
-          - { what: zstd, bazel: "7.4.0", root: short }
-          - { what: zstd, bazel: "9.3.3", root: short }
-          - { what: zstd, bazel: "10.0.0rc4", root: short }
-          # netcdf-c's whole graph on the floor: every absolute-path failure, short and default root.
+          # netcdf-c's whole graph on the floor, linked: every absolute-path failure, by output root.
           - { what: graph, bazel: "7.4.0", root: short }
+          - { what: graph, bazel: "7.4.0", root: long }
           - { what: graph, bazel: "7.4.0", root: default }
     defaults:
       run:
