@@ -39,11 +39,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # netcdf-c's whole graph, linked: every absolute-path failure. The floor with its short
-          # output root made a junction to a long-named folder; 9.3.3 and 10.0.0rc4 with the short root.
-          - { what: graph, bazel: "7.4.0", root: junction }
-          - { what: graph, bazel: "9.3.3", root: short }
-          - { what: graph, bazel: "10.0.0rc4", root: short }
+          # netcdf-c's whole graph, linked, on the floor: output roots sized so the output base has
+          # 64 and 96 characters (BoringSSL's sources need 54 or more by the path model; 133 broke
+          # Windows path limits).
+          - { what: graph, bazel: "7.4.0", root: len64 }
+          - { what: graph, bazel: "7.4.0", root: len96 }
     defaults:
       run:
         shell: bash
@@ -80,7 +80,7 @@ jobs:
           {
             echo "### ${{ matrix.what }}, MinGW GCC, Bazel ${{ matrix.bazel }}, ${{ matrix.root }} output root"
             echo '```'
-            tr -d '\r' < "$RUNNER_TEMP/row.txt" | grep -E '^(output_base|build exit|zstd.s repository|GCC wrote|absolute-path failures|lib/common through|output_base resolved)' || true
+            tr -d '\r' < "$RUNNER_TEMP/row.txt" | grep -E '^(output_base|build exit|zstd.s repository|GCC wrote|absolute-path failures|path-length failures|lib/common through|output_base resolved)' || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit $rc

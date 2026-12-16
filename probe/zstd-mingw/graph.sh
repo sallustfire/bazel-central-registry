@@ -10,7 +10,8 @@
 # dependencies' objects, zstd's among them, are compiled only for a link.) ROOT is "short" or
 # "default", as in run.sh, or "long": an output root on RUNNER_TEMP like the short one, but long
 # enough that the output base has 47 characters, or "junction": the short root's path, made a
-# junction to a folder with a long name (below).
+# junction to a folder with a long name (below), or "len<N>": a plain folder on RUNNER_TEMP whose
+# name is sized so the output base has exactly N characters (root, a slash, Bazel's 8-character name).
 # Two known faults of the MinGW GCC rows that are not this one are worked around here only so the
 # build gets further: GCC's folder is on PATH for rules_cc_autoconf's checks (the caller), and C++
 # is compiled as C++17 for BoringSSL. Any other failure is printed, not hidden.
@@ -53,6 +54,11 @@ case "$ROOT" in
     mkdir -p "$LONG"
     cmd.exe /c "mklink /J $(cygpath -w "$R/b") $(cygpath -w "$LONG")" | tr -d '\r' || exit 1
     BZL=(bazelisk --nosystem_rc --nohome_rc "--output_user_root=$R/b") ;;
+  len[0-9]*)
+    R="$(cygpath -m "$RUNNER_TEMP")"; N="${ROOT#len}"; K=$((N - ${#R} - 10))
+    [ "$K" -ge 1 ] || { echo "graph.sh: $ROOT is too short for $R"; exit 2; }
+    NAME="$(printf 'mingw-gcc-output-root-%0200d' 0)"; NAME="${NAME:0:K}"
+    BZL=(bazelisk --nosystem_rc --nohome_rc "--output_user_root=$R/$NAME") ;;
   *) echo "graph.sh: ROOT '$ROOT'"; exit 2 ;;
 esac
 cd "$D" || exit 1
@@ -67,6 +73,7 @@ echo "build exit $rc"
 echo "== Compiles that the absolute-path check failed, by repository"
 grep -E '^ERROR: .*absolute path inclusion' build.txt | sed -E 's#^ERROR: .*/external/([^/]+)/.*#\1#' | sort | uniq -c || true
 echo "absolute-path failures: $(grep -cE '^ERROR: .*absolute path inclusion' build.txt || true)"
+echo "path-length failures (ar temporary file, process start): $(grep -cE 'could not create temporary file|WaitableProcess::Create' build.txt || true)"
 echo "== Every other ERROR line"
 grep -E '^ERROR: ' build.txt | grep -v 'absolute path inclusion' | cut -c1-300 || echo "(none)"
 exit "$rc"
