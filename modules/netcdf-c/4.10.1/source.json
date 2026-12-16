@@ -51,7 +51,7 @@
         "windows_tests.bzl": "sha256-Arx9bK19jrrsxoBk6Vd3eVv2quTNnQpNbmv1J0Rj+Yg="
     },
     "patches": {
-        "nczarr_attribute_names.patch": "sha256-mb1ekKhxery3SipTsGwFmIlRY7SQxFQGxP6V7KPPgFY="
+        "nczarr_attribute_names.patch": "sha256-F4kVxNwDB1BTU4sMagtOo6frax54wKGwmk+nyRcDWAs="
     },
     "patch_strip": 1
 }

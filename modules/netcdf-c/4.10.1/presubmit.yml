@@ -1,8 +1,13 @@
-# Linux only for now: macOS and Windows are not yet built or claimed.
 matrix:
   platform:
     - debian13
+    - macos
+    - macos_arm64
     - ubuntu2404
+    - ubuntu2404_arm64
+    # The registry builds Windows with MSVC, not MinGW. Eight of the 150 tests are skipped there,
+    # as upstream's CMake build for MSVC skips them (windows_tests.bzl).
+    - windows
   bazel:
     - rolling
     # Bazel 10's newest release candidate until 10.0.0 ships: 10.x takes stable releases only.
@@ -12,16 +17,22 @@ matrix:
     # Bazel 7 runs in the test module, which names rules_cc. A project naming only netcdf-c gets
     # Bazel 7's built-in C++14 toolchain, and BoringSSL, through curl and libzip, needs C++17.
 tasks:
-  verify_targets:
-    name: Verify build targets
-    platform: ${{ platform }}
-    bazel: ${{ bazel }}
-    build_targets:
-      - "@netcdf-c//..."
   run_tests:
     name: Run test targets
     platform: ${{ platform }}
     bazel: ${{ bazel }}
+    # For Intel Macs, and for BoringSSL, not netcdf-c. Apple clang adds -I/usr/local/include to
+    # every compile, ahead of the -isystem paths that Bazel 7 and 8 give a library's includes. An
+    # Intel Mac with Homebrew's OpenSSL keeps its headers there, and they stand in for BoringSSL's
+    # own. The flag hides that one folder from sandboxed actions, as BoringSSL's own presubmit
+    # hides /usr/local. Nothing here reads that folder, and Bazel doesn't sandbox on Windows.
+    build_flags: &flags
+      - "--sandbox_block_path=/usr/local/include"
+    test_flags: *flags
+    # Upstream's shell-script tests are not test targets: they need sh and POSIX tools, so each
+    # runs with bazel run, not bazel test, and no presubmit task runs them.
+    build_targets:
+      - "@netcdf-c//..."
     test_targets:
       - "@netcdf-c//..."
 bcr_test_module:
@@ -29,7 +40,12 @@ bcr_test_module:
   matrix:
     platform:
       - debian13
+      - macos
+      - macos_arm64
       - ubuntu2404
+      - ubuntu2404_arm64
+      # MSVC, as above.
+      - windows
     bazel:
       - rolling
       - 10.*
@@ -43,5 +59,8 @@ bcr_test_module:
       name: Run test module
       platform: ${{ platform }}
       bazel: ${{ bazel }}
+      # As run_tests above: the test module builds BoringSSL too.
+      test_flags:
+        - "--sandbox_block_path=/usr/local/include"
       test_targets:
         - "//..."

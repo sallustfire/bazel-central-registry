@@ -1,4 +1,4 @@
-Upstream commit b0ffb6ec, merged in Unidata/netcdf-c#3454 after 4.10.1 (advisory GHSA-rw7h-7ph9-2q8f):
+Upstream commit b0ffb6ec, merged in upstream pull request 3454 after 4.10.1 (advisory GHSA-rw7h-7ph9-2q8f):
 NCZarr bounds attribute names from a file to NC_MAX_NAME before copying them into a caller's buffer.
 Only the library hunks; the commit's test-list line is left out.
 
