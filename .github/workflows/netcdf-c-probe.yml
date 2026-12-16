@@ -58,6 +58,7 @@ on:
       - "ci-probe/netcdf-c-4.10.1-r*"
       - "ci-probe/netcdf-c-4.10.1-early-windows"
       - "ci-probe/netcdf-c-4.10.1-mingw-gcc-autoconf-env"
+      - "ci-probe/netcdf-c-4.10.1-mingw-gcc-configure-ref"
 
 permissions:
   contents: read
@@ -170,10 +171,13 @@ jobs:
         # hermetic clang), mingw-gcc (Bazel's own MinGW-w64 GCC toolchain, MSYS2's GCC). build is
         # upstream's build system the row compares with. "floor" is NETCDF_FLOOR_BAZEL.
         include:
-          # This branch's run: the MinGW GCC rows alone (the rest are unchanged by it).
+          # This branch's run: the rows that run upstream's configure in MSYS2 (deps.sh's m4), MinGW
+          # GCC and LLVM MinGW; the msvc rows compare with CMake and are unchanged by it.
           - { kind: mingw-gcc, build: configure, bazel: floor }
           - { kind: mingw-gcc, build: configure, bazel: "9.3.3" }
           - { kind: mingw-gcc, build: configure, bazel: "10.0.0rc4" }
+          - { kind: mingw, build: configure, bazel: "9.3.3" }
+          - { kind: mingw, build: configure, bazel: "10.0.0rc4" }
     defaults:
       run:
         shell: bash
@@ -427,6 +431,8 @@ jobs:
   # output are in the log. cc1.exe is also started directly, with and without the folder on PATH.
   autoconf_env:
     name: rules_cc_autoconf's checks under MinGW GCC, Bazel ${{ matrix.bazel }}
+    # Its answers are in run 49696035486; the configure-ref branch runs the config rows alone.
+    if: github.ref_name == 'ci-probe/netcdf-c-4.10.1-mingw-gcc-autoconf-env'
     runs-on: windows-latest
     timeout-minutes: 90
     strategy:
@@ -537,6 +543,8 @@ jobs:
   module:
     name: ${{ matrix.system }} (${{ matrix.kind }}), Bazel ${{ matrix.bazel }}, the module built and its tests run
     needs: source
+    # The configure-ref branch runs the config rows alone: m4 changes nothing here.
+    if: github.ref_name != 'ci-probe/netcdf-c-4.10.1-mingw-gcc-configure-ref'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     strategy:
