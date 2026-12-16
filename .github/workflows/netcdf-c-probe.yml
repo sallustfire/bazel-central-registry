@@ -67,13 +67,14 @@ concurrency:
 
 env:
   # The registry tree under test: the head of the fork's NETCDF_MODULE_BRANCH, pinned. The draft is
-  # netcdf-c's seven commits with their finished mends folded in, on the HDF5 draft's head
-  # (hdf5-2.3.0-r9, edcb32dc). It goes up as the new branch netcdf-c-4.10.1-r1, which
-  # must be at this commit, and this branch on it, before a push. To re-pin, change the commit, and
-  # the branch if the draft goes up under a new name. Each fetch reaches 16 commits deep, which
-  # reaches the base below the draft's seven commits.
-  NETCDF_MODULE_BRANCH: netcdf-c-4.10.1-r1
-  NETCDF_REGISTRY_COMMIT: 0e280b6c566699b35530fbe67acd369fc3d305f9
+  # netcdf-c's seven commits with their finished mends folded in, then four Windows fixes (the
+  # licence record, XGetopt, YY_NO_UNISTD_H and upstream's Windows test gates), on the HDF5 draft's
+  # head (hdf5-2.3.0-r9, edcb32dc). It goes up as the new branch netcdf-c-4.10.1-r2, which must be
+  # at this commit, and this branch on it, before a push. To re-pin, change the commit, and the
+  # branch if the draft goes up under a new name. Each fetch reaches 16 commits deep, which reaches
+  # the base below the draft's eleven commits, and the pin below this branch's nine.
+  NETCDF_MODULE_BRANCH: netcdf-c-4.10.1-r2
+  NETCDF_REGISTRY_COMMIT: e57b0e07d5e09a31bc6b812aed73390aa43318bc
   # The hash gate's scope check: nothing outside modules/netcdf-c/ changed since this commit, the
   # HDF5 draft's head (hdf5-2.3.0-r9) that the netcdf-c draft sits on.
   NETCDF_BASE_COMMIT: edcb32dccec2c11b695f84fe7cff9085edde9871
@@ -598,7 +599,9 @@ jobs:
       # own flags and targets, when its bazel list covers this row's release (covers.sh). Its
       # platform list is printed, not applied: presubmit.yml keeps to Linux until these rows pass.
       # The summary line of a test run carries Bazel's "Executed N out of M tests" line, so that a
-      # row whose tests were built but never run can't pass unseen.
+      # row whose tests were built but never run can't pass unseen. Builds and tests run with
+      # --keep_going, here and in the test module step, so one row shows every fault it has, not only
+      # the first; a row still passes only when every target builds and every test passes.
       - name: The presubmit's tasks (presubmit.py)
         id: presubmit
         if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
@@ -621,11 +624,11 @@ jobs:
             rd TF "$W/tasks/$t/test_flags"; rd TT "$W/tasks/$t/test_targets"
             rc=0
             if [ "${#BT[@]}" -gt 0 ]; then
-              $BZL build ${BF[@]+"${BF[@]}"} -- "${BT[@]}" 2>&1 | tee "$W/presubmit-$t-build.txt" || rc=$?
+              $BZL build --keep_going ${BF[@]+"${BF[@]}"} -- "${BT[@]}" 2>&1 | tee "$W/presubmit-$t-build.txt" || rc=$?
             fi
             trc=0
             if [ "${#TT[@]}" -gt 0 ]; then
-              $BZL test --nocache_test_results --test_output=errors ${TF[@]+"${TF[@]}"} -- "${TT[@]}" 2>&1 | tee "$W/presubmit-$t-test.txt" || trc=$?
+              $BZL test --keep_going --nocache_test_results --test_output=errors ${TF[@]+"${TF[@]}"} -- "${TT[@]}" 2>&1 | tee "$W/presubmit-$t-test.txt" || trc=$?
             fi
             EXE=
             [ "${#TT[@]}" -eq 0 ] || EXE="; $(tr -d '\r' < "$W/presubmit-$t-test.txt" | grep -E '^Executed [0-9]+ out of [0-9]+ test' | tail -1 || true)"
@@ -677,10 +680,10 @@ jobs:
             rd TF "tasks/$t/test_flags"; rd TT "tasks/$t/test_targets"
             rc=0; trc=0
             if [ "${#BT[@]}" -gt 0 ]; then
-              (cd "$D" && $BZL build ${BF[@]+"${BF[@]}"} -- "${BT[@]}") 2>&1 | tee "test-module-$t-build.txt" || rc=$?
+              (cd "$D" && $BZL build --keep_going ${BF[@]+"${BF[@]}"} -- "${BT[@]}") 2>&1 | tee "test-module-$t-build.txt" || rc=$?
             fi
             if [ "${#TT[@]}" -gt 0 ]; then
-              (cd "$D" && $BZL test --nocache_test_results --test_output=errors ${TF[@]+"${TF[@]}"} -- "${TT[@]}") 2>&1 | tee "test-module-$t-test.txt" || trc=$?
+              (cd "$D" && $BZL test --keep_going --nocache_test_results --test_output=errors ${TF[@]+"${TF[@]}"} -- "${TT[@]}") 2>&1 | tee "test-module-$t-test.txt" || trc=$?
             fi
             EXE=
             [ "${#TT[@]}" -eq 0 ] || EXE="; $(tr -d '\r' < "test-module-$t-test.txt" | grep -E '^Executed [0-9]+ out of [0-9]+ test' | tail -1 || true)"
