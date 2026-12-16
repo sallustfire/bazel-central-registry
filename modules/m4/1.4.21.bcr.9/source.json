@@ -10,7 +10,7 @@
     "overlay": {
         ".bazelignore": "sha256-tqmIyjy2h0kXazydPXeAK07a/vp8NLabWHBWDDNHTi4=",
         "BUILD.bazel": "sha256-OVeczHrA4a9LJnXDniRe9qyy9hYCPu3ozzVOpzOcFKQ=",
-        "MODULE.bazel": "sha256-OIcDVNZbwWHOfVFIPkurPXj4BAabaHNEppZZKQLOY94=",
+        "MODULE.bazel": "sha256-6Ds/hYqUmgEvsScxZvWN2E9HErzzMhMtbu98xBv+TEc=",
         "REPO.bazel": "sha256-ZiGnrvJhme6SdXQxBx3p2c/ungLXTf/czu+JiGtQyIk=",
         "autoconf.bzl": "sha256-tNsb8itqkwLxiMOoijSZstjsM15HLL92PTS6OACacL0=",
         "test_module/BUILD.bazel": "sha256-a4JxneOmCkLvOviJySShptD9hsfYFjj00gB9hhkNWK0=",

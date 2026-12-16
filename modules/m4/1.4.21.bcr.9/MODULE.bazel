@@ -12,7 +12,7 @@
 module(
     name = "m4",
     version = "1.4.21.bcr.9",
-    bazel_compatibility = [">=7.2.1"],
+    bazel_compatibility = [">=7.4.0"],
 )
 
 bazel_dep(name = "rules_cc_autoconf", version = "0.32.0")
