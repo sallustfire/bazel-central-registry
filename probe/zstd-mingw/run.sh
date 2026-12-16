@@ -50,6 +50,12 @@ echo "== What execroot/_main/external/$REPO is"
 WER="$(cygpath -w "$ER")"
 cmd.exe /c "dir /a \"$WER\\external\"" 2>&1 | tr -d '\r' | grep -iE "$REPO|<" | grep -i "$REPO" || echo "(no entry for $REPO in the execroot's external folder)"
 fsutil reparsepoint query "$WER\\external\\$REPO" 2>&1 | tr -d '\r' | head -8
+echo "== What the output base's external/$REPO is, and where a header in it really lives"
+WOB="$(cygpath -w "$OB")"
+fsutil reparsepoint query "$WOB\\external\\$REPO" 2>&1 | tr -d '\r' | head -4
+powershell.exe -NoProfile -Command "\$i = Get-Item -LiteralPath '$WOB\\external\\$REPO' -Force; 'LinkType: ' + \$i.LinkType; 'Target: ' + (\$i.Target -join ', ')" 2>&1 | tr -d '\r'
+RP="$(cd "$ER/external/$REPO/lib/common" 2>/dev/null && pwd -P)"
+echo "lib/common through the execroot, every link resolved: $RP (${#RP} characters; by Git Bash's pwd -P)"
 echo "== GCC by hand in the execroot: the compile of zdict.c, with -MD"
 T="$(cygpath -m "$RUNNER_TEMP")/gcc-by-hand-$ROOT"
 mkdir -p "$T"
