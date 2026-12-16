@@ -18,8 +18,9 @@
 # x86_64-w64-mingw32/bin) and import DLLs only C:\msys64\mingw64\bin holds (gmp, mpfr, mpc, isl, zlib,
 # zstd, libintl, winpthread). Windows looks for a DLL beside the program, in its own folders, then on
 # PATH, so GCC compiles only with that folder on PATH. Bazel's toolchain sets PATH to it for its own
-# compiles and links (the gcc_env feature); whatever else runs this GCC needs it on PATH, which the
-# caller sees to. A GCC that can't start its helpers fails here, by name, not later as a wrong answer.
+# compiles and links (the gcc_env feature), and wire's rules_cc_autoconf patch (below) passes that
+# on to rules_cc_autoconf's checks. A GCC that can't start its helpers fails here, by name, not later
+# as a wrong answer.
 #
 # wire DIR PLATFORMS_VERSION: give the Bazel tree in DIR (one that will be a root module) the
 # toolchain. Its MODULE.bazel gets bazel_tools' cc_configure extension, for the toolchain's
@@ -46,6 +47,21 @@
 # and, if the tree has no bazel_dep on rules_cc, one at RULES_CC_VERSION (from the environment; the
 # caller gives the module's own floor, which the graph lifts anyway). On Bazel 7 and 8 nothing
 # changes from the HDF5 probe's wiring above.
+#
+# rules_cc_autoconf's checks (the netcdf-c probe's addition): wire also gives the tree a
+# single_version_override of rules_cc_autoconf with rules_cc_autoconf-check-env.patch, so that each
+# CcAutoconfCheck action gets the toolchain's environment over Bazel's default one, as the
+# toolchain's own compiles and links do. Unpatched, rules_cc_autoconf 0.35.0 to 0.39.0 (and its
+# main) run a check with env = toolchain env | default shell env, so the default shell env's PATH
+# replaces the toolchain's PATH=c:/msys64/mingw64/bin (rules_cc's gcc_env feature). MSYS2's gcc.exe
+# then starts cc1.exe, which can't load its DLLs, and every probe fails: a header, type or function
+# check quietly answers "no", and a computed value can't be evaluated. Bazel 9 and later default to
+# --incompatible_strict_action_env, whose PATH is only MSYS2's bin folders and Windows' own, so every
+# MinGW GCC user there gets this; on Bazel 7 and 8 the default PATH ends in the Bazel client's
+# PATH, so it shows only when C:\msys64\mingw64\bin is not on it. The same patch is the commit on
+# sallustfire/rules_cc_autoconf's fix/check-env-toolchain-path for upstream, rebased from 0.39.0
+# onto 0.35.0, the release netcdf-c's graph resolves; it applies to whichever release the graph
+# resolves, or Bazel stops on it.
 set -euo pipefail
 cmd="${1:-}"
 case "$cmd" in
@@ -109,8 +125,17 @@ case "$cmd" in
       if [ "$REPO" = rules_cc_local_config_cc ] && ! tr -d '\r\n' < "$M" | grep -qE 'bazel_dep\([^)]*name *= *"rules_cc"'; then
         echo "bazel_dep(name = \"rules_cc\", version = \"${RULES_CC_VERSION:?RULES_CC_VERSION is not set}\")"
       fi
+      echo
+      echo "# Added by the CI probe: rules_cc_autoconf's checks get the toolchain's environment"
+      echo "# (rules_cc_autoconf-check-env.patch; see mingw_gcc.sh)."
+      echo "single_version_override("
+      echo "    module_name = \"rules_cc_autoconf\","
+      echo "    patch_strip = 1,"
+      echo "    patches = [\"//probe_platform:rules_cc_autoconf-check-env.patch\"],"
+      echo ")"
     } >> "$M"
     mkdir -p "$D/probe_platform"
+    cp "$(dirname "$0")/rules_cc_autoconf-check-env.patch" "$D/probe_platform/"
     {
       echo "# Added by the CI probe: the platform that selects Bazel's MinGW-w64 GCC toolchain, which asks for"
       echo "# the \"mingw\" constraint of $FROM on its execution platform."

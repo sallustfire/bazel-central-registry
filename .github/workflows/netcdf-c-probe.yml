@@ -9,8 +9,10 @@
 # - "source": the release tarball must have the SHA-256 that source.json's integrity names; then the
 #   hash gate (playbook §13) runs on it. The config job waits on this one.
 # - "config", one row per toolchain and Bazel, all on windows-latest:
-#   mingw-gcc: Bazel's own MinGW-w64 GCC toolchain (MSYS2's GCC), on the module's floor, against
-#     upstream's configure run with MSYS2's GCC in MSYS2's MINGW64 shell, as a MinGW user runs it;
+#   mingw-gcc: Bazel's own MinGW-w64 GCC toolchain (MSYS2's GCC), on the module's floor, 9.3.3 and
+#     10.0.0rc4, against upstream's configure run with MSYS2's GCC in MSYS2's MINGW64 shell, as a
+#     MinGW user runs it; rules_cc_autoconf patched so that its checks get the toolchain's PATH
+#     (mingw_gcc.sh);
 #   mingw: the llvm module's hermetic clang and lld (Bazel 9.3.3 and 10.0.0rc4; it loads from Bazel
 #     8.5.0 on), against upstream's configure run in the same shell with that same clang and the
 #     compile and link flags of the row's own Bazel actions (cc_env.py);
@@ -168,6 +170,8 @@ jobs:
         # upstream's build system the row compares with. "floor" is NETCDF_FLOOR_BAZEL.
         include:
           - { kind: mingw-gcc, build: configure, bazel: floor }
+          - { kind: mingw-gcc, build: configure, bazel: "9.3.3" }
+          - { kind: mingw-gcc, build: configure, bazel: "10.0.0rc4" }
           - { kind: mingw, build: configure, bazel: "9.3.3" }
           - { kind: mingw, build: configure, bazel: "10.0.0rc4" }
           - { kind: msvc, build: cmake, bazel: floor }
@@ -234,11 +238,8 @@ jobs:
             # hermetic clang there).
             bash "$W/probe/mingw_gcc.sh" install
           fi
-          if [ "$KIND" = mingw-gcc ]; then
-            # rules_cc_autoconf's checks run MSYS2's GCC with Bazel's default action PATH, which ends
-            # in the Bazel server's PATH; GCC compiles only with this folder on PATH (mingw_gcc.sh).
-            printf '%s\n' 'C:\msys64\mingw64\bin' >> "$GITHUB_PATH"
-          fi
+          # C:\msys64\mingw64\bin is not put on PATH for Bazel: rules_cc_autoconf's checks get it from
+          # the toolchain, through mingw_gcc.sh's patch, as a MinGW GCC user's build would with it.
           echo "uname: $(uname -s) $(uname -m)"
           [ "$(uname -m)" = x86_64 ] || { echo "::error::expected an x86_64 machine, got $(uname -m)"; exit 1; }
           command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
@@ -508,9 +509,8 @@ jobs:
             fi
             if [ "$KIND" = mingw-gcc ]; then
               bash "$W/probe/mingw_gcc.sh" install
-              # rules_cc_autoconf's checks run MSYS2's GCC with Bazel's default action PATH, which ends
-              # in the Bazel server's PATH; GCC compiles only with this folder on PATH (mingw_gcc.sh).
-              printf '%s\n' 'C:\msys64\mingw64\bin' >> "$GITHUB_PATH"
+              # Not put on PATH for Bazel: rules_cc_autoconf's checks get C:\msys64\mingw64\bin from
+              # the toolchain, through mingw_gcc.sh's patch.
             fi
           else
             sed -n 's/^PRETTY_NAME=//p' /etc/os-release; cc --version | sed -n 1p; ldd --version 2>&1 | sed -n 1p
