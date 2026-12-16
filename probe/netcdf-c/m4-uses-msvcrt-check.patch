@@ -1,0 +1,43 @@
+--- a/autoconf.bzl
++++ b/autoconf.bzl
+@@ -1425,6 +1425,23 @@
+             for name, value in GNULIB_MODULE_INDICATOR_TEST_DEFINES.items()
+         ] + [
+             checks.AC_SUBST("GUARD_PREFIX", "GL_M4"),
++            checks.AC_TRY_COMPILE(
++                name = "_gl_uses_msvcrt",
++                code = utils.AC_LANG_PROGRAM(
++                    [
++                        "#if !(defined _WIN32 && !defined __CYGWIN__) || defined _UCRT",
++                        "#error \"not native Windows with the old msvcrt\"",
++                        "#endif",
++                    ],
++                    [],
++                ),
++            ),
++            checks.AC_SUBST(
++                "USES_MSVCRT",
++                condition = "_gl_uses_msvcrt",
++                if_false = 0,
++                if_true = 1,
++            ),
+             checks.AC_SUBST("GNULIB_ISFINITE_NO_CXX", 0),
+             checks.AC_SUBST("GNULIB_ISNAN_NO_CXX", 0),
+         ] + select({
+@@ -1458,16 +1475,6 @@
+                 checks.AC_DEFINE("WITH_DMALLOC", 1),
+             ],
+             "//conditions:default": [],
+-        }) + select({
+-            "@rules_cc//cc/compiler:clang-cl": [
+-                checks.AC_SUBST("USES_MSVCRT", 1),
+-            ],
+-            "@rules_cc//cc/compiler:msvc-cl": [
+-                checks.AC_SUBST("USES_MSVCRT", 1),
+-            ],
+-            "//conditions:default": [
+-                checks.AC_SUBST("USES_MSVCRT", 0),
+-            ],
+         }),
+         default_deps = GNULIB_M4_DEFAULT_DEPS,
+         visibility = ["//:__subpackages__"],

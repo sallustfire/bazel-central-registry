@@ -1,0 +1,10 @@
+# The probe's fresh consumer of netcdf-c. Its MODULE.bazel (the workflow writes it) asks for
+# netcdf-c 4.10.1, so the module's headers render here with this row's toolchain
+# (@netcdf-c//:config_h and its neighbours, render.sh). smoke is a C program with no deps: its compile
+# and link actions are where cc_env.py reads the row's toolchain from, for upstream's configure.
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+cc_binary(
+    name = "smoke",
+    srcs = ["smoke.c"],
+)
