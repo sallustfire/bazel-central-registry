@@ -1,0 +1,9 @@
+#define HAVE_STDIO_H 1
+#define HAVE_STDLIB_H 1
+#define HAVE_UNISTD_H 1
+#define HAVE_WINDOWS_H 1
+/* #undef HAVE_NO_SUCH_HEADER_PROBE_H */
+#define HAVE_PTRDIFF_T 1
+#define HAVE_MALLOC 1
+#define SIZEOF_WCHAR_T 2
+#define SIZEOF_LONG 4

@@ -1,0 +1,46 @@
+# The smallest module that shows what rules_cc_autoconf's checks see under Bazel's MinGW-w64 GCC
+# toolchain (autoconf_env.sh). presence: header, type and function checks, which answer "no" when the
+# compiler can't run. sizes: computed values, which fail the build when it can't.
+load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks", "macros")
+
+autoconf(
+    name = "presence",
+    checks = macros.AC_CHECK_HEADERS([
+        "stdio.h",
+        "stdlib.h",
+        "unistd.h",
+        "windows.h",
+        "no_such_header_probe.h",
+    ]) + macros.AC_CHECK_TYPES(["ptrdiff_t"]) + macros.AC_CHECK_FUNCS(["malloc"]),
+)
+
+autoconf_hdr(
+    name = "presence_h",
+    out = "presence.h",
+    template = "presence.h.in",
+    deps = [":presence"],
+)
+
+autoconf(
+    name = "sizes",
+    checks = [
+        checks.AC_CHECK_SIZEOF(
+            "wchar_t",
+            define = "SIZEOF_WCHAR_T",
+            includes = ["#include <wchar.h>"],
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "long",
+            define = "SIZEOF_LONG",
+        ),
+    ],
+)
+
+autoconf_hdr(
+    name = "sizes_h",
+    out = "sizes.h",
+    template = "sizes.h.in",
+    deps = [":sizes"],
+)

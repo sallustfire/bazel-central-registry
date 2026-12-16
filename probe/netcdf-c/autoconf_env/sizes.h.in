@@ -1,0 +1,2 @@
+#undef SIZEOF_WCHAR_T
+#undef SIZEOF_LONG

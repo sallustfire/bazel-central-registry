@@ -57,6 +57,7 @@ on:
     branches:
       - "ci-probe/netcdf-c-4.10.1-r*"
       - "ci-probe/netcdf-c-4.10.1-early-windows"
+      - "ci-probe/netcdf-c-4.10.1-mingw-gcc-autoconf-env"
 
 permissions:
   contents: read
@@ -169,14 +170,10 @@ jobs:
         # hermetic clang), mingw-gcc (Bazel's own MinGW-w64 GCC toolchain, MSYS2's GCC). build is
         # upstream's build system the row compares with. "floor" is NETCDF_FLOOR_BAZEL.
         include:
+          # This branch's run: the MinGW GCC rows alone (the rest are unchanged by it).
           - { kind: mingw-gcc, build: configure, bazel: floor }
           - { kind: mingw-gcc, build: configure, bazel: "9.3.3" }
           - { kind: mingw-gcc, build: configure, bazel: "10.0.0rc4" }
-          - { kind: mingw, build: configure, bazel: "9.3.3" }
-          - { kind: mingw, build: configure, bazel: "10.0.0rc4" }
-          - { kind: msvc, build: cmake, bazel: floor }
-          - { kind: msvc, build: cmake, bazel: "9.3.3" }
-          - { kind: msvc, build: cmake, bazel: "10.0.0rc4" }
     defaults:
       run:
         shell: bash
@@ -422,6 +419,121 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  # This branch's own job: what rules_cc_autoconf's checks see under Bazel's MinGW-w64 GCC toolchain,
+  # in a module of a few checks (autoconf_env/), for each way of giving them GCC's folder
+  # (autoconf_env.sh's variants): as released, with the folder on the client's PATH, with
+  # --action_env, with the toolchain's variables winning and no PATH join, and with the fix. Each
+  # build runs --keep_going with RULES_CC_AUTOCONF_DEBUG=debug, so each check's own command and
+  # output are in the log. cc1.exe is also started directly, with and without the folder on PATH.
+  autoconf_env:
+    name: rules_cc_autoconf's checks under MinGW GCC, Bazel ${{ matrix.bazel }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        bazel: [floor, "9.3.3", "10.0.0rc4"]
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLATFORMS_VERSION: "1.0.0"
+      RULES_CC_VERSION: "0.2.9"
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 16 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$NETCDF_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$NETCDF_MODULE_BRANCH: $MOD (pinned: $NETCDF_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$NETCDF_REGISTRY_COMMIT" ] || { echo "::error::$NETCDF_MODULE_BRANCH is at $MOD, not the pinned $NETCDF_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$NETCDF_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $NETCDF_REGISTRY_COMMIT (within 16 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$NETCDF_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/netcdf-c/|\.github/workflows/netcdf-c-probe\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/netcdf-c "$W/probe"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$NETCDF_REGISTRY_COMMIT" >> "$GITHUB_ENV"
+
+      - name: Python for the probe's tools
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: MSYS2's GCC, and the Bazel release
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          V="${{ matrix.bazel }}"
+          [ "$V" != floor ] || V="$NETCDF_FLOOR_BAZEL"
+          export USE_BAZEL_VERSION="$V"
+          echo "USE_BAZEL_VERSION=$V" >> "$GITHUB_ENV"
+          SH='C:\msys64\usr\bin\bash.exe'
+          echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+          export BAZEL_SH="$SH"
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+          bash "$W/probe/mingw_gcc.sh" install
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          echo "strict action env: $(bazelisk --nosystem_rc --nohome_rc help build 2>/dev/null | tr -d '\r' | grep -E 'incompatible_strict_action_env')"
+          {
+            echo "### rules_cc_autoconf's checks under MinGW GCC, Bazel $BL"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+            echo "- $(bazelisk --nosystem_rc --nohome_rc help build 2>/dev/null | tr -d '\r' | grep -E 'incompatible_strict_action_env' | sed 's/^ *//')"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: cc1.exe started directly, without and with C:\msys64\mingw64\bin on PATH
+        run: |
+          G=/c/msys64/mingw64/bin/gcc.exe
+          CC1="$("$G" -print-prog-name=cc1 | tr -d '\r')"
+          echo "cc1: $CC1"
+          rc=0; env PATH="/c/msys64/usr/bin:/c/Windows/System32:/c/Windows" "$CC1" --version > "$W/cc1-without.txt" 2>&1 || rc=$?
+          echo "exit $rc" >> "$W/cc1-without.txt"
+          rc2=0; env PATH="/c/msys64/mingw64/bin:/c/msys64/usr/bin:/c/Windows/System32:/c/Windows" "$CC1" --version > "$W/cc1-with.txt" 2>&1 || rc2=$?
+          echo "exit $rc2" >> "$W/cc1-with.txt"
+          printf 'int main(void) { return 0; }\n' > "$W/t.c"
+          rc3=0; env PATH="/c/msys64/usr/bin:/c/Windows/System32:/c/Windows" "$G" -v -c "$W/t.c" -o "$W/t.o" > "$W/gcc-without.txt" 2>&1 || rc3=$?
+          echo "exit $rc3" >> "$W/gcc-without.txt"
+          tr -d '\r' < "$W/cc1-without.txt"; tr -d '\r' < "$W/cc1-with.txt" | head -3; tr -d '\r' < "$W/gcc-without.txt" | tail -6
+          {
+            echo "- cc1.exe without C:\\msys64\\mingw64\\bin on PATH: $(tr -d '\r' < "$W/cc1-without.txt" | tr '\n' ' ' | cut -c1-300)"
+            echo "- cc1.exe with it: $(tr -d '\r' < "$W/cc1-with.txt" | sed -n 1p | cut -c1-200); $(tail -1 "$W/cc1-with.txt")"
+            echo "- gcc.exe -c without it: $(tail -1 "$W/gcc-without.txt")"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The probe module, each variant (autoconf_env.sh)
+        run: |
+          bad=0
+          VS="released action-env toolchain-wins fixed"
+          [ "${USE_BAZEL_VERSION%%.*}" -ge 9 ] || VS="released released-path action-env toolchain-wins fixed"
+          for v in $VS; do
+            rc=0; bash "$W/probe/autoconf_env.sh" "$v" "$W/ae/$v" || rc=$?
+            echo "::group::$v"; tr -d '\r' < "$W/ae/$v/setup.txt"; tr -d '\r' < "$W/ae/$v/build.txt" | tail -400; echo "== result"; cat "$W/ae/$v/result.h"; echo "::endgroup::"
+            echo "- $(cat "$W/ae/$v/verdict.txt" 2>/dev/null || echo "$v: autoconf_env.sh exit $rc")" >> "$GITHUB_STEP_SUMMARY"
+            [ "$rc" = 0 ] || bad=1
+          done
+          # The run fails only if the fix or the workaround does not give MinGW's answers.
+          for v in fixed action-env; do
+            grep -q 'headers matches' "$W/ae/$v/verdict.txt" || { echo "::error::$v: $(cat "$W/ae/$v/verdict.txt")"; bad=1; }
+          done
+          exit $bad
+
+      - name: Keep the probe's output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: autoconf-env-${{ matrix.bazel }}
+          path: |
+            ${{ env.W }}/*.txt
+            ${{ env.W }}/ae/
+          if-no-files-found: warn
+          retention-days: 30
+
   module:
     name: ${{ matrix.system }} (${{ matrix.kind }}), Bazel ${{ matrix.bazel }}, the module built and its tests run
     needs: source
@@ -435,15 +547,9 @@ jobs:
         # no floor row; the MinGW floor is mingw-gcc's, as in the config job. Bazel 10's newest release
         # candidate when this was written: 10.0.0rc4. linux_x86_64 is the control row.
         include:
-          - { system: windows_msvc, kind: msvc, runner: windows-latest, arch: x86_64, bazel: floor }
-          - { system: windows_msvc, kind: msvc, runner: windows-latest, arch: x86_64, bazel: "9.3.3" }
-          - { system: windows_msvc, kind: msvc, runner: windows-latest, arch: x86_64, bazel: "10.0.0rc4" }
-          - { system: windows_mingw, kind: mingw-gcc, runner: windows-latest, arch: x86_64, bazel: floor }
+          # This branch's run: the MinGW GCC rows alone, with --keep_going (below).
           - { system: windows_mingw, kind: mingw-gcc, runner: windows-latest, arch: x86_64, bazel: "9.3.3" }
           - { system: windows_mingw, kind: mingw-gcc, runner: windows-latest, arch: x86_64, bazel: "10.0.0rc4" }
-          - { system: windows_mingw, kind: mingw, runner: windows-latest, arch: x86_64, bazel: "9.3.3" }
-          - { system: windows_mingw, kind: mingw, runner: windows-latest, arch: x86_64, bazel: "10.0.0rc4" }
-          - { system: linux_x86_64, kind: gnu, runner: ubuntu-24.04, arch: x86_64, bazel: "9.3.3" }
     defaults:
       run:
         shell: bash
@@ -499,7 +605,9 @@ jobs:
             echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
             export BAZEL_SH="$SH"
             # Each Bazel run gets no system or user rc and a short output root (Windows path limits).
-            echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+            # This branch's run adds --keep_going, to see every failure behind the first.
+            printf 'build --keep_going\n' > "$W/keep_going.bazelrc"
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc --bazelrc=$W/keep_going.bazelrc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
             if [ "$KIND" = msvc ]; then
               VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
               VS="$("$VSWHERE" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | tr -d '\r')"

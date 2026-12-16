@@ -1,0 +1,124 @@
+diff --git a/autoconf/macros/AC_C_RESTRICT/restrict.bzl b/autoconf/macros/AC_C_RESTRICT/restrict.bzl
+index a072ea7..a1e4ceb 100644
+--- a/autoconf/macros/AC_C_RESTRICT/restrict.bzl
++++ b/autoconf/macros/AC_C_RESTRICT/restrict.bzl
+@@ -28,7 +28,7 @@ load(
+     "AUTOCONF_EXEC_GROUP",
+     "create_config_dict",
+     "get_cc_toolchain_info",
+-    "get_environment_variables",
++    "get_check_env",
+     "write_config_json",
+ )
+ load("//autoconf/private:ctx_actions_write.bzl", "write")
+@@ -67,7 +67,7 @@ def _ac_c_restrict_impl(ctx):
+     config_json = write_config_json(ctx, create_config_dict(
+         toolchain_info = toolchain_info,
+     ))
+-    env = get_environment_variables(ctx, toolchain_info)
++    env = get_check_env(ctx, toolchain_info)
+ 
+     # Phase 1: Run the standard checker for each keyword variant.
+     check_result_files = []
+@@ -112,7 +112,7 @@ def _ac_c_restrict_impl(ctx):
+             outputs = [result_file],
+             mnemonic = "CcAutoconfCheck",
+             progress_message = "CcAutoconfCheck %{label} - " + cache_name,
+-            env = env | ctx.configuration.default_shell_env,
++            env = env,
+             tools = toolchain_info.cc_toolchain.all_files,
+             # TODO: https://github.com/periareon/rules_cc_autoconf/issues/148
+             execution_requirements = {"supports-path-mapping": ""} if bazel_features.rules.write_action_has_execution_requirements else {},
+diff --git a/autoconf/private/autoconf_config.bzl b/autoconf/private/autoconf_config.bzl
+index e8bf9dc..ee5267a 100644
+--- a/autoconf/private/autoconf_config.bzl
++++ b/autoconf/private/autoconf_config.bzl
+@@ -634,3 +634,48 @@ def get_environment_variables(ctx, toolchain_info):
+     # Merge compile and link environment variables, with compile taking precedence
+     # since it has the critical INCLUDE paths for MSVC
+     return link_env | compile_env
++
++def merge_check_env(default_shell_env, toolchain_env, path_separator):
++    """The environment of a checker action: the toolchain's over the default shell environment.
++
++    A check compiles and links a probe as the toolchain's own actions compile
++    and link code, so it needs the environment they get. rules_cc gives a
++    compile or link action the default shell environment (`--action_env`, and
++    the `PATH` Bazel computes for actions) with the toolchain's variables over
++    it. Bazel's MinGW-w64 GCC toolchain, for one, sets `PATH` to its `bin`
++    folder there: MSYS2's `gcc.exe` starts `cc1.exe` and `as.exe`, which load
++    DLLs that only that folder holds.
++
++    `PATH` keeps the default's entries after the toolchain's, since a
++    toolchain's `PATH` may name only its own folder, and the checker starts
++    each probe through the system shell (`std::system`), which it may need
++    `PATH` to find.
++
++    Args:
++        default_shell_env (dict[str, str]): The default shell environment
++            (`ctx.configuration.default_shell_env`).
++        toolchain_env (dict[str, str]): The toolchain's environment, from
++            `get_environment_variables`.
++        path_separator (str): The separator between `PATH` entries.
++
++    Returns:
++        dict[str, str]: The environment for the action.
++    """
++    # Probe variant: the toolchain's variables win, with no PATH join.
++    return default_shell_env | toolchain_env
++
++def get_check_env(ctx, toolchain_info):
++    """The environment for a `CcAutoconfCheck` action (see `merge_check_env`).
++
++    Args:
++        ctx (ctx): The rule context.
++        toolchain_info (struct): From `get_cc_toolchain_info`.
++
++    Returns:
++        dict[str, str]: The environment for the action.
++    """
++    return merge_check_env(
++        ctx.configuration.default_shell_env,
++        get_environment_variables(ctx, toolchain_info),
++        ctx.configuration.host_path_separator,
++    )
+diff --git a/autoconf/private/autoconf_library.bzl b/autoconf/private/autoconf_library.bzl
+index 2ef39c9..6555958 100644
+--- a/autoconf/private/autoconf_library.bzl
++++ b/autoconf/private/autoconf_library.bzl
+@@ -17,7 +17,7 @@ load(
+     "encode_result",
+     "get_autoconf_toolchain_cache",
+     "get_cc_toolchain_info",
+-    "get_environment_variables",
++    "get_check_env",
+     "merge_defaults",
+     "write_config_json",
+ )
+@@ -451,11 +451,12 @@ def autoconf_impl_common(ctx, resolve_toolchain):
+         toolchain_info = toolchain_info,
+     ))
+ 
+-    # Get environment variables from the toolchain (like LIB, INCLUDE, PATH for MSVC)
+-    # We need environment variables from both compile and link actions since the autoconf
+-    # runner performs both compilation and linking. For MSVC, the INCLUDE environment
+-    # variable from the compile action is crucial for finding standard headers like stdint.h
+-    env = get_environment_variables(ctx, toolchain_info)
++    # The toolchain's environment (INCLUDE, LIB and PATH for MSVC, PATH for MinGW-w64 GCC)
++    # over the default shell environment, as for the toolchain's own compiles and links. We
++    # need the variables of both compile and link actions, since the checker both compiles and
++    # links. For MSVC, the INCLUDE variable from the compile action is crucial for finding
++    # standard headers like stdint.h.
++    env = get_check_env(ctx, toolchain_info)
+ 
+     inputs = [config_json]
+ 
+@@ -615,7 +616,7 @@ def autoconf_impl_common(ctx, resolve_toolchain):
+             outputs = [check_result_file],
+             mnemonic = "CcAutoconfCheck",
+             progress_message = "CcAutoconfCheck %{label} - " + check_name,
+-            env = env | ctx.configuration.default_shell_env,
++            env = env,
+             tools = toolchain_info.cc_toolchain.all_files,
+             # TODO: https://github.com/periareon/rules_cc_autoconf/issues/148
+             execution_requirements = {"supports-path-mapping": ""} if bazel_features.rules.write_action_has_execution_requirements else {},
