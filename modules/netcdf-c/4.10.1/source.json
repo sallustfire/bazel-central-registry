@@ -45,7 +45,7 @@
         "oc2/BUILD.bazel": "sha256-IJ4WkezvOWnHKW+JnLaOTLNW5n8YZnme5IwjKicwIjs=",
         "oc2/LICENSE.bison": "sha256-3Xtb0EcyUPKWMM40UUy1m3qtx6RnSRJ8Pc+Ud88QHqc=",
         "oc2/LICENSE.xxdr": "sha256-v4vSyRA7fhRyH+iR/qQHRuBfqKVTGUcCv9BvNxG4r+w=",
-        "run_test.c": "sha256-wnYuTEnTkeVNG3YSP/j/k2NRf/mQRSj9Qx64ojOSiCo=",
+        "run_test.c": "sha256-1O7ICqyoOdV2nPLZ2UMFIbjoy15y1jfOlR3FEQ6zuYQ=",
         "unit_test/BUILD.bazel": "sha256-mTxyhl1Uq4J0PxLZqVa4Ed7aaiZcvJxfTmtGo7ZJ1zE=",
         "windows_tests.bzl": "sha256-Arx9bK19jrrsxoBk6Vd3eVv2quTNnQpNbmv1J0Rj+Yg="
     },

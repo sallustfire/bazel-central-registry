@@ -27,7 +27,10 @@
 #include <direct.h>
 #include <windows.h>
 #else
+#if !defined(__APPLE__)
+/* Not for Apple's headers: there _POSIX_C_SOURCE hides mkdtemp, and their default declares all used here. */
 #define _POSIX_C_SOURCE 200809L
+#endif
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
