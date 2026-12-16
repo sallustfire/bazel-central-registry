@@ -43,7 +43,7 @@ KIND=$1; TARBALL=$2; DEPS=$3; OUT=$4
 [ ! -e "$OUT" ] || { echo "::error::configure_ref.sh: $OUT exists already"; exit 2; }
 [ -f "$DEPS/include/H5pubconf.h" ] || { echo "::error::no HDF5 under $DEPS (hdf5_dep.sh)"; exit 1; }
 mkdir -p "$OUT/extract"
-tar -xzf "$TARBALL" -C "$OUT/extract"
+tar -xzf - -C "$OUT/extract" < "$TARBALL"
 [ -x "$OUT/extract/netcdf-c-4.10.1/configure" ] || { echo "::error::no netcdf-c-4.10.1/configure in $TARBALL"; exit 1; }
 mv "$OUT/extract/netcdf-c-4.10.1" "$OUT/src"
 FLAGS="--enable-mmap --with-default-chunk-size=16777216 --disable-shared --disable-filter-zstd --disable-filter-blosc --disable-filter-bz2"

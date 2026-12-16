@@ -27,7 +27,7 @@ KIND=$1; TARBALL=$2; PREFIX=$3
 B="$PREFIX.build"
 [ ! -e "$B" ] || { echo "::error::hdf5_dep.sh: $B exists already"; exit 2; }
 mkdir -p "$B/extract"
-tar -xzf "$TARBALL" -C "$B/extract"
+tar -xzf - -C "$B/extract" < "$TARBALL"
 [ -f "$B/extract/hdf5-2.3.0/CMakeLists.txt" ] || { echo "::error::no hdf5-2.3.0/CMakeLists.txt in $TARBALL"; exit 1; }
 cmake_tools
 A=(-G Ninja -DCMAKE_MAKE_PROGRAM="$NINJA_BIN" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX"
