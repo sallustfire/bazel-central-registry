@@ -1,7 +1,26 @@
-# A CI probe, not a registry change. It runs three drafted registry versions on GitHub's Windows
-# machines, with the three Windows toolchains: libzip 1.12.1.bcr.1, libxml2 2.15.4.bcr.1 and
-# BoringSSL 0.20260616.0.bcr.1, each as its own branch of this fork has it (pinned below). The
+# A CI probe, not a registry change. This run asks one question: why, under MSYS2's GCC (Bazel's
+# own MinGW-w64 GCC toolchain), every one of libzip 1.12.1.bcr.1's configure checks answers "no"
+# with rules_cc_autoconf 0.26.0, the draft's floor, so that libzip's compat.h breaks the build,
+# while the same checks answer right under MSVC and the llvm module's clang. The probe before this
+# one ran all three drafted versions (libzip 1.12.1.bcr.1, libxml2 2.15.4.bcr.1 and BoringSSL
+# 0.20260616.0.bcr.1) on every Windows toolchain; this one keeps only libzip's MinGW GCC rows. The
 # registry's own workflows run only on main, so these branches get no CI of their own.
+#
+# What changes from that probe, and why:
+# - rules_cc_autoconf's checker sends each check's compiler output to NUL unless
+#   RULES_CC_AUTOCONF_DEBUG reaches it. The "autoconf-debug" job sets it to "debug" on every action
+#   (--action_env), and keeps the checker's own lines, each check action's environment (aquery) and
+#   one compile run the checker's way outside Bazel (autoconf_debug.sh).
+# - The earlier probe handed the checks the client's whole PATH (a bare --action_env=PATH), in which
+#   Git's own folders, Strawberry Perl's GCC and the image's other GCC follow MSYS2's. "full" rows
+#   give a whole PATH by value on both --action_env and --host_action_env instead (toolchain.sh,
+#   PROBE_ACTION_PATH), MSYS2's mingw64 folder first: the setting that made an earlier probe's checks
+#   right under MSYS2's GCC with rules_cc_autoconf 0.35.0. "bare" rows keep the earlier wiring.
+# - rules_cc_autoconf is lifted by a root bazel_dep to each release from libzip's floor, 0.26.0,
+#   to 0.35.0 (toolchain.sh, PROBE_AUTOCONF), every release in between, not a bisection, so the
+#   lowest release whose checks answer right under MSYS2's GCC is measured, not guessed.
+# - libzip's module rows and its checks-against-CMake row run on 0.35.0 with the full PATH, and on
+#   0.26.0 with the full PATH, so the build and the CMake comparison show which of the two matters.
 #
 # This branch is the registry's main at BASE_COMMIT, the three branch heads merged in unchanged, and
 # one commit with the probe's files (probe/windows-dep-fixes/ and this workflow). Every job checks
@@ -9,7 +28,8 @@
 # raw.githubusercontent.com: main at the base plus the three versions, and nothing else.
 #
 # Jobs:
-# - "module", one row per module, toolchain and Bazel release: the entry's presubmit tasks, built
+# - "module", one row per module, toolchain, Bazel release, rules_cc_autoconf release and PATH
+#   wiring (this run: libzip under MinGW GCC only): the entry's presubmit tasks, built
 #   and tested in a fresh consumer that asks for the module alone, and its bcr_test_module tasks in
 #   a tree laid out from the entry, as the registry's CI runs them (row.sh, presubmit.py, layout.sh).
 #   - msvc (windows-latest, Bazel's default cl.exe toolchain): every Bazel track the entry's
@@ -30,26 +50,29 @@
 #   What a MinGW row adds beyond the module, and why, is in toolchain.sh (libzip: BoringSSL's drafted
 #   version, zlib 1.3.1.bcr.7 under clang, and the action PATH under MSYS2's GCC) and below
 #   (BoringSSL: -lws2_32).
-# - "libzip-checks", one row per Windows toolchain on 9.3.3: libzip's rendered config.h, 1.12.1 and
+# - "libzip-checks", one row per Windows toolchain on 9.3.3 (this run: MinGW GCC, two releases): libzip's rendered config.h, 1.12.1 and
 #   1.12.1.bcr.1, each against upstream libzip's own CMake checks with the same compiler, and two
 #   planted faults (libzip_checks.sh). Under MSVC, HAVE_GETSECURITYINFO must read "set" in
 #   1.12.1.bcr.1's header, as CMake's check_function_exists() finds it.
 #
-# It runs only on a push to the branch ci-probe/libzip-libxml2-boringssl-windows-r2, uses no secret,
+# - "autoconf-debug", one row per Bazel release, rules_cc_autoconf release and PATH wiring: libzip's
+#   checks alone, with the checker's output (autoconf_debug.sh).
+#
+# It runs only on a push to the branch ci-probe/libzip-mingw-gcc-autoconf-debug, uses no secret,
 # and its token can only read. Its actions from outside are GitHub's own setup-python and
 # upload-artifact, pinned by commit.
-name: libzip, libxml2 and BoringSSL drafts on Windows (MSVC, MinGW GCC, LLVM MinGW)
+name: libzip's configure checks under MinGW GCC (rules_cc_autoconf's own output)
 
 on:
   push:
     branches:
-      - "ci-probe/libzip-libxml2-boringssl-windows-r2"
+      - "ci-probe/libzip-mingw-gcc-autoconf-debug"
 
 permissions:
   contents: read
 
 concurrency:
-  group: windows-dep-fixes-probe-${{ github.ref }}
+  group: libzip-mingw-gcc-autoconf-debug-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -84,7 +107,7 @@ env:
 
 jobs:
   module:
-    name: ${{ matrix.module }} ${{ matrix.version }}, ${{ matrix.system }} (${{ matrix.kind }}), Bazel ${{ matrix.bazel }}
+    name: ${{ matrix.module }} ${{ matrix.version }}, ${{ matrix.system }} (${{ matrix.kind }}), Bazel ${{ matrix.bazel }}, rules_cc_autoconf ${{ matrix.autoconf }}, PATH ${{ matrix.path }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     strategy:
@@ -96,34 +119,13 @@ jobs:
         # :crypto names ws2_32 for Microsoft's linker only (-defaultlib:ws2_32.lib), so under MinGW
         # its bssl tool, which calls Winsock, links only with -lws2_32 (a separate fault, not one
         # of the drafted fixes; the bssl-without-winsock step shows it).
+        # autoconf: the rules_cc_autoconf release the root lifts to (toolchain.sh). path: full, a
+        # whole PATH by value on --action_env and --host_action_env; bare, the client's PATH.
         include:
-          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "7.4.0" }
-          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "7.7.3" }
-          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "8.9.0" }
-          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "9.3.3" }
-          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "7.4.0" }
-          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "9.3.3" }
-          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "10.0.0rc4" }
-          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw, platform: windows, runner: windows-latest, bazel: "9.3.3" }
-          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw, platform: windows, runner: windows-latest, bazel: "10.0.0rc4" }
-          - { module: libzip, version: 1.12.1.bcr.1, system: linux, kind: gnu, platform: ubuntu2404, runner: ubuntu-24.04, bazel: "9.3.3" }
-          - { module: libxml2, version: 2.15.4.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "7.7.3" }
-          - { module: libxml2, version: 2.15.4.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "8.9.0" }
-          - { module: libxml2, version: 2.15.4.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: rolling }
-          - { module: libxml2, version: 2.15.4.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "9.3.3" }
-          - { module: libxml2, version: 2.15.4.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "10.0.0rc4" }
-          - { module: libxml2, version: 2.15.4.bcr.1, system: windows, kind: mingw, platform: windows, runner: windows-latest, bazel: "9.3.3" }
-          - { module: libxml2, version: 2.15.4.bcr.1, system: windows, kind: mingw, platform: windows, runner: windows-latest, bazel: "10.0.0rc4" }
-          - { module: libxml2, version: 2.15.4.bcr.1, system: linux, kind: gnu, platform: ubuntu2004, runner: ubuntu-24.04, bazel: "8.9.0" }
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "7.7.3" }
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "8.9.0" }
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "9.3.3" }
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: rolling }
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "9.3.3", flags: "--linkopt=-lws2_32" }
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "10.0.0rc4", flags: "--linkopt=-lws2_32" }
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: mingw, platform: windows, runner: windows-latest, bazel: "9.3.3", flags: "--linkopt=-lws2_32" }
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: mingw, platform: windows, runner: windows-latest, bazel: "10.0.0rc4", flags: "--linkopt=-lws2_32" }
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: linux, kind: gnu, platform: ubuntu2204, runner: ubuntu-24.04, bazel: "9.3.3" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "7.4.0", autoconf: "0.35.0", path: full, flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "9.3.3", autoconf: "0.35.0", path: full, flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "10.0.0rc4", autoconf: "0.35.0", path: full, flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "9.3.3", autoconf: "0.26.0", path: full, flags: "" }
     defaults:
       run:
         shell: bash
@@ -133,6 +135,8 @@ jobs:
       KIND: ${{ matrix.kind }}
       PLATFORM: ${{ matrix.platform }}
       ROW_EXTRA_FLAGS: ${{ matrix.flags }}
+      PROBE_AUTOCONF: ${{ matrix.autoconf }}
+      PROBE_ACTION_PATH: ${{ matrix.path }}
     steps:
       - name: Fetch this branch and the three module branches by name (plain git, no token), and guard them
         run: |
@@ -293,7 +297,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: module-${{ matrix.module }}-${{ matrix.kind }}-${{ matrix.bazel }}
+          name: module-${{ matrix.module }}-${{ matrix.kind }}-${{ matrix.bazel }}-${{ matrix.autoconf }}-${{ matrix.path }}
           path: |
             ${{ env.W }}/logs/
             ${{ env.W }}/consumer/MODULE.bazel
@@ -302,21 +306,22 @@ jobs:
           retention-days: 30
 
   libzip-checks:
-    name: libzip's checks vs upstream's CMake, windows (${{ matrix.kind }}), Bazel ${{ matrix.bazel }}
+    name: libzip's checks vs upstream's CMake, windows (${{ matrix.kind }}), Bazel ${{ matrix.bazel }}, rules_cc_autoconf ${{ matrix.autoconf }}, PATH ${{ matrix.path }}
     runs-on: windows-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { kind: msvc, bazel: "9.3.3" }
-          - { kind: mingw-gcc, bazel: "9.3.3" }
-          - { kind: mingw, bazel: "9.3.3" }
+          - { kind: mingw-gcc, bazel: "9.3.3", autoconf: "0.35.0", path: full }
+          - { kind: mingw-gcc, bazel: "9.3.3", autoconf: "0.26.0", path: full }
     defaults:
       run:
         shell: bash
     env:
       KIND: ${{ matrix.kind }}
+      PROBE_AUTOCONF: ${{ matrix.autoconf }}
+      PROBE_ACTION_PATH: ${{ matrix.path }}
     steps:
       - name: Fetch this branch and the three module branches by name (plain git, no token), and guard them
         run: |
@@ -389,7 +394,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: libzip-checks-${{ matrix.kind }}-${{ matrix.bazel }}
+          name: libzip-checks-${{ matrix.kind }}-${{ matrix.bazel }}-${{ matrix.autoconf }}-${{ matrix.path }}
           path: |
             ${{ env.W }}/libzip.txt
             ${{ env.W }}/libzip/*.h
@@ -397,5 +402,113 @@ jobs:
             ${{ env.W }}/libzip/cc.env
             ${{ env.W }}/libzip/cmake-src/CMakeLists.txt
             ${{ env.W }}/libzip/cmake-build/CMakeFiles/CMakeConfigureLog.yaml
+          if-no-files-found: warn
+          retention-days: 30
+
+  # libzip's checks alone under MSYS2's GCC, with rules_cc_autoconf's own output (autoconf_debug.sh):
+  # every rules_cc_autoconf release from libzip's floor, 0.26.0, to 0.35.0, with the full PATH, on
+  # 9.3.3; the earlier probe's bare PATH on 0.26.0 and 0.35.0, so that the PATH and the release can
+  # be told apart; and libzip's floor, Bazel 7.4.0. Each row passes when the header is rendered: what
+  # the checks answered is in its summary line and its artifact, not in its colour.
+  autoconf-debug:
+    name: libzip's checks under MinGW GCC with the checker's output, Bazel ${{ matrix.bazel }}, rules_cc_autoconf ${{ matrix.autoconf }}, PATH ${{ matrix.path }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { bazel: "9.3.3", autoconf: "0.26.0", path: bare }
+          - { bazel: "9.3.3", autoconf: "0.35.0", path: bare }
+          - { bazel: "9.3.3", autoconf: "0.26.0", path: full }
+          - { bazel: "9.3.3", autoconf: "0.27.0", path: full }
+          - { bazel: "9.3.3", autoconf: "0.28.0", path: full }
+          - { bazel: "9.3.3", autoconf: "0.29.0", path: full }
+          - { bazel: "9.3.3", autoconf: "0.30.0", path: full }
+          - { bazel: "9.3.3", autoconf: "0.31.0", path: full }
+          - { bazel: "9.3.3", autoconf: "0.32.0", path: full }
+          - { bazel: "9.3.3", autoconf: "0.33.0", path: full }
+          - { bazel: "9.3.3", autoconf: "0.33.1", path: full }
+          - { bazel: "9.3.3", autoconf: "0.34.0", path: full }
+          - { bazel: "9.3.3", autoconf: "0.35.0", path: full }
+          - { bazel: "7.4.0", autoconf: "0.26.0", path: bare }
+          - { bazel: "7.4.0", autoconf: "0.26.0", path: full }
+          - { bazel: "7.4.0", autoconf: "0.35.0", path: full }
+    defaults:
+      run:
+        shell: bash
+    env:
+      KIND: mingw-gcc
+      PROBE_AUTOCONF: ${{ matrix.autoconf }}
+      PROBE_ACTION_PATH: ${{ matrix.path }}
+    steps:
+      - name: Fetch this branch and the three module branches by name (plain git, no token), and guard them
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 8 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBZIP_BRANCH:refs/probe/libzip" \
+            "+refs/heads/$LIBXML2_BRANCH:refs/probe/libxml2" "+refs/heads/$BORINGSSL_BRANCH:refs/probe/boringssl"
+          git -c core.autocrlf=false checkout -q refs/probe/this
+          bash probe/windows-dep-fixes/guard.sh
+          W="$(cygpath -m "$RUNNER_TEMP")/w"
+          mkdir -p "$W"
+          cp -r probe/windows-dep-fixes "$W/probe"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA" >> "$GITHUB_ENV"
+
+      # As the libzip-checks rows do, so that a bare row is the earlier probe's wiring.
+      - name: Record the toolchain and the Bazel release
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          export USE_BAZEL_VERSION="${{ matrix.bazel }}"
+          echo "USE_BAZEL_VERSION=$USE_BAZEL_VERSION" >> "$GITHUB_ENV"
+          SH='C:\msys64\usr\bin\bash.exe'
+          [ -x /c/msys64/usr/bin/bash.exe ] || { echo "::error::no MSYS2 at C:\\msys64"; exit 1; }
+          echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+          export BAZEL_SH="$SH"
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+          bash "$W/probe/mingw_gcc.sh" install
+          printf '%s\n' 'C:\msys64\mingw64\bin' >> "$GITHUB_PATH"
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          {
+            echo "### libzip's checks under MinGW GCC, Bazel $BL, rules_cc_autoconf ${{ matrix.autoconf }}, PATH ${{ matrix.path }}"
+            echo "- This run's commit, the registry every row reads: \`$GITHUB_SHA\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: libzip's checks with RULES_CC_AUTOCONF_DEBUG=debug (autoconf_debug.sh)
+        run: |
+          # As the earlier probe did: MSYS2's mingw64 folder first on the client's PATH. A bare row
+          # hands this PATH to the checks; a full row gives its own (toolchain.sh).
+          export PATH="/c/msys64/mingw64/bin:$PATH"
+          echo "PATH starts: ${PATH%%:*}"
+          rc=0
+          bash "$W/probe/autoconf_debug.sh" "$W/debug" 2>&1 | tr -d '\r' | tee "$W/debug.txt" || rc=$?
+          {
+            echo "- $(tail -1 "$W/debug.txt" | cut -c1-900)"
+            echo "- The checker's lines for stdbool.h and strdup, first 40:"
+            echo '```'
+            head -40 "$W/debug/excerpt.txt" 2>/dev/null | cut -c1-400 || true
+            echo '```'
+            echo "- One compile the checker's way, outside Bazel, last 15 lines:"
+            echo '```'
+            tail -15 "$W/debug/direct.txt" 2>/dev/null | tr -d '\r' | cut -c1-400 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Keep the checker's output, the actions and the header
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: autoconf-debug-${{ matrix.bazel }}-${{ matrix.autoconf }}-${{ matrix.path }}
+          path: |
+            ${{ env.W }}/debug.txt
+            ${{ env.W }}/debug/*.txt
+            ${{ env.W }}/debug/config.h
+            ${{ env.W }}/debug/tree/MODULE.bazel
+            ${{ env.W }}/debug/tree/.bazelrc
           if-no-files-found: warn
           retention-days: 30

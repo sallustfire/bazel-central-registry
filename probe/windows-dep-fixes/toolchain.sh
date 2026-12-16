@@ -27,6 +27,14 @@
 #   check the default action environment over the toolchain's, so MSYS2's gcc.exe loses the PATH
 #   that Bazel's MinGW toolchain sets for its own compiles, can't start its helpers, and every
 #   check quietly answers "no". This is rules_cc_autoconf's fault, not libzip's.
+#   PROBE_ACTION_PATH=full in the environment gives, in place of that, a whole PATH on both
+#   --action_env and --host_action_env: MSYS2's mingw64 folder, MSYS2's own folders and Windows'
+#   (FULL_PATH below), so that no other GCC's folder from the client's PATH can come first or
+#   between, and the checks' environment is the same on every Bazel release.
+# - MODULE libzip, any kind, with PROBE_AUTOCONF=VERSION in the environment: rules_cc_autoconf
+#   lifted to VERSION by a root bazel_dep (unless the root names it already), to sweep the releases
+#   from libzip's floor up. It stays under PROBE_NO_LIFTS: it is the row's subject, not something a
+#   MinGW user needs.
 # The bazel_deps added are listed, one MODULE@VERSION a line, in DIR/probe_lifts.txt, and row.sh
 # fails a row whose graph does not resolve each to that exact version.
 # PROBE_NO_LIFTS=1 in the environment leaves out the two bazel_deps (not the PATH), for the step
@@ -70,11 +78,36 @@ if [ "$MOD" = libzip ] && [ "${PROBE_NO_LIFTS:-}" != 1 ] && { [ "$KIND" = mingw 
     fi
   } >> "$M"
 fi
+FULL_PATH='C:/msys64/mingw64/bin;C:/msys64/usr/bin;C:/msys64/bin;C:/Windows;C:/Windows/System32;C:/Windows/System32/WindowsPowerShell/v1.0'
 if [ "$MOD" = libzip ] && [ "$KIND" = mingw-gcc ]; then
-  {
-    echo
-    echo "# Added by the CI probe (toolchain.sh): rules_cc_autoconf's checks need MSYS2's mingw64 folder on PATH."
-    echo "common --action_env=PATH"
-  } >> "$D/.bazelrc"
+  case "${PROBE_ACTION_PATH:-bare}" in
+    bare)
+      {
+        echo
+        echo "# Added by the CI probe (toolchain.sh): rules_cc_autoconf's checks need MSYS2's mingw64 folder on PATH."
+        echo "common --action_env=PATH"
+      } >> "$D/.bazelrc"
+      ;;
+    full)
+      {
+        echo
+        echo "# Added by the CI probe (toolchain.sh): rules_cc_autoconf's checks get this whole PATH, MSYS2's mingw64 folder first."
+        echo "common --action_env=PATH=$FULL_PATH"
+        echo "common --host_action_env=PATH=$FULL_PATH"
+      } >> "$D/.bazelrc"
+      ;;
+    *) echo "::error::toolchain.sh: PROBE_ACTION_PATH is '$PROBE_ACTION_PATH', not bare or full"; exit 2 ;;
+  esac
+fi
+if [ "$MOD" = libzip ] && [ -n "${PROBE_AUTOCONF:-}" ]; then
+  [[ "$PROBE_AUTOCONF" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::toolchain.sh: PROBE_AUTOCONF '$PROBE_AUTOCONF'"; exit 2; }
+  if ! tr -d '\r\n' < "$M" | grep -qE 'bazel_dep\([^)]*name *= *"rules_cc_autoconf"'; then
+    {
+      echo
+      echo "# Added by the CI probe (toolchain.sh): rules_cc_autoconf at the release this row sweeps."
+      echo "bazel_dep(name = \"rules_cc_autoconf\", version = \"$PROBE_AUTOCONF\")"
+    } >> "$M"
+  fi
+  echo "rules_cc_autoconf@$PROBE_AUTOCONF" >> "$D/probe_lifts.txt"
 fi
 echo "toolchain.sh: $KIND, $MOD: $D"

@@ -49,7 +49,7 @@ rm -rf "$C"; mkdir -p "$C"
 bash "$W/probe/toolchain.sh" "$KIND" "$MOD" "$C" || exit 2
 echo "== consumer MODULE.bazel"; cat "$C/MODULE.bazel"; echo "== consumer .bazelrc"; cat "$C/.bazelrc"
 (cd "$C" && $BZL mod graph) > "$L/graph.txt" 2>&1 || { tail -30 "$L/graph.txt"; echo "::error::bazel mod graph failed"; exit 1; }
-tr -d '\r' < "$L/graph.txt" | grep -oE '[A-Za-z0-9_.-]+@[A-Za-z0-9_.+-]+' | sort -u > "$L/graph-modules.txt"
+tr -d '\r' < "$L/graph.txt" | grep -E '───' | grep -oE '[A-Za-z0-9_.-]+@[A-Za-z0-9_.+-]+' | sort -u > "$L/graph-modules.txt"
 grep -qxF "$MOD@$VER" "$L/graph-modules.txt" || { echo "::error::the graph does not resolve $MOD to $VER: $(grep "^$MOD@" "$L/graph-modules.txt" | tr '\n' ' ')"; exit 1; }
 if [ -f "$C/probe_lifts.txt" ]; then
   while IFS= read -r lift; do

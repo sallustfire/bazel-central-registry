@@ -37,7 +37,8 @@
 #    under MSVC both CMake and 1.12.1.bcr.1's header must have HAVE_GETSECURITYINFO set.
 #
 # Reads W, BZL, PIN_REGISTRY, CMAKE_VERSION; BAZEL_VC (msvc); USE_BAZEL_VERSION, PLATFORMS_VERSION
-# and RULES_CC_VERSION (mingw-gcc); CC (gnu, optional).
+# and RULES_CC_VERSION (mingw-gcc), and PROBE_AUTOCONF and PROBE_ACTION_PATH (toolchain.sh); CC
+# (gnu, optional).
 set -euo pipefail
 [ $# = 2 ] || { echo "usage: libzip_checks.sh KIND OUT"; exit 2; }
 KIND=$1; OUT=$2
@@ -49,7 +50,8 @@ NAMES=(HAVE__SNPRINTF HAVE__SNPRINTF_S HAVE__SNWPRINTF_S HAVE__STRICMP HAVE_LOCA
 MUST=(); for n in "${NAMES[@]}"; do MUST+=(--must "$n"); done
 mkdir -p "$OUT"
 
-AUTOCONF_FLOOR=0.26.0
+# The draft's floor, or the release a row sweeps (PROBE_AUTOCONF; toolchain.sh lifts to it).
+AUTOCONF_FLOOR="${PROBE_AUTOCONF:-0.26.0}"
 render() {
   local variant=$1 version=$2 T="$OUT/tree-$1" rc=0 f g
   mkdir -p "$T"
