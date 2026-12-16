@@ -39,10 +39,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # netcdf-c's whole graph on the floor, linked: every absolute-path failure, by output root.
-          - { what: graph, bazel: "7.4.0", root: short }
-          - { what: graph, bazel: "7.4.0", root: long }
-          - { what: graph, bazel: "7.4.0", root: default }
+          # netcdf-c's whole graph, linked: every absolute-path failure. The floor with its short
+          # output root made a junction to a long-named folder; 9.3.3 and 10.0.0rc4 with the short root.
+          - { what: graph, bazel: "7.4.0", root: junction }
+          - { what: graph, bazel: "9.3.3", root: short }
+          - { what: graph, bazel: "10.0.0rc4", root: short }
     defaults:
       run:
         shell: bash
@@ -79,7 +80,7 @@ jobs:
           {
             echo "### ${{ matrix.what }}, MinGW GCC, Bazel ${{ matrix.bazel }}, ${{ matrix.root }} output root"
             echo '```'
-            tr -d '\r' < "$RUNNER_TEMP/row.txt" | grep -E '^(output_base|build exit|zstd.s repository|GCC wrote|absolute-path failures|lib/common through)' || true
+            tr -d '\r' < "$RUNNER_TEMP/row.txt" | grep -E '^(output_base|build exit|zstd.s repository|GCC wrote|absolute-path failures|lib/common through|output_base resolved)' || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit $rc

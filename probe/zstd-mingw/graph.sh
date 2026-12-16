@@ -9,7 +9,8 @@
 # (A program, not the library alone: building a cc_library compiles only its own sources, so its
 # dependencies' objects, zstd's among them, are compiled only for a link.) ROOT is "short" or
 # "default", as in run.sh, or "long": an output root on RUNNER_TEMP like the short one, but long
-# enough that the output base has 47 characters, as a candidate for the MinGW GCC rows.
+# enough that the output base has 47 characters, or "junction": the short root's path, made a
+# junction to a folder with a long name (below).
 # Two known faults of the MinGW GCC rows that are not this one are worked around here only so the
 # build gets further: GCC's folder is on PATH for rules_cc_autoconf's checks (the caller), and C++
 # is compiled as C++17 for BoringSSL. Any other failure is printed, not hidden.
@@ -43,11 +44,21 @@ case "$ROOT" in
   short) BZL=(bazelisk --nosystem_rc --nohome_rc "--output_user_root=$(cygpath -m "$RUNNER_TEMP")/b") ;;
   default) BZL=(bazelisk --nosystem_rc --nohome_rc) ;;
   long) BZL=(bazelisk --nosystem_rc --nohome_rc "--output_user_root=$(cygpath -m "$RUNNER_TEMP")/mingw-gcc-bazel-output-root") ;;
+  junction)
+    # The short root's own path, but a junction to a folder with a long name: Bazel and every
+    # action work with the short path, while a path that Windows resolves, as GCC's lrealpath()
+    # does, comes out long, as it does from Bazel 9.0.0 on through the repository contents cache.
+    R="$(cygpath -m "$RUNNER_TEMP")"
+    LONG="$R/mingw-gcc-output-root-whose-resolved-path-is-longer-than-any-relative-header-path-gcc-builds-from-dotdot-includes"
+    mkdir -p "$LONG"
+    cmd.exe /c "mklink /J $(cygpath -w "$R/b") $(cygpath -w "$LONG")" | tr -d '\r' || exit 1
+    BZL=(bazelisk --nosystem_rc --nohome_rc "--output_user_root=$R/b") ;;
   *) echo "graph.sh: ROOT '$ROOT'"; exit 2 ;;
 esac
 cd "$D" || exit 1
 OB="$("${BZL[@]}" info output_base 2>/dev/null | tr -d '\r')"
 echo "output_base: $OB (${#OB} characters)"
+RB="$(cd "$OB" 2>/dev/null && pwd -P)"; echo "output_base resolved: $RB (${#RB} characters; by Git Bash's pwd -P)"
 "${BZL[@]}" mod graph 2>/dev/null | tr -d '\r' | grep -E 'zstd@|libzip@|curl@|hdf5@' | sort -u
 rc=0
 "${BZL[@]}" build --keep_going //:consumer 2>&1 | tr -d '\r' > build.txt || rc=$?
