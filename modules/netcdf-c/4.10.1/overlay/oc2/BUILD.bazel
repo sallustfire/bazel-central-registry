@@ -1,4 +1,47 @@
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//licenses/rules:license_kind.bzl", "license_kind")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+license(
+    name = "xxdr_license",
+    kind = "@package_metadata//licenses/spdx:BSD-3-Clause",
+    text = "LICENSE.xxdr",
+)
+
+# xxdr.c and xxdr.h reimplement the parts of XDR that oc2 needs under Sun's XDR notice, from FreeBSD's
+# and NetBSD's xdr.h.
+package_metadata(
+    name = "xxdr_package_metadata",
+    attributes = [":xxdr_license"],
+    purl = "pkg:github/freebsd/freebsd-src#include/rpc/xdr.h",
+)
+
+# dapy.c and dapy.h, libdap2's dcetab.c and dcetab.h, and ncgen's and ncgen3's ncgeny.c and ncgeny.h
+# are Bison output: the parser skeleton's notice is GPL-3.0-or-later with the Bison exception, which
+# package_metadata has no kind for.
+license_kind(
+    name = "gpl_3_0_or_later_with_bison_exception",
+    full_name = "GNU General Public License v3.0 or later WITH Bison exception 2.2",
+    identifier = "GPL-3.0-or-later WITH Bison-exception-2.2",
+)
+
+license(
+    name = "bison_license",
+    kind = ":gpl_3_0_or_later_with_bison_exception",
+    text = "LICENSE.bison",
+)
+
+package_metadata(
+    name = "bison_package_metadata",
+    attributes = [":bison_license"],
+    purl = "pkg:generic/bison@3.8.2",  # "made by GNU Bison 3.8.2" in each
+    visibility = [
+        "//libdap2:__pkg__",
+        "//ncgen:__pkg__",
+        "//ncgen3:__pkg__",
+    ],
+)
 
 # liboc_la_SOURCES (Makefile.am): $(SRC).
 filegroup(
@@ -8,7 +51,7 @@ filegroup(
         "oc.c",
         "daplex.c",
         "dapparse.c",
-        "dapy.c",
+        ":dapy_c",
         "occompile.c",
         "occurlfunctions.c",
         "ocdata.c",
@@ -19,7 +62,7 @@ filegroup(
         "ochttp.c",
         "ocread.c",
         "ocutil.c",
-        "xxdr.c",
+        ":xxdr_c",
     ],
     visibility = ["//liblib:__pkg__"],
 )
@@ -32,7 +75,7 @@ cc_library(
         "oc.h",
         "ocx.h",
         "dapparselex.h",
-        "dapy.h",
+        ":dapy_h",
         "occompile.h",
         "occonstraints.h",
         "occurlfunctions.h",
@@ -45,11 +88,47 @@ cc_library(
         "ochttp.h",
         "ocread.h",
         "ocutil.h",
-        "xxdr.h",
+        ":xxdr_h",
     ],
     includes = ["."],
     visibility = [
         "//liblib:__pkg__",
         "//ncdump:__pkg__",
+    ],
+)
+
+filegroup(
+    name = "dapy_c",
+    srcs = ["dapy.c"],
+    applicable_licenses = [
+        ":bison_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "dapy_h",
+    srcs = ["dapy.h"],
+    applicable_licenses = [
+        ":bison_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "xxdr_c",
+    srcs = ["xxdr.c"],
+    applicable_licenses = [
+        ":xxdr_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "xxdr_h",
+    srcs = ["xxdr.h"],
+    applicable_licenses = [
+        ":xxdr_package_metadata",
+        "//:package_metadata",
     ],
 )

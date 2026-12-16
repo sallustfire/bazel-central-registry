@@ -1,4 +1,124 @@
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//licenses/rules:license_kind.bzl", "license_kind")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+license(
+    name = "zlib_license",
+    kind = "@package_metadata//licenses/spdx:Zlib",
+    text = "LICENSE.zlib",
+)
+
+# zlib's crc32.c, "Modified to make it standalone", with zlib.h's notice.
+package_metadata(
+    name = "zlib_package_metadata",
+    attributes = [":zlib_license"],
+    purl = "pkg:github/madler/zlib@1.2.11",  # "version 1.2.11" in dcrc32.c's copy of zlib.h's notice
+)
+
+# SPDX's Zlib template has "the authors" where this notice has "the author", so SPDX's matcher misses it
+# by that word; ScanCode matches it exactly to its zlib key (rule zlib_variant), whose SPDX ID is Zlib.
+license(
+    name = "crc64_license",
+    kind = "@package_metadata//licenses/spdx:Zlib",
+    text = "LICENSE.crc64",
+)
+
+# Mark Adler's crc64.c.
+package_metadata(
+    name = "crc64_package_metadata",
+    attributes = [":crc64_license"],
+    purl = "pkg:generic/crc64@1.4",  # "Version 1.4" in dcrc64.c
+)
+
+license(
+    name = "strlcat_license",
+    kind = "@package_metadata//licenses/spdx:ISC",
+    text = "LICENSE.strlcat",
+)
+
+# OpenBSD's strlcat.c, renamed nc_strlcat. dmissing.c compiles it where the C library lacks strlcat.
+package_metadata(
+    name = "strlcat_package_metadata",
+    attributes = [":strlcat_license"],
+    purl = "pkg:github/openbsd/src#lib/libc/string/strlcat.c",
+)
+
+license(
+    name = "strcasestr_license",
+    kind = "@package_metadata//licenses/spdx:BSD-3-Clause",
+    text = "LICENSE.strcasestr",
+)
+
+# OpenBSD's strcasestr.c, in dmissing.c under #if 0: shipped, not compiled.
+package_metadata(
+    name = "strcasestr_package_metadata",
+    attributes = [":strcasestr_license"],
+    purl = "pkg:github/openbsd/src#lib/libc/string/strcasestr.c",
+)
+
+license(
+    name = "utf8proc_license",
+    kind = "@package_metadata//licenses/spdx:MIT",
+    text = "LICENSE.utf8proc",
+)
+
+# utf8proc, its names prefixed nc_.
+package_metadata(
+    name = "utf8proc_package_metadata",
+    attributes = [":utf8proc_license"],
+    purl = "pkg:github/juliastrings/utf8proc@2.9.0",  # UTF8PROC_VERSION_MAJOR, _MINOR and _PATCH in utf8proc.h
+)
+
+# utf8proc's LICENSE.md puts utf8proc_data.c, which utf8proc makes from the Unicode data files, under
+# Unicode's licence. netcdf-c's copy dropped that notice, so the text is utf8proc 2.9.0's LICENSE.md
+# (its "Unicode data license" section). SPDX's Unicode templates don't match it; ScanCode matches it
+# exactly to its unicode key.
+license_kind(
+    name = "unicode",
+    full_name = "Unicode Inc License Agreement",
+    identifier = "LicenseRef-scancode-unicode",
+)
+
+license(
+    name = "unicode_license",
+    kind = ":unicode",
+    text = "LICENSE.unicode",
+)
+
+package_metadata(
+    name = "unicode_package_metadata",
+    attributes = [":unicode_license"],
+    purl = "pkg:generic/unicode-character-database@15.1.0",  # utf8proc_unicode_version() in utf8proc.c
+)
+
+# nctime.c's calendar code "was extracted with permission" from LLNL's cdtime library. The file names
+# no licence for it, so the record states none.
+package_metadata(
+    name = "cdtime_package_metadata",
+    purl = "pkg:github/cdat/cdtime",
+)
+
+# The notices in these files point to HDF5's COPYING and name the Board of Trustees of the University
+# of Illinois, as HDF5's 1.x releases did; the text is HDF5 1.12.3's COPYING. ScanCode matches each
+# notice exactly to its hdf5 key, whose SPDX ID is HDF5.
+license(
+    name = "hdf5_license",
+    kind = "@package_metadata//licenses/spdx:HDF5",
+    text = "LICENSE.hdf5",
+)
+
+# HDF5 code in daux.c, doffsets.c, include's two filter-build headers and libhdf5's file-image and
+# byte-range drivers.
+package_metadata(
+    name = "hdf5_package_metadata",
+    attributes = [":hdf5_license"],
+    purl = "pkg:github/hdfgroup/hdf5",
+    visibility = [
+        "//include:__pkg__",
+        "//libhdf5:__pkg__",
+    ],
+)
 
 # libdispatch_la_SOURCES (Makefile.am), with byte-range access's source.
 filegroup(
@@ -26,35 +146,35 @@ filegroup(
         "nclist.c",
         "ncbytes.c",
         "nchashmap.c",
-        "nctime.c",
+        ":nctime_c",
         "nc.c",
         "nclistmgr.c",
         "dauth.c",
-        "doffsets.c",
+        ":doffsets_c",
         "dpathmgr.c",
         "dutil.c",
         "dreadonly.c",
         "dnotnc4.c",
         "dnotnc3.c",
         "dinfermodel.c",
-        "daux.c",
+        ":daux_c",
         "dinstance.c",
-        "dcrc32.c",
+        ":dcrc32_c",
         "dcrc32.h",
-        "dcrc64.c",
+        ":dcrc64_c",
         "ncexhash.c",
         "ncxcache.c",
         "ncjson.c",
         "ds3util.c",
         "dparallel.c",
-        "dmissing.c",
+        ":dmissing_c",
         "dinstance_intern.c",
         "ncproplist.c",
         "ncindex.c",
         "dglobal.c",
         "dudfplugins.c",
-        "utf8proc.c",
-        "utf8proc.h",
+        ":utf8proc_c",
+        ":utf8proc_h",
         "drc.c",
         "dgroup.c",
         "dvlen.c",
@@ -85,6 +205,89 @@ filegroup(
 # utf8proc.c includes it whole.
 cc_library(
     name = "internal_hdrs",
-    textual_hdrs = ["utf8proc_data.c"],
+    textual_hdrs = [":utf8proc_data_c"],
     visibility = ["//liblib:__pkg__"],
+)
+
+filegroup(
+    name = "nctime_c",
+    srcs = ["nctime.c"],
+    applicable_licenses = [
+        ":cdtime_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "doffsets_c",
+    srcs = ["doffsets.c"],
+    applicable_licenses = [
+        ":hdf5_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "daux_c",
+    srcs = ["daux.c"],
+    applicable_licenses = [
+        ":hdf5_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "dcrc32_c",
+    srcs = ["dcrc32.c"],
+    applicable_licenses = [
+        ":zlib_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "dcrc64_c",
+    srcs = ["dcrc64.c"],
+    applicable_licenses = [
+        ":crc64_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "dmissing_c",
+    srcs = ["dmissing.c"],
+    applicable_licenses = [
+        ":strlcat_package_metadata",
+        ":strcasestr_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "utf8proc_c",
+    srcs = ["utf8proc.c"],
+    applicable_licenses = [
+        ":utf8proc_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "utf8proc_h",
+    srcs = ["utf8proc.h"],
+    applicable_licenses = [
+        ":utf8proc_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "utf8proc_data_c",
+    srcs = ["utf8proc_data.c"],
+    applicable_licenses = [
+        ":unicode_package_metadata",
+        ":utf8proc_package_metadata",
+        "//:package_metadata",
+    ],
 )

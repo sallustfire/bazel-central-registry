@@ -1,5 +1,57 @@
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//licenses/rules:license_kind.bzl", "license_kind")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc_autoconf//autoconf:autoconf_srcs.bzl", "autoconf_srcs")
+
+license_kind(
+    name = "public_domain_disclaimer",
+    full_name = "Public Domain Disclaimer",
+    identifier = "LicenseRef-scancode-public-domain-disclaimer",
+)
+
+# lookup3.c keeps Bob Jenkins's dedication ("It's in the public domain. It has no warranty."), which
+# ScanCode matches exactly to this key.
+license(
+    name = "lookup3_license",
+    kind = ":public_domain_disclaimer",
+)
+
+# Bob Jenkins's lookup3.c, "Modified by Russ Rew for adaption in netCDF".
+package_metadata(
+    name = "lookup3_package_metadata",
+    attributes = [":lookup3_license"],
+    purl = "pkg:generic/lookup3",
+)
+
+license(
+    name = "pstdint_license",
+    kind = "@package_metadata//licenses/spdx:BSD-3-Clause",
+    text = "LICENSE.pstdint",
+)
+
+# Paul Hsieh's portable stdint.h.
+package_metadata(
+    name = "pstdint_package_metadata",
+    attributes = [":pstdint_license"],
+    purl = "pkg:generic/pstdint@0.1.11",  # "Version 0.1.11" in pstdint.h
+)
+
+# PnetCDF's code: ncx.m4 says it "is supposed to be the same as PnetCDF's ncx.m4", and ncdump's
+# ncvalidator.c, nc_test's four m4 tests and examples' parallel_vara.c come from PnetCDF too. Its
+# COPYRIGHT is the old NetCDF licence with Northwestern University and Argonne National Laboratory in
+# UCAR's place and without "although this is not an obligation": no SPDX ID matches it, and ScanCode
+# gives its netcdf key only as a partial match. Until that licence has an identifier, the record names
+# the code's origin and no licence.
+package_metadata(
+    name = "pnetcdf_package_metadata",
+    purl = "pkg:github/parallel-netcdf/pnetcdf",
+    visibility = [
+        "//examples/C:__pkg__",
+        "//nc_test:__pkg__",
+        "//ncdump:__pkg__",
+    ],
+)
 
 # These rules make libsrc's three m4 outputs from their .m4 sources at build time, as
 # Makefile.am's .m4.c rule does, and take the shipped files' labels.
@@ -13,7 +65,7 @@ genrule(
 
 genrule(
     name = "ncx_c",
-    srcs = ["ncx.m4"],
+    srcs = [":ncx_m4"],
     outs = ["ncx.c"],
     cmd = "$(execpath @m4) -s $< > $@",
     tools = ["@m4"],
@@ -47,7 +99,7 @@ filegroup(
         "var.c",
         "dim.c",
         ":ncx_c",
-        "lookup3.c",
+        ":lookup3_c",
         "ncio.c",
         "memio.c",
         ":mmapio",
@@ -64,8 +116,32 @@ cc_library(
     hdrs = [
         "ncio.h",
         "ncx.h",
-        "pstdint.h",
+        ":pstdint_h",
     ],
     includes = ["."],
     visibility = ["//liblib:__pkg__"],
+)
+
+filegroup(
+    name = "ncx_m4",
+    srcs = ["ncx.m4"],
+    applicable_licenses = [
+        ":pnetcdf_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "lookup3_c",
+    srcs = ["lookup3.c"],
+    applicable_licenses = [
+        ":lookup3_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "pstdint_h",
+    srcs = ["pstdint.h"],
+    applicable_licenses = [":pstdint_package_metadata"],
 )

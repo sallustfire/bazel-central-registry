@@ -29,7 +29,7 @@ cc_binary(
         "jdata.c",
         "list.c",
         "main.c",
-        "ncgeny.c",
+        ":ncgeny_c",
         "semantics.c",
         "util.c",
         "bytebuffer.h",
@@ -42,7 +42,7 @@ cc_binary(
         "includes.h",
         "list.h",
         "ncgen.h",
-        "ncgeny.h",
+        ":ncgeny_h",
         "util.h",
     ],
     # Against a toolchain that defines DEBUG, which ncgenl.c reads.
@@ -71,10 +71,35 @@ filegroup(
     testonly = True,
     srcs = glob(
         ["**"],
-        exclude = ["BUILD.bazel"],
-    ),
+        exclude = [
+            "BUILD.bazel",
+            "ncgeny.c",
+            "ncgeny.h",
+        ],
+    ) + [
+        ":ncgeny_c",
+        ":ncgeny_h",
+    ],
     visibility = [
         "//examples/CDL:__pkg__",
         "//ncdump:__pkg__",
+    ],
+)
+
+filegroup(
+    name = "ncgeny_c",
+    srcs = ["ncgeny.c"],
+    applicable_licenses = [
+        "//oc2:bison_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "ncgeny_h",
+    srcs = ["ncgeny.h"],
+    applicable_licenses = [
+        "//oc2:bison_package_metadata",
+        "//:package_metadata",
     ],
 )

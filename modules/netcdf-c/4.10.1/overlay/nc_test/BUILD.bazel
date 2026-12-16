@@ -1,5 +1,27 @@
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+license(
+    name = "utf8_test_license",
+    kind = "@package_metadata//licenses/spdx:CC-BY-4.0",
+)
+
+# tst_utf8_validate.c's cases are "taken from the UTF-8 decoder capability and stress test file created
+# by Markus Kuhn", which the file marks "CC BY 4.0".
+package_metadata(
+    name = "utf8_test_package_metadata",
+    attributes = [":utf8_test_license"],
+    purl = "pkg:generic/utf-8-test",
+)
+
+# tst_utf8_phrases.c's phrases are "taken from the UTF-8 SAMPLER" of the Kermit Project, which the file
+# names without a licence.
+package_metadata(
+    name = "utf8_sampler_package_metadata",
+    purl = "pkg:generic/utf-8-sampler",
+)
 
 # TESTPROGRAMS (Makefile.am), with tst_diskless6 (USE_HDF5), then t_nc, tst_atts3, tst_nofill, nc_test
 # and tst_small, which TESTS adds without PnetCDF.
@@ -66,7 +88,7 @@ cc_binary(
 cc_binary(
     name = "tst_utf8_validate",
     testonly = True,
-    srcs = ["tst_utf8_validate.c"],
+    srcs = [":tst_utf8_validate_c"],
     deps = [
         "//:lib_flags",
         "//:private_config",
@@ -78,7 +100,7 @@ cc_binary(
 cc_binary(
     name = "tst_utf8_phrases",
     testonly = True,
-    srcs = ["tst_utf8_phrases.c"],
+    srcs = [":tst_utf8_phrases_c"],
     deps = [
         "//:lib_flags",
         "//:private_config",
@@ -210,10 +232,10 @@ cc_binary(
         # do not sort
         "nc_test.c",
         "error.c",
-        "test_get.c",
-        "test_put.c",
-        "test_read.c",
-        "test_write.c",
+        ":test_get_c",
+        ":test_put_c",
+        ":test_read_c",
+        ":test_write_c",
         "util.c",
         "error.h",
         "tests.h",
@@ -613,8 +635,31 @@ filegroup(
     testonly = True,
     srcs = glob(
         ["**"],
-        exclude = ["BUILD.bazel"],
-    ),
+        exclude = [
+            "BUILD.bazel",
+            "test_get.c",
+            "test_get.m4",
+            "test_put.c",
+            "test_put.m4",
+            "test_read.c",
+            "test_read.m4",
+            "test_write.c",
+            "test_write.m4",
+            "tst_utf8_phrases.c",
+            "tst_utf8_validate.c",
+        ],
+    ) + [
+        ":test_get_c",
+        ":test_get_m4",
+        ":test_put_c",
+        ":test_put_m4",
+        ":test_read_c",
+        ":test_read_m4",
+        ":test_write_c",
+        ":test_write_m4",
+        ":tst_utf8_phrases_c",
+        ":tst_utf8_validate_c",
+    ],
 )
 
 cc_binary(
@@ -723,5 +768,95 @@ cc_binary(
         "//:test_common_sh",
         "//ncdump",
         "//ncgen",
+    ],
+)
+
+filegroup(
+    name = "test_get_c",
+    srcs = ["test_get.c"],
+    applicable_licenses = [
+        "//libsrc:pnetcdf_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "test_get_m4",
+    srcs = ["test_get.m4"],
+    applicable_licenses = [
+        "//libsrc:pnetcdf_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "test_put_c",
+    srcs = ["test_put.c"],
+    applicable_licenses = [
+        "//libsrc:pnetcdf_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "test_put_m4",
+    srcs = ["test_put.m4"],
+    applicable_licenses = [
+        "//libsrc:pnetcdf_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "test_read_c",
+    srcs = ["test_read.c"],
+    applicable_licenses = [
+        "//libsrc:pnetcdf_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "test_read_m4",
+    srcs = ["test_read.m4"],
+    applicable_licenses = [
+        "//libsrc:pnetcdf_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "test_write_c",
+    srcs = ["test_write.c"],
+    applicable_licenses = [
+        "//libsrc:pnetcdf_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "test_write_m4",
+    srcs = ["test_write.m4"],
+    applicable_licenses = [
+        "//libsrc:pnetcdf_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "tst_utf8_phrases_c",
+    srcs = ["tst_utf8_phrases.c"],
+    applicable_licenses = [
+        ":utf8_sampler_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "tst_utf8_validate_c",
+    srcs = ["tst_utf8_validate.c"],
+    applicable_licenses = [
+        ":utf8_test_package_metadata",
+        "//:package_metadata",
     ],
 )

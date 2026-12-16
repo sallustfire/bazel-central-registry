@@ -32,8 +32,8 @@ filegroup(
         "netcdf_mem.h",
         "netcdf_aux.h",
         "netcdf_filter.h",
-        "netcdf_filter_build.h",
-        "netcdf_filter_hdf5_build.h",
+        ":netcdf_filter_build_h",
+        ":netcdf_filter_hdf5_build_h",
         ":netcdf_dispatch_h",
         "netcdf_vutils.h",
         "ncudfplugins.h",
@@ -131,5 +131,23 @@ cc_library(
         "//nctest:__pkg__",
         "//nczarr_test:__pkg__",
         "//unit_test:__pkg__",
+    ],
+)
+
+filegroup(
+    name = "netcdf_filter_build_h",
+    srcs = ["netcdf_filter_build.h"],
+    applicable_licenses = [
+        "//libdispatch:hdf5_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "netcdf_filter_hdf5_build_h",
+    srcs = ["netcdf_filter_hdf5_build.h"],
+    applicable_licenses = [
+        "//libdispatch:hdf5_package_metadata",
+        "//:package_metadata",
     ],
 )

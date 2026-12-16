@@ -14,8 +14,8 @@ filegroup(
         "hdf5create.c",
         "hdf5open.c",
         "hdf5var.c",
-        "nc4mem.c",
-        "nc4memcb.c",
+        ":nc4mem_c",
+        ":nc4memcb_c",
         "hdf5dispatch.c",
         "hdf5filter.c",
         "hdf5plugins.c",
@@ -23,8 +23,44 @@ filegroup(
         "hdf5debug.c",
         "hdf5debug.h",
         "hdf5err.h",
-        "H5FDhttp.c",
-        "H5FDhttp.h",
+        ":H5FDhttp_c",
+        ":H5FDhttp_h",
     ],
     visibility = ["//liblib:__pkg__"],
+)
+
+filegroup(
+    name = "nc4mem_c",
+    srcs = ["nc4mem.c"],
+    applicable_licenses = [
+        "//libdispatch:hdf5_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "nc4memcb_c",
+    srcs = ["nc4memcb.c"],
+    applicable_licenses = [
+        "//libdispatch:hdf5_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "H5FDhttp_c",
+    srcs = ["H5FDhttp.c"],
+    applicable_licenses = [
+        "//libdispatch:hdf5_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "H5FDhttp_h",
+    srcs = ["H5FDhttp.h"],
+    applicable_licenses = [
+        "//libdispatch:hdf5_package_metadata",
+        "//:package_metadata",
+    ],
 )

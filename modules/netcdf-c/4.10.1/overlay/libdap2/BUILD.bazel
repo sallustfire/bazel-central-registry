@@ -16,7 +16,7 @@ filegroup(
         "ncd2dispatch.c",
         "getvara.c",
         "dceconstraints.c",
-        "dcetab.c",
+        ":dcetab_c",
         "dceparse.c",
         "dcelex.c",
         "nccommon.h",
@@ -30,8 +30,26 @@ filegroup(
         "dapdebug.h",
         "dapdump.h",
         "dceconstraints.h",
-        "dcetab.h",
+        ":dcetab_h",
         "dceparselex.h",
     ],
     visibility = ["//liblib:__pkg__"],
+)
+
+filegroup(
+    name = "dcetab_c",
+    srcs = ["dcetab.c"],
+    applicable_licenses = [
+        "//oc2:bison_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "dcetab_h",
+    srcs = ["dcetab.h"],
+    applicable_licenses = [
+        "//oc2:bison_package_metadata",
+        "//:package_metadata",
+    ],
 )

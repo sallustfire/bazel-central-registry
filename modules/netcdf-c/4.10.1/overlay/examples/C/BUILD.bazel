@@ -235,9 +235,23 @@ filegroup(
     testonly = True,
     srcs = glob(
         ["**"],
-        exclude = ["BUILD.bazel"],
-    ),
+        exclude = [
+            "BUILD.bazel",
+            "parallel_vara.c",
+        ],
+    ) + [
+        ":parallel_vara_c",
+    ],
     visibility = [
         "//examples/CDL:__pkg__",
+    ],
+)
+
+filegroup(
+    name = "parallel_vara_c",
+    srcs = ["parallel_vara.c"],
+    applicable_licenses = [
+        "//libsrc:pnetcdf_package_metadata",
+        "//:package_metadata",
     ],
 )

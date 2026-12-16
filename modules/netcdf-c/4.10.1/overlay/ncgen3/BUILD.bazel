@@ -17,8 +17,8 @@ cc_binary(
         "generic.h",
         "ncgen.h",
         "genlib.h",
-        "ncgeny.h",
-        "ncgeny.c",
+        ":ncgeny_h",
+        ":ncgeny_c",
     ],
     visibility = ["//visibility:public"],
     deps = [
@@ -47,8 +47,15 @@ filegroup(
     testonly = True,
     srcs = glob(
         ["**"],
-        exclude = ["BUILD.bazel"],
-    ),
+        exclude = [
+            "BUILD.bazel",
+            "ncgeny.c",
+            "ncgeny.h",
+        ],
+    ) + [
+        ":ncgeny_c",
+        ":ncgeny_h",
+    ],
 )
 
 cc_binary(
@@ -69,5 +76,23 @@ cc_binary(
         ":test_files",
         "//:config_h",
         "//:test_common_sh",
+    ],
+)
+
+filegroup(
+    name = "ncgeny_c",
+    srcs = ["ncgeny.c"],
+    applicable_licenses = [
+        "//oc2:bison_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "ncgeny_h",
+    srcs = ["ncgeny.h"],
+    applicable_licenses = [
+        "//oc2:bison_package_metadata",
+        "//:package_metadata",
     ],
 )

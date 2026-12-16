@@ -96,7 +96,7 @@ cc_binary(
 
 cc_binary(
     name = "ncvalidator",
-    srcs = ["ncvalidator.c"],
+    srcs = [":ncvalidator_c"],
     deps = [
         "//:config",
         "//:lib_flags",
@@ -505,8 +505,13 @@ filegroup(
     testonly = True,
     srcs = glob(
         ["**"],
-        exclude = ["BUILD.bazel"],
-    ),
+        exclude = [
+            "BUILD.bazel",
+            "ncvalidator.c",
+        ],
+    ) + [
+        ":ncvalidator_c",
+    ],
     visibility = [
         "//nczarr_test:__pkg__",
     ],
@@ -1834,5 +1839,14 @@ cc_binary(
         "//:test_common_sh",
         "//ncgen",
         "//ncgen:test_files",
+    ],
+)
+
+filegroup(
+    name = "ncvalidator_c",
+    srcs = ["ncvalidator.c"],
+    applicable_licenses = [
+        "//libsrc:pnetcdf_package_metadata",
+        "//:package_metadata",
     ],
 )
