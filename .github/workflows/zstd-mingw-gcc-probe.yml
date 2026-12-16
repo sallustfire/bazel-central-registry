@@ -1,0 +1,92 @@
+# A CI probe, not a module draft. On netcdf-c 4.10.1's first Windows run, the MinGW GCC row on
+# Bazel 7.4.0 failed in zstd 1.5.7 (which libzip brings in): "absolute path inclusion(s) found in
+# rule '@@zstd~//:zstd'" for lib/dictBuilder/zdict.c, listing headers under the output base's
+# external/zstd~ folder. The same compile passed on Bazel 10.0.0rc4 in the same run. This probe
+# builds zstd alone, in a consumer that names only zstd, rules_cc and platforms, with Bazel's own
+# MinGW-w64 GCC toolchain (MSYS2's GCC, wired as the netcdf-c probe wires it), on each Bazel
+# release line from the floor up, with the netcdf-c probe's short output root and with Bazel's
+# default one; run.sh says what each row shows. It runs only on a push to a branch named
+# ci-probe/zstd-1.5.7-mingw-gcc-*, uses no secret, and its token can only read. Its one action from
+# outside is GitHub's own upload-artifact, pinned by commit.
+name: zstd 1.5.7 with MinGW-w64 GCC on Windows, absolute header paths by Bazel release
+
+on:
+  push:
+    branches:
+      - "ci-probe/zstd-1.5.7-mingw-gcc-*"
+
+permissions:
+  contents: read
+
+env:
+  MSYS_NO_PATHCONV: "1"
+  MSYS2_ARG_CONV_EXCL: "*"
+  ZSTD_VERSION: "1.5.7"
+  # The versions netcdf-c's graph resolves (its MinGW GCC floor row's graph).
+  RULES_CC_VERSION: "0.2.22"
+  PLATFORMS_VERSION: "1.1.0"
+
+jobs:
+  zstd:
+    name: zstd, MinGW GCC, Bazel ${{ matrix.bazel }}, ${{ matrix.root }} output root
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { bazel: "7.4.0", root: short }
+          - { bazel: "7.4.0", root: default }
+          - { bazel: "7.7.3", root: short }
+          - { bazel: "8.0.0", root: short }
+          - { bazel: "8.9.0", root: short }
+          - { bazel: "9.0.0", root: short }
+          - { bazel: "9.3.3", root: short }
+          - { bazel: "10.0.0rc4", root: short }
+          - { bazel: "10.0.0rc4", root: default }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch this branch
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "+$GITHUB_REF:refs/probe/this"
+          THIS="$(git rev-parse refs/probe/this)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          echo "P=$(cygpath -m "$RUNNER_TEMP")/src/probe/zstd-mingw" >> "$GITHUB_ENV"
+
+      - name: MSYS2's MinGW-w64 GCC and the Bazel release
+        run: |
+          echo "USE_BAZEL_VERSION=${{ matrix.bazel }}" >> "$GITHUB_ENV"
+          export USE_BAZEL_VERSION="${{ matrix.bazel }}"
+          echo 'BAZEL_SH=C:\msys64\usr\bin\bash.exe' >> "$GITHUB_ENV"
+          export BAZEL_SH='C:\msys64\usr\bin\bash.exe'
+          bash "$P/mingw_gcc.sh" install
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          echo "Bazel $BL"
+
+      - name: Build zstd and read GCC's dependency file
+        run: |
+          rc=0
+          bash "$P/run.sh" "$(cygpath -m "$RUNNER_TEMP")/w" "${{ matrix.root }}" 2>&1 | tee "$RUNNER_TEMP/row.txt" || rc=$?
+          {
+            echo "### zstd ${ZSTD_VERSION}, MinGW GCC, Bazel ${{ matrix.bazel }}, ${{ matrix.root }} output root"
+            echo '```'
+            tr -d '\r' < "$RUNNER_TEMP/row.txt" | grep -E '^(output_base|build exit|zstd.s repository|GCC wrote)' || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Keep the row's output
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: zstd-mingw-gcc-${{ matrix.bazel }}-${{ matrix.root }}
+          path: |
+            ${{ runner.temp }}/row.txt
+            ${{ runner.temp }}/w/build.txt
+          if-no-files-found: warn
