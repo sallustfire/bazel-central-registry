@@ -1,0 +1,12 @@
+--- a/abscab/test_abscab.cc
++++ b/abscab/test_abscab.cc
+@@ -557,7 +557,8 @@
+ 
+ 	double tolerance = 1.0e-15;
+ 
+-	constexpr int numVertices = 4;
++	// static: before C++20, MSVC otherwise wants it captured by the lambda below (C3493)
++	static constexpr int numVertices = 4;
+ 	void (*vertexSupplier)(int, double *) = [](int i, double *point) {
+ 		switch (i) {
+ 		case 0:

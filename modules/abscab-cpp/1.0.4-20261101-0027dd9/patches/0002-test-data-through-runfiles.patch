@@ -1,0 +1,125 @@
+--- a/abscab/test_abscab.cc
++++ b/abscab/test_abscab.cc
+@@ -2,14 +2,26 @@
+ #include <gtest/gtest.h>
+ 
+ #include <cmath>
++#include <memory>
++#include <string>
+ #include <vector>
+ 
+ #include "abscab.hh"
+ 
+ #include "abscab-cpp/test_util/test_util.hh"
++#include "tools/cpp/runfiles/runfiles.h"
+ 
+ namespace abscab {
+ 
++// The paths below start at the folder that holds this repository, as upstream's CI lays it out. Under
++// Bazel that folder is this repository's apparent name in runfiles, which also has a manifest where
++// Windows has no runfiles tree.
++static std::string runfile(const char *path) {
++	static const std::unique_ptr<bazel::tools::cpp::runfiles::Runfiles> runfiles(
++			bazel::tools::cpp::runfiles::Runfiles::CreateForTest(BAZEL_CURRENT_REPOSITORY));
++	return runfiles ? runfiles->Rlocation(path) : path;
++}
++
+ /** test case for cel() implementation as described in section 4.2 of the 1969 Bulirsch article */
+ TEST(TestCel, CheckCel) {
+ 	double tolerance = 1.0e-15;
+@@ -40,7 +52,7 @@
+ 
+ 	int rowsRp = 0;
+ 	int colsRp = 0;
+-	double **test_points_rp = loadColumnsFromFile("abscab-cpp/abscab/resources/testPointsRpStraightWireSegment.dat", &rowsRp, &colsRp);
++	double **test_points_rp = loadColumnsFromFile(runfile("abscab-cpp/abscab/resources/testPointsRpStraightWireSegment.dat").c_str(), &rowsRp, &colsRp);
+ 	if (rowsRp < 1) {
+ 		printf("error: need at least one row of test point coordinates for rho'\n");
+ 		FAIL();
+@@ -52,7 +64,7 @@
+ 
+ 	int rowsZp = 0;
+ 	int colsZp = 0;
+-	double **test_points_zp = loadColumnsFromFile("abscab-cpp/abscab/resources/testPointsZpStraightWireSegment.dat", &rowsZp, &colsZp);
++	double **test_points_zp = loadColumnsFromFile(runfile("abscab-cpp/abscab/resources/testPointsZpStraightWireSegment.dat").c_str(), &rowsZp, &colsZp);
+ 	if (rowsZp < 1) {
+ 		printf("error: need at least one row of test point coordinates for z'\n");
+ 		FAIL();
+@@ -75,7 +87,7 @@
+ 
+ 	int rowsAZRef = 0;
+ 	int colsAZRef = 0;
+-	double **aZRef = loadColumnsFromFile("abscab-cpp/abscab/resources/StraightWireSegment_A_z_ref.dat", &rowsAZRef, &colsAZRef);
++	double **aZRef = loadColumnsFromFile(runfile("abscab-cpp/abscab/resources/StraightWireSegment_A_z_ref.dat").c_str(), &rowsAZRef, &colsAZRef);
+ 	if (rowsAZRef < 1) {
+ 		printf("error: need at least one row of reference values for A_z\n");
+ 		FAIL();
+@@ -92,7 +104,7 @@
+ 
+ 	int rowsBPhiRef = 0;
+ 	int colsBPhiRef = 0;
+-	double **bPhiRef = loadColumnsFromFile("abscab-cpp/abscab/resources/StraightWireSegment_B_phi_ref.dat", &rowsBPhiRef, &colsBPhiRef);
++	double **bPhiRef = loadColumnsFromFile(runfile("abscab-cpp/abscab/resources/StraightWireSegment_B_phi_ref.dat").c_str(), &rowsBPhiRef, &colsBPhiRef);
+ 	if (rowsBPhiRef < 1) {
+ 		printf("error: need at least one row of reference values for B_phi\n");
+ 		FAIL();
+@@ -159,7 +171,7 @@
+ 
+ 	int rowsRp = 0;
+ 	int colsRp = 0;
+-	double **test_points_rp = loadColumnsFromFile("abscab-cpp/abscab/resources/testPointsRpCircularWireLoop.dat", &rowsRp, &colsRp);
++	double **test_points_rp = loadColumnsFromFile(runfile("abscab-cpp/abscab/resources/testPointsRpCircularWireLoop.dat").c_str(), &rowsRp, &colsRp);
+ 	if (rowsRp < 1) {
+ 		printf("error: need at least one row of test point coordinates for rho'\n");
+ 		FAIL();
+@@ -171,7 +183,7 @@
+ 
+ 	int rowsZp = 0;
+ 	int colsZp = 0;
+-	double **test_points_zp = loadColumnsFromFile("abscab-cpp/abscab/resources/testPointsZpCircularWireLoop.dat", &rowsZp, &colsZp);
++	double **test_points_zp = loadColumnsFromFile(runfile("abscab-cpp/abscab/resources/testPointsZpCircularWireLoop.dat").c_str(), &rowsZp, &colsZp);
+ 	if (rowsZp < 1) {
+ 		printf("error: need at least one row of test point coordinates for z'\n");
+ 		FAIL();
+@@ -194,7 +206,7 @@
+ 
+ 	int rowsAPhiRef = 0;
+ 	int colsAPhiRef = 0;
+-	double **aPhiRef = loadColumnsFromFile("abscab-cpp/abscab/resources/CircularWireLoop_A_phi_ref.dat", &rowsAPhiRef, &colsAPhiRef);
++	double **aPhiRef = loadColumnsFromFile(runfile("abscab-cpp/abscab/resources/CircularWireLoop_A_phi_ref.dat").c_str(), &rowsAPhiRef, &colsAPhiRef);
+ 	if (rowsAPhiRef < 1) {
+ 		printf("error: need at least one row of reference values for A_phi\n");
+ 		FAIL();
+@@ -211,7 +223,7 @@
+ 
+ 	int rowsBRhoRef = 0;
+ 	int colsBRhoRef = 0;
+-	double **bRhoRef = loadColumnsFromFile("abscab-cpp/abscab/resources/CircularWireLoop_B_rho_ref.dat", &rowsBRhoRef, &colsBRhoRef);
++	double **bRhoRef = loadColumnsFromFile(runfile("abscab-cpp/abscab/resources/CircularWireLoop_B_rho_ref.dat").c_str(), &rowsBRhoRef, &colsBRhoRef);
+ 	if (rowsBRhoRef < 1) {
+ 		printf("error: need at least one row of reference values for B_rho\n");
+ 		FAIL();
+@@ -228,7 +240,7 @@
+ 
+ 	int rowsBZRef = 0;
+ 	int colsBZRef = 0;
+-	double **bZRef = loadColumnsFromFile("abscab-cpp/abscab/resources/CircularWireLoop_B_z_ref.dat", &rowsBZRef, &colsBZRef);
++	double **bZRef = loadColumnsFromFile(runfile("abscab-cpp/abscab/resources/CircularWireLoop_B_z_ref.dat").c_str(), &rowsBZRef, &colsBZRef);
+ 	if (rowsBZRef < 1) {
+ 		printf("error: need at least one row of reference values for B_z\n");
+ 		FAIL();
+@@ -704,10 +716,10 @@
+ // the reference data of CheckStraightWireSegment, evaluated through the SoA polygon routines
+ TEST(TestAbscab, CheckStraightWireSegmentSoA) {
+ 	int rows, cols;
+-	double **rp = loadColumnsFromFile("abscab-cpp/abscab/resources/testPointsRpStraightWireSegment.dat", &rows, &cols);
+-	double **zp = loadColumnsFromFile("abscab-cpp/abscab/resources/testPointsZpStraightWireSegment.dat", &rows, &cols);
+-	double **aZRef = loadColumnsFromFile("abscab-cpp/abscab/resources/StraightWireSegment_A_z_ref.dat", &rows, &cols);
+-	double **bPhiRef = loadColumnsFromFile("abscab-cpp/abscab/resources/StraightWireSegment_B_phi_ref.dat", &rows, &cols);
++	double **rp = loadColumnsFromFile(runfile("abscab-cpp/abscab/resources/testPointsRpStraightWireSegment.dat").c_str(), &rows, &cols);
++	double **zp = loadColumnsFromFile(runfile("abscab-cpp/abscab/resources/testPointsZpStraightWireSegment.dat").c_str(), &rows, &cols);
++	double **aZRef = loadColumnsFromFile(runfile("abscab-cpp/abscab/resources/StraightWireSegment_A_z_ref.dat").c_str(), &rows, &cols);
++	double **bPhiRef = loadColumnsFromFile(runfile("abscab-cpp/abscab/resources/StraightWireSegment_B_phi_ref.dat").c_str(), &rows, &cols);
+ 
+ 	// unit segment along x: z' is x and rho' is y, so A_z is A_x and B_phi is B_z
+ 	Vec ex(zp[0], zp[0] + rows), ey(rp[0], rp[0] + rows), ez(rows, 0.0);
