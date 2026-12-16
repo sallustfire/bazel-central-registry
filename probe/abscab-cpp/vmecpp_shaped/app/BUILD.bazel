@@ -1,0 +1,24 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+
+# vmecpp's own label for the library.
+cc_library(
+    name = "field",
+    srcs = ["field.cc"],
+    hdrs = ["field.h"],
+    deps = [
+        "@abscab_cpp//abscab",
+        "@abseil-cpp//absl/status:statusor",
+    ],
+)
+
+# The module's alias, through the repository name vmecpp uses.
+cc_test(
+    name = "field_test",
+    srcs = ["field_test.cc"],
+    deps = [
+        ":field",
+        "@abscab_cpp//:abscab-cpp",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

@@ -1,0 +1,21 @@
+# Appended by the abscab-cpp probe to the MinGW rows' MODULE.bazel files, never part of the module:
+# the registry's hermetic LLVM toolchain, with Windows x86_64 (MinGW-w64 ABI) as its target and
+# Windows and Linux as execution hosts, as earlier MinGW probes on this fork wire it.
+bazel_dep(name = "llvm", version = "0.8.27")
+
+toolchain = use_extension("@llvm//extensions:toolchain.bzl", "toolchain")
+toolchain.exec(
+    arch = "x86_64",
+    os = "windows",
+)
+toolchain.exec(
+    arch = "x86_64",
+    os = "linux",
+)
+toolchain.target(
+    arch = "x86_64",
+    os = "windows",
+)
+use_repo(toolchain, "llvm_toolchains")
+
+register_toolchains("@llvm_toolchains//:all")

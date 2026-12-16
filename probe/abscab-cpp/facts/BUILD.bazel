@@ -1,0 +1,29 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+# Whether this toolchain, in this compilation mode, fuses a multiply and an add into one rounding.
+cc_binary(
+    name = "contract_report",
+    srcs = ["contract_report.cc"],
+)
+
+# Whether OpenMP is on in this build, and the library's parallel path with it.
+cc_binary(
+    name = "openmp_report",
+    srcs = ["openmp_report.cc"],
+    deps = ["@abscab-cpp"],
+)
+
+# A library that only passes abscab-cpp on, and a program that includes abscab.hh through it alone:
+# clang's layering_check must refuse the program. Built only by that check.
+cc_library(
+    name = "wrapper",
+    deps = ["@abscab-cpp"],
+)
+
+cc_binary(
+    name = "planted_layering",
+    srcs = ["planted_layering.cc"],
+    tags = ["manual"],
+    deps = [":wrapper"],
+)
