@@ -5,6 +5,7 @@
     "patch_strip": 0,
     "patches": {
         "cxx17.patch": "sha256-Jo8cz5yh5pamW2y8JgjsIBJXlqHT4altpw5i4QNHuaw=",
-        "module_dot_bazel.patch": "sha256-AVN17YdHjtiL8+kP7RqZR3f/veKt9iW7n0YGdEe5+K0="
+        "module_dot_bazel.patch": "sha256-AVN17YdHjtiL8+kP7RqZR3f/veKt9iW7n0YGdEe5+K0=",
+        "mingw_threads.patch": "sha256-BisX6JblsJmQd9LAqtlh7iKWIFhnOMkEUYsDi7mXf88="
     }
 }

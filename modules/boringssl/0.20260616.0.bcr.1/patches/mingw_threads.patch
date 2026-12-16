@@ -1,0 +1,34 @@
+--- BUILD.bazel
++++ BUILD.bazel
+@@ -67,6 +67,20 @@
+ 
+ exports_files(["LICENSE"])
+ 
++# MinGW, by its two GNU-style drivers. crypto/internal.h uses POSIX threads
++# under __MINGW32__, so :crypto needs MinGW's threads library there.
++config_setting(
++    name = "windows_mingw_clang",
++    constraint_values = ["@platforms//os:windows"],
++    flag_values = {"@rules_cc//cc/compiler:compiler": "clang"},
++)
++
++config_setting(
++    name = "windows_mingw_gcc",
++    constraint_values = ["@platforms//os:windows"],
++    flag_values = {"@rules_cc//cc/compiler:compiler": "mingw-gcc"},
++)
++
+ bssl_cc_library(
+     name = "crypto",
+     srcs = bcm_sources + crypto_sources,
+@@ -81,6 +95,10 @@
+             "-defaultlib:ws2_32.lib",
+         ],
+         "//conditions:default": ["-pthread"],
++    }) + select({
++        ":windows_mingw_clang": ["-lpthread"],
++        ":windows_mingw_gcc": ["-lpthread"],
++        "//conditions:default": [],
+     }),
+     visibility = ["//visibility:public"],
+ )
