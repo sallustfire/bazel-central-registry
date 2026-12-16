@@ -25,8 +25,13 @@ later -fno-stack-protector doesn't take that back (the HDF5 probe's finding, cla
 MinGW.cpp). It changes the code a compile emits, not what a check finds, so it is left out of CC
 and printed.
 
-Prints the file. Exit 0 when written, 1 when an action is missing or the compiler is not an
-absolute path, 2 on a usage or read error.
+Every file in the execution root that the compiler's path or LDFLAGS names bare must exist: the
+hermetic toolchain's link names the C++ runtime archives it builds (libc++.a, libc++abi.a and
+libunwind.a under bazel-out), which exist only once //:smoke is built, not after an aquery alone.
+configure would otherwise stop at "C compiler cannot create executables".
+
+Prints the file. Exit 0 when written, 1 when an action is missing, the compiler is not an absolute
+path or a named file is missing, 2 on a usage or read error.
 """
 import json
 import os
@@ -127,6 +132,20 @@ def link_flags(args, execroot):
     return out
 
 
+def missing_files(args, execroot):
+    """The files in the execution root that these arguments name bare (a program, an archive or
+    an object, not a flag) and that don't exist. Search directories (-I, -L, ...) may be absent
+    without harm, so they are not checked."""
+    out = []
+    for i, a in enumerate(args):
+        if i and args[i - 1] in PATH_WITH_NEXT:
+            continue
+        a = norm(a)
+        if a.startswith(execroot + "/") and not os.path.exists(a):
+            out.append(a)
+    return out
+
+
 def args_of(action):
     args = list(action.get("arguments") or [])
     for pf in action.get("paramFiles") or []:
@@ -170,6 +189,11 @@ def main(argv):
         return 1
     cflags, dropped = compile_flags(found["CppCompile"], execroot)
     lflags = link_flags(found["CppLink"], execroot)
+    gone = missing_files([prog] + lflags, execroot)
+    if gone:
+        for p in gone:
+            print("cc_env: FAIL, the toolchain's flags name %s, which is not there (is //:smoke built?)" % p)
+        return 1
     lines = ["# Written by the netcdf-c CI probe's cc_env.py from the Bazel row's own actions.",
              "export CC=%s" % q([prog] + cflags),
              "export CFLAGS=",

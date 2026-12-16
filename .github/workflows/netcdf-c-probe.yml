@@ -325,13 +325,18 @@ jobs:
 
       # The mingw rows' configure runs the hermetic clang, its sysroot and its linker, which live only
       # in Bazel's output base: cc_env.py writes CC, CFLAGS and LDFLAGS from the consumer's own
-      # compile and link of smoke.c. Needs only the consumer's analysis.
+      # compile and link of smoke.c. The toolchain links every program with the C++ runtime it builds
+      # from source (libc++.a, libc++abi.a, libunwind.a under bazel-out), which the link names, so
+      # smoke is built first: an aquery alone leaves those archives unbuilt, and configure then stops
+      # at "C compiler cannot create executables" (run 49697813673). cc_env.py fails, by name, on a
+      # file its flags name that isn't there.
       - name: The hermetic toolchain's compiler and flags, for configure (mingw)
         id: cc_env
         if: ${{ !cancelled() && matrix.kind == 'mingw' && steps.consumer.outcome == 'success' }}
         working-directory: ${{ env.W }}/consumer
         run: |
           set -o pipefail
+          $BZL build //:smoke
           $BZL aquery --include_param_files --output=jsonproto 'mnemonic("CppCompile|CppLink", //:smoke)' > "$W/aquery-smoke.json"
           ER="$($BZL info execution_root 2>/dev/null | tr -d '\r')"
           python3 -I "$W/probe/cc_env.py" "$W/aquery-smoke.json" "$ER" "$W/cc.env" 2>&1 | tr -d '\r' | tee "$W/cc-env.txt"
