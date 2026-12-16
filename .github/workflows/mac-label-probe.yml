@@ -1,0 +1,52 @@
+# A CI probe, not a module draft. It asks GitHub for an Apple Silicon Mac on two labels side by
+# side, the one the fork's probes use now (macos-latest) and macos-15, two jobs on each, and every
+# job only prints which machine it got and when. Nothing is checked out, built or uploaded; no
+# secret is used and the token has no permissions. Four jobs at most, so it holds at most four of
+# the account's five Mac slots.
+#
+# It runs only on a push to the branch named exactly ci-probe/mac-label-probe. To sample another
+# hour, re-run all of this run's jobs (REST: POST .../actions/runs/<run id>/rerun): every attempt
+# queues all four jobs at the same moment. Whether a job got a machine, and how long it waited,
+# is in the run attempt's jobs (created_at, started_at, conclusion, runner_name); a job GitHub gave
+# up on never prints anything.
+name: Mac runner label probe (macos-latest vs macos-15)
+
+on:
+  push:
+    branches:
+      - "ci-probe/mac-label-probe"
+
+permissions: {}
+
+jobs:
+  probe:
+    name: ${{ matrix.label }} ${{ matrix.slot }}
+    runs-on: ${{ matrix.label }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        label: [macos-latest, macos-15]
+        slot: [a, b]
+    steps:
+      - name: Report the machine
+        shell: bash
+        env:
+          LABEL: ${{ matrix.label }}
+        run: |
+          start_utc="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          echo "start_utc=${start_utc}"
+          echo "label=${LABEL}"
+          echo "runner_name=${RUNNER_NAME:-}"
+          echo "runner_arch=${RUNNER_ARCH:-}"
+          echo "image_os=${ImageOS:-}"
+          echo "image_version=${ImageVersion:-}"
+          echo "uname_m=$(uname -m)"
+          echo "cpu=$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo unknown)"
+          sw_vers
+          {
+            echo "| label | start (UTC) | runner | image | arch | macOS |"
+            echo "|---|---|---|---|---|---|"
+            echo "| ${LABEL} | ${start_utc} | ${RUNNER_NAME:-} | ${ImageOS:-} ${ImageVersion:-} | $(uname -m) | $(sw_vers -productVersion) |"
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
