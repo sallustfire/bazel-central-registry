@@ -27,6 +27,10 @@
 #   nothing. mingw_gcc.sh adds a bazel_dep on platforms at PLATFORMS_VERSION where the tree has none,
 #   which the caller gives as the version the row's graph resolves anyway.
 #
+# - mingw and mingw-gcc: consumer, root and test also get mingw_deps.sh's dependency fixes (curl
+#   from registry pull request 11909 on both; zlib 1.3.1.bcr.7 on mingw; m4's patched USES_MSVCRT,
+#   C++17 and curl's bool defines on mingw-gcc), after the toolchain lines; dep gets nothing.
+#
 # Reads W (the probe's work folder: W/probe holds this file's neighbours) and PIN_REGISTRY, and for
 # mingw-gcc PLATFORMS_VERSION, from the environment.
 set -eu
@@ -62,4 +66,5 @@ fi
 if [ "$KIND" = mingw-gcc ]; then
   bash "$W/probe/mingw_gcc.sh" wire "$D" "${PLATFORMS_VERSION:?PLATFORMS_VERSION is not set}"
 fi
+bash "$W/probe/mingw_deps.sh" "$KIND" "$D"
 echo "toolchain.sh: $KIND, $ROLE: $D"
