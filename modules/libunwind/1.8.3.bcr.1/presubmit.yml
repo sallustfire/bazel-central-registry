@@ -4,7 +4,12 @@ matrix:
     - ubuntu2004
     - ubuntu2204
     - ubuntu2404
-  bazel: [7.x, 8.x, 9.x, rolling]
+  bazel:
+    # The declared floor: rules_cc_autoconf needs Bazel 7.4.0.
+    - 7.4.0
+    - 8.x
+    - 9.x
+    - rolling
 tasks:
   verify_targets:
     platform: ${{ platform }}

@@ -1,6 +1,11 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
+load("@rules_cc_autoconf//autoconf:autoconf_linkopts.bzl", "autoconf_linkopts")
+load("@rules_cc_autoconf//autoconf:autoconf_package_info.bzl", "autoconf_package_info")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks", "utils")
 
 # Targets in this file are based off configure.ac, Makefile.am, and
 # src/Makefile.am with the default configurations.
@@ -38,20 +43,10 @@ selects.config_setting_group(
 
 ### Common defines #############################################################
 
+# What configure.ac passes on the command line: -D_GNU_SOURCE, -DHAVE_CONFIG_H
+# always, -DNDEBUG unless --enable-debug. The rest is in config.h.
 libunwind_defines = [
-    # Defaults based on configure.ac assuming we're on a modern Linux OS.
     "_GNU_SOURCE",
-    "CONFIG_BLOCK_SIGNALS",
-    "CONFIG_WEAK_BACKTRACE",
-    "CONSERVATIVE_CHECKS",
-    "HAVE__BUILTIN___CLEAR_CACHE",
-    "HAVE__BUILTIN_UNREACHABLE",
-    "HAVE_ELF_H",
-    "HAVE_LINK_H",
-    "HAVE_LZMA",
-    "HAVE_ZLIB",
-    # configure.ac passes these on the command line: -DHAVE_CONFIG_H always,
-    # -DNDEBUG unless --enable-debug.
     "HAVE_CONFIG_H",
     "NDEBUG",
 ]
@@ -312,15 +307,250 @@ linux_textual_hdrs = select({
 
 ### config.h ##################################################################
 
-# libunwind's own config.h (its comment says what it holds), at the top of the
-# repository. Every source writes #include "config.h" (the patch makes three
-# that wrote <config.h> agree), and a quoted #include looks in the repository's
-# top directory (-iquote) before any -I, so this file wins over a config.h that
-# a dependency exports, as xz did up to 5.4.5.bcr.9. Private: only the
-# libraries below see it, through implementation_deps.
+autoconf_package_info(
+    name = "package_info",
+    aliases = {
+        "PACKAGE": "PACKAGE_TARNAME",
+        "VERSION": "PACKAGE_VERSION",
+    },
+    module_bazel = "MODULE.bazel",
+    package_bugreport = "https://github.com/libunwind/libunwind",
+    strip_bcr_version = True,
+)
+
+# configure.ac adds -D_GNU_SOURCE to CPPFLAGS after its header checks, so the
+# checks after those compile with it.
+_GNU_SOURCE = ["-D_GNU_SOURCE"]
+
+# configure.ac's checks, in its order, for the keys a source reads. The
+# --enable switches keep their defaults.
+autoconf(
+    name = "configure",
+    checks = [
+        # AC_C_CONST
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_c_const",
+            code = utils.AC_LANG_PROGRAM(
+                [],
+                [
+                    "#ifndef __cplusplus",
+                    "  typedef int charset[2];",
+                    "  const charset cs = { 0, 0 };",
+                    "  char const *const *pcpcc;",
+                    "  char **ppc;",
+                    "  struct point {int x, y;};",
+                    "  static struct point const zero = {0,0};",
+                    "  const char *g = \"string\";",
+                    "  pcpcc = &g + (g ? g-g : 0);",
+                    "  ++pcpcc;",
+                    "  ppc = (char**) pcpcc;",
+                    "  pcpcc = (char const *const *) ppc;",
+                    "  {",
+                    "    char tx;",
+                    "    char *t = &tx;",
+                    "    char const *s = 0 ? (char *) 0 : (char const *) 0;",
+                    "    *t++ = 0;",
+                    "    if (s) return 0;",
+                    "  }",
+                    "  {",
+                    "    int x[] = {25, 17};",
+                    "    const int *foo = &x[0];",
+                    "    ++foo;",
+                    "  }",
+                    "  {",
+                    "    typedef const int *iptr;",
+                    "    iptr p = 0;",
+                    "    ++p;",
+                    "  }",
+                    "  {",
+                    "    struct s { int j; const int *ap[3]; } bx;",
+                    "    struct s *b = &bx; b->j = 5;",
+                    "  }",
+                    "  {",
+                    "    const int foo = 10;",
+                    "    if (!foo) return 0;",
+                    "  }",
+                    "  return !cs[0] && !zero.x;",
+                    "#endif",
+                ],
+            ),
+        ),
+        checks.AC_DEFINE(
+            "const",
+            "",
+            requires = ["!ac_cv_c_const"],
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "off_t",
+            define = "SIZEOF_OFF_T",
+            includes = [utils.AC_INCLUDES_DEFAULT],
+        ),
+    ] + [
+        checks.AC_CHECK_HEADER(
+            header,
+            define = "HAVE_" + header.upper().replace("/", "_").replace(".", "_"),
+            includes = [utils.AC_INCLUDES_DEFAULT],
+        )
+        for header in [
+            "asm/ptrace_offsets.h",
+            "asm/ptrace.h",
+            "asm/vsyscall.h",
+            "endian.h",
+            "sys/endian.h",
+            "sys/param.h",
+            "execinfo.h",
+            "ia64intrin.h",
+            "sys/uc_access.h",
+            "sys/types.h",
+            "sys/procfs.h",
+            "sys/ptrace.h",
+            "sys/syscall.h",
+            "byteswap.h",
+            "elf.h",
+            "sys/elf.h",
+            "link.h",
+            "sys/link.h",
+        ]
+    ] + [
+        checks.AC_CHECK_MEMBER(
+            "struct dl_phdr_info.dlpi_subs",
+            copts = _GNU_SOURCE,
+            define = "HAVE_STRUCT_DL_PHDR_INFO_DLPI_SUBS",
+            includes = ["#include <link.h>"],
+        ),
+    ] + [
+        checks.AC_CHECK_TYPE(
+            type_name,
+            compile_defines = ["HAVE_SYS_PROCFS_H"],
+            copts = _GNU_SOURCE,
+            define = "HAVE_" + type_name.upper().replace(" ", "_"),
+            includes = [
+                # do not sort: these are preprocessor lines, in order.
+                utils.AC_INCLUDES_DEFAULT,
+                "#if HAVE_SYS_PROCFS_H",
+                "# include <sys/procfs.h>",
+                "#endif",
+            ],
+        )
+        for type_name in [
+            "struct elf_prstatus",
+            "struct prstatus",
+            "procfs_status",
+            "elf_fpregset_t",
+        ]
+    ] + [
+        checks.AC_CHECK_FUNC(
+            function,
+            copts = _GNU_SOURCE,
+            define = "HAVE_" + function.upper(),
+        )
+        for function in [
+            "dl_iterate_phdr",
+            "dl_phdr_removals_counter",
+            "dlmodinfo",
+            "getunwind",
+            "ttrace",
+            "pipe2",
+            "sigaltstack",
+            "execvpe",
+        ]
+    ] + [
+        # Only where libunwind-ptrace is built: where sys/ptrace.h is found.
+        checks.AC_CHECK_DECL(
+            symbol,
+            compile_defines = ["HAVE_SYS_TYPES_H"],
+            copts = _GNU_SOURCE,
+            define = "HAVE_DECL_" + symbol,
+            includes = [
+                # do not sort: these are preprocessor lines, in order.
+                utils.AC_INCLUDES_DEFAULT,
+                "#if HAVE_SYS_TYPES_H",
+                "#include <sys/types.h>",
+                "#endif",
+                "#include <sys/ptrace.h>",
+            ],
+            requires = ["HAVE_SYS_PTRACE_H"],
+        )
+        for symbol in [
+            "PTRACE_POKEUSER",
+            "PTRACE_POKEDATA",
+            "PTRACE_SETREGSET",
+            "PTRACE_TRACEME",
+            "PTRACE_CONT",
+            "PTRACE_SINGLESTEP",
+            "PTRACE_SYSCALL",
+            "PT_IO",
+            "PT_GETREGS",
+            "PT_GETFPREGS",
+            "PT_CONTINUE",
+            "PT_TRACE_ME",
+            "PT_STEP",
+            "PT_SYSCALL",
+        ]
+    ] + [
+        checks.AC_DEFINE("CONFIG_WEAK_BACKTRACE"),
+    ] + select({
+        # configure's default for the target CPU.
+        "@platforms//cpu:aarch64": [checks.AC_DEFINE(
+            "CONFIG_DEBUG_FRAME",
+            "",
+        )],
+        "@platforms//cpu:arm": [checks.AC_DEFINE(
+            "CONFIG_DEBUG_FRAME",
+            "",
+        )],
+        "//conditions:default": [],
+    }) + [
+        checks.AC_DEFINE(
+            "CONFIG_BLOCK_SIGNALS",
+            "",
+        ),
+        checks.AC_DEFINE("CONSERVATIVE_CHECKS"),
+        # xz and zlib are dependencies in the build graph.
+        checks.AC_DEFINE("HAVE_LZMA"),
+        checks.AC_DEFINE("HAVE_ZLIB"),
+        checks.AC_TRY_LINK(
+            name = "unw_cv_builtin___clear_cache",
+            code = utils.AC_LANG_PROGRAM(
+                [],
+                ["__builtin___clear_cache(0, 0);"],
+            ),
+            copts = _GNU_SOURCE,
+            define = "HAVE__BUILTIN___CLEAR_CACHE",
+        ),
+        checks.AC_TRY_LINK(
+            name = "unw_cv_builtin_unreachable",
+            code = utils.AC_LANG_PROGRAM(
+                [],
+                ["__builtin_unreachable();"],
+            ),
+            copts = _GNU_SOURCE,
+            define = "HAVE__BUILTIN_UNREACHABLE",
+        ),
+    ],
+    deps = [
+        ":package_info",
+        "@rules_cc_autoconf//autoconf/macros/AC_C_INLINE",
+        "@rules_cc_autoconf//autoconf/macros/AC_TYPE_SIZE_T",
+    ],
+)
+
+autoconf_hdr(
+    name = "config",
+    out = "config.h",
+    template = "include/config.h.in",
+    deps = [":configure"],
+)
+
+# libunwind's own config.h, at the top of the repository. Every source writes
+# #include "config.h" (the patch makes three that wrote <config.h> agree), and a
+# quoted #include looks in the repository's top directory (-iquote) before any
+# -I, so this file wins over a config.h that a dependency exports, as xz did up
+# to 5.4.5.bcr.9. Private: only the libraries below see it, through
+# implementation_deps.
 cc_library(
     name = "config_h",
-    hdrs = ["config.h"],
+    hdrs = [":config"],
 )
 
 ### libunwind ##################################################################
@@ -380,7 +610,7 @@ cc_library(
             "include/tdep-x86_64",
         ],
     }),
-    local_defines = libunwind_defines + ["HAVE_DL_ITERATE_PHDR"],
+    local_defines = libunwind_defines,
     textual_hdrs = libunwind_textual_hdrs,
     deps = [
         "@xz//:lzma",
@@ -394,22 +624,7 @@ cc_library(
     srcs = coredump_srcs + ["src/mi/init.c"],
     hdrs = ["include/libunwind-coredump.h"],
     includes = ["include"],
-    local_defines = libunwind_defines + [
-        "HAVE_STRUCT_ELF_PRSTATUS",
-        "HAVE_SYS_PROCFS_H",
-    ] + select({
-        "@platforms//cpu:arm64": [
-            "CONFIG_DEBUG_FRAME",
-            "SIZEOF_OFF_T=8",
-        ],
-        "@platforms//cpu:arm": [
-            "CONFIG_DEBUG_FRAME",
-            "SIZEOF_OFF_T=4",
-        ],
-        "@platforms//cpu:x86_64": [
-            "SIZEOF_OFF_T=8",
-        ],
-    }),
+    local_defines = libunwind_defines,
     deps = [
         ":unwind",
         "@xz//:lzma",
@@ -423,13 +638,7 @@ cc_library(
     srcs = ptrace_srcs + ["src/mi/init.c"],
     hdrs = ["include/libunwind-ptrace.h"],
     includes = ["include"],
-    local_defines = libunwind_defines + [
-        "HAVE_TTRACE",
-        # configure finds sys/ptrace.h on Linux; _UPT_internal.h includes it
-        # only when this is defined, and aarch64's _UPT_ptrauth_insn_mask.c
-        # needs it for ptrace() and PTRACE_GETREGSET.
-        "HAVE_SYS_PTRACE_H",
-    ],
+    local_defines = libunwind_defines,
     deps = [
         ":unwind",
         "@xz//:lzma",
@@ -485,6 +694,39 @@ alias(
 #   test-ptrace-misc.c
 #   test-ptrace.c
 #   test-setjmp.c
+
+# The libraries configure.ac searches for its tests, which tests/Makefile.am
+# links them into as DLLIB and PTHREADS_LIB.
+autoconf(
+    name = "configure_tests",
+    testonly = True,
+    checks = [
+        checks.AC_SEARCH_LIBS(
+            "dlopen",
+            ["dl"],
+            subst = "DLLIB",
+        ),
+        checks.AC_SEARCH_LIBS(
+            "pthread_create",
+            ["pthread"],
+            subst = "PTHREADS_LIB",
+        ),
+    ],
+)
+
+autoconf_linkopts(
+    name = "dllib",
+    testonly = True,
+    vars = ["DLLIB"],
+    deps = [":configure_tests"],
+)
+
+autoconf_linkopts(
+    name = "pthreads_lib",
+    testonly = True,
+    vars = ["PTHREADS_LIB"],
+    deps = [":configure_tests"],
+)
 
 # Some tests require these test helper files.
 cc_library(
@@ -563,6 +805,7 @@ cc_test(
     name = "rs_race_test",
     srcs = ["tests/Lrs-race.c"],
     deps = [
+        ":pthreads_lib",
         ":unwind",
         ":unwind_test_helpers",
     ],
@@ -582,6 +825,7 @@ cc_test(
     name = "concurrent_test",
     srcs = ["tests/Ltest-concurrent.c"],
     deps = [
+        ":pthreads_lib",
         ":unwind",
         ":unwind_test_helpers",
     ],
@@ -657,8 +901,9 @@ cc_test(
 cc_test(
     name = "nocalloc_test",
     srcs = ["tests/Ltest-nocalloc.c"],
-    linkopts = ["-ldl"],
     deps = [
+        ":dllib",
+        ":pthreads_lib",
         ":unwind",
         ":unwind_test_helpers",
     ],
@@ -667,8 +912,8 @@ cc_test(
 cc_test(
     name = "nomalloc_test",
     srcs = ["tests/Ltest-nomalloc.c"],
-    linkopts = ["-ldl"],
     deps = [
+        ":dllib",
         ":unwind",
         ":unwind_test_helpers",
     ],
@@ -730,6 +975,7 @@ cc_test(
     srcs = ["tests/test-async-sig.c"],
     deps = [
         ":config_h",
+        ":pthreads_lib",
         ":unwind",
         ":unwind_test_helpers",
     ],
