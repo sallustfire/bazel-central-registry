@@ -200,8 +200,7 @@ int main(void) { return 0; }
 """
 
 # In configure.ac's order. Not translated: the HTSlib search and the zlib checks (both bazel_deps),
-# warning flags, the -rdynamic probe, whose result is only a link flag, and the GSL and Perl checks,
-# whose switches are off in a stock configure run.
+# warning flags, and the GSL and Perl checks, whose switches are off in a stock configure run.
 autoconf(
     name = "configure",
     checks = [
@@ -267,6 +266,8 @@ autoconf(
                 code = utils.AC_LANG_FUNC_LINK_TRY("LoadLibraryA"),
                 error = "LoadLibraryA() not found. Plugin support requires dynamic linking facilities from the operating system. Either set --@bcftools//:bcftools-plugins=false or resolve this error to build bcftools.",
             ),
+            # configure also runs its -rdynamic check here, but the Makefile empties DYNAMIC_FLAGS
+            # on MinGW (Makefile:183-184), so nothing reads the result.
         ],
         ":plugins_on": [
             checks.AC_DEFINE(
@@ -286,6 +287,19 @@ autoconf(
                 code = utils.AC_LANG_PROGRAM([], ""),
                 error = "dlopen() not found. Plugin support requires dynamic linking facilities from the operating system. Either set --@bcftools//:bcftools-plugins=false or resolve this error to build bcftools.",
                 requires = ["ac_cv_search_dlopen"],
+            ),
+            # configure links an empty program with -rdynamic added to CFLAGS (configure.ac:170-178).
+            # Bazel passes the flag to the link alone, so the check does too.
+            checks.AC_TRY_LINK(
+                name = "bcftools_cv_cc_rdynamic",
+                code = utils.AC_LANG_PROGRAM([], ""),
+                linkopts = ["-rdynamic"],
+            ),
+            checks.AC_SUBST(
+                "CC_RDYNAMIC_OPT",
+                condition = "bcftools_cv_cc_rdynamic",
+                if_false = "",
+                if_true = "-rdynamic",
             ),
         ],
         "//conditions:default": [],
@@ -354,6 +368,19 @@ autoconf_linkopts(
     }) + select({
         ":plugins_on_windows": [],
         ":plugins_on": ["DL_LIBS"],
+        "//conditions:default": [],
+    }),
+    deps = [":configure"],
+)
+
+# DYNAMIC_FLAGS, which the Makefile puts on bcftools' own link alone (Makefile:232): -rdynamic where
+# the check above found the link accepts it, so plugins take bcftools' and HTSlib's symbols from the
+# program. On Windows plugins are fully linked instead, and the Makefile empties it.
+autoconf_linkopts(
+    name = "dynamic_flags",
+    vars = select({
+        ":plugins_on_windows": [],
+        ":plugins_on": ["CC_RDYNAMIC_OPT"],
         "//conditions:default": [],
     }),
     deps = [":configure"],
@@ -630,12 +657,6 @@ cc_binary(
             "-lm",
             "-lpthread",
         ],
-    }) + select({
-        # Plugins take bcftools' and HTSlib's symbols from the program. On Windows they are fully
-        # linked instead, and the Makefile omits the flag.
-        ":plugins_on_windows": [],
-        ":plugins_on": ["-rdynamic"],
-        "//conditions:default": [],
     }),
     # configure adds it to CPPFLAGS on MinGW, on both plugin arms, for C99 printf and snprintf.
     local_defines = select({
@@ -645,6 +666,7 @@ cc_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":config",
+        ":dynamic_flags",
         ":headers",
         ":linkopts",
         ":version",
