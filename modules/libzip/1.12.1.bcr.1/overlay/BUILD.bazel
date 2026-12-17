@@ -59,21 +59,25 @@ bool_flag(
 config_setting(
     name = "openssl_enabled",
     flag_values = {":enable_openssl": "true"},
+    visibility = ["//regress:__pkg__"],
 )
 
 config_setting(
     name = "bzip2_enabled",
     flag_values = {":enable_bzip2": "true"},
+    visibility = ["//regress:__pkg__"],
 )
 
 config_setting(
     name = "lzma_enabled",
     flag_values = {":enable_lzma": "true"},
+    visibility = ["//regress:__pkg__"],
 )
 
 config_setting(
     name = "zstd_enabled",
     flag_values = {":enable_zstd": "true"},
+    visibility = ["//regress:__pkg__"],
 )
 
 config_setting(
@@ -135,8 +139,9 @@ expand_template(
         # Provide the CMake project name and version.
         "@CMAKE_PROJECT_NAME@": "libzip",
         "@CMAKE_PROJECT_VERSION@": module_version(),
-        # Hard-code the default value.
-        "#cmakedefine LZMA_WINDOW_LIMIT ${LZMA_WINDOW_LIMIT}": "#define LZMA_WINDOW_LIMIT 0xFFFFFFFF",
+        # Upstream's default: with LIMIT_LZMA_WINDOW off, CMakeLists.txt sets
+        # LZMA_WINDOW_LIMIT to UINT64_MAX (no limit).
+        "#cmakedefine LZMA_WINDOW_LIMIT ${LZMA_WINDOW_LIMIT}": "#define LZMA_WINDOW_LIMIT UINT64_MAX",
         # Re-spell from CMake-flavored to autoconf-flavored.
         "#cmakedefine": "#undef",
         " ${SIZEOF_OFF_T}": "",
@@ -416,11 +421,13 @@ autoconf(
             define = "SIZEOF_SIZE_T",
             includes = ["#include <stddef.h>"],
         ),
+        # The headers of upstream's check_c_source_compiles() for
+        # HAVE_FICLONERANGE.
         checks.AC_CHECK_DECL(
             "FICLONERANGE",
             includes = [
                 "#include <linux/fs.h>",
-                "#include <sys/ioctl.hz>",
+                "#include <sys/ioctl.h>",
             ],
         ),
         checks.AC_DEFINE(
@@ -448,13 +455,33 @@ autoconf(
             checks.AC_DEFINE("HAVE_OPENSSL"),
         ],
         "//conditions:default": [],
-    }),
+    }) + select({
+        # Upstream's CMakeLists.txt sets HAVE_LIBBZ2, HAVE_LIBLZMA and
+        # HAVE_LIBZSTD when it finds each library. lib/zip_source_compress.c
+        # registers a compression method only under its define, so without
+        # them the algorithm files are linked but never used.
+        ":bzip2_enabled": [checks.AC_DEFINE("HAVE_LIBBZ2")],
+        "//conditions:default": [],
+    }) + select({
+        ":lzma_enabled": [checks.AC_DEFINE("HAVE_LIBLZMA")],
+        "//conditions:default": [],
+    }) + select({
+        ":zstd_enabled": [checks.AC_DEFINE("HAVE_LIBZSTD")],
+        "//conditions:default": [],
+    }) + [
+        # Upstream's ENABLE_FDOPEN option, on by default. Without it
+        # zip_fdopen() always fails with ZIP_ER_OPNOTSUPP.
+        checks.AC_DEFINE("ENABLE_FDOPEN"),
+    ],
 )
 
 autoconf_hdr(
     name = "config",
     out = "lib/config.h",
     template = ":autoconf_template",
+    # regress/ hands config.h to upstream's test runner, which reads its
+    # defines to skip the cases whose features are off.
+    visibility = ["//regress:__pkg__"],
     deps = [":config_checks"],
 )
 
@@ -469,8 +496,15 @@ expand_template(
         "${libzip_VERSION_PATCH}": module_version().split(".")[2],
         # We're not building a dll.
         "#cmakedefine ZIP_STATIC": "#define ZIP_STATIC 1",
-        # Use standard integers.
-        "${LIBZIP_TYPES_INCLUDE}": "#include <stdint.h>",
+        # As upstream's CMakeLists.txt, where the platform has <inttypes.h>:
+        # glibc, macOS, MSVC (2013 and later) and MinGW all do. zip.h users,
+        # upstream's tools and tests among them, get the PRI* macros from it.
+        "${LIBZIP_TYPES_INCLUDE}": "\n".join([
+            "#if !defined(__STDC_FORMAT_MACROS)",
+            "#define __STDC_FORMAT_MACROS 1",
+            "#endif",
+            "#include <inttypes.h>",
+        ]),
         "${ZIP_INT16_T}": "int16_t",
         "${ZIP_INT32_T}": "int32_t",
         "${ZIP_INT64_T}": "int64_t",
@@ -641,7 +675,35 @@ cc_library(
         ":lib/config.h",
     ],
     strip_include_prefix = "lib",
+    # Upstream's tools and test programs include lib/ and config.h.
+    visibility = [
+        "//regress:__pkg__",
+        "//src:__pkg__",
+    ],
 )
+
+_LIBZIP_COPTS = select({
+    ":windows_clang_cl": ["/w"],
+    ":windows_msvc_cl": ["/w"],
+    "//conditions:default": ["-w"],
+})
+
+_LIBZIP_IMPLEMENTATION_DEPS = [
+    ":private_hdrs",
+    "@zlib",
+] + select({
+    ":openssl_enabled": [":openssl_library"],
+    "//conditions:default": [],
+}) + select({
+    ":bzip2_enabled": ["@bzip2//:bz2"],
+    "//conditions:default": [],
+}) + select({
+    ":lzma_enabled": ["@xz//:lzma"],
+    "//conditions:default": [],
+}) + select({
+    ":zstd_enabled": ["@zstd"],
+    "//conditions:default": [],
+})
 
 cc_library(
     name = "libzip",
@@ -650,37 +712,33 @@ cc_library(
         "lib/zip.h",
         ":lib/zipconf.h",
     ],
-    copts = select({
-        ":windows_clang_cl": ["/w"],
-        ":windows_msvc_cl": ["/w"],
-        "//conditions:default": ["-w"],
-    }),
-    implementation_deps = [
-        ":private_hdrs",
-        "@zlib",
-    ] + select({
-        ":openssl_enabled": [":openssl_library"],
-        "//conditions:default": [],
-    }) + select({
-        ":bzip2_enabled": ["@bzip2//:bz2"],
-        "//conditions:default": [],
-    }) + select({
-        ":lzma_enabled": ["@xz//:lzma"],
-        "//conditions:default": [],
-    }) + select({
-        ":zstd_enabled": ["@zstd"],
-        "//conditions:default": [],
-    }),
+    copts = _LIBZIP_COPTS,
     linkopts = select(_ADVAPI32_LINKOPTS),
     strip_include_prefix = "lib",
     visibility = ["//visibility:public"],
+    implementation_deps = _LIBZIP_IMPLEMENTATION_DEPS,
 )
 
-exports_files(
-    [
-        "regress/data/zip64.zip",
+# Upstream's zip_nonrandom (lib/CMakeLists.txt), for the regression tests
+# only: the same library with zip_secure_random() replaced by a function that
+# returns zeros, so that encrypted archives come out byte for byte the same.
+cc_library(
+    name = "zip_nonrandom",
+    testonly = True,
+    srcs = ZIP_SOURCES + ["//regress:programs/zip_nonrandom.c"],
+    hdrs = [
+        "lib/zip.h",
+        ":lib/zipconf.h",
     ],
-    visibility = ["//examples:__pkg__"],
+    copts = _LIBZIP_COPTS,
+    linkopts = select(_ADVAPI32_LINKOPTS),
+    local_defines = ["REGRESSION_NO_RANDOM"],
+    strip_include_prefix = "lib",
+    # Kept out of :all, which the presubmit builds; the test programs that
+    # need it build it.
+    tags = ["manual"],
+    visibility = ["//regress:__pkg__"],
+    implementation_deps = _LIBZIP_IMPLEMENTATION_DEPS,
 )
 
 # Users should treat these files as private (don't use these files from downstream projects).

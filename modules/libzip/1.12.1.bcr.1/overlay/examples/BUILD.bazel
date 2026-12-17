@@ -8,7 +8,7 @@ package(
 cc_test(
     name = "in_memory_test",
     srcs = ["in-memory.c"],
-    args = ["$(location //:regress/data/zip64.zip)"],
-    data = ["//:regress/data/zip64.zip"],
+    args = ["$(rootpath //regress:data/zip64.zip)"],
+    data = ["//regress:data/zip64.zip"],
     deps = ["//:libzip"],
 )

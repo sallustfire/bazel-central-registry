@@ -1,0 +1,167 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# Upstream's regression tests are the *.test cases here, run by upstream's
+# test runner, nihtest, over the programs below (regress/CMakeLists.txt).
+# nihtest is a Python tool, so the cases run in the verify_generated_code test
+# module, which can take Python as a dev dependency; this package builds what
+# they need. The programs are test-only, and public only so that the test
+# module can reach them.
+
+package(
+    default_applicable_licenses = ["//:license"],
+    default_visibility = ["//visibility:private"],
+)
+
+exports_files(
+    ["programs/zip_nonrandom.c"],
+    visibility = ["//:__pkg__"],
+)
+
+# The cases, and the input files they name (nihtest.conf's
+# test-input-directories: regress/ and regress/data/). open_nonarchive opens
+# CMakeLists.txt as an example of a file that is not an archive.
+exports_files(
+    glob(["*.test"]) + ["data/zip64.zip"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "test_inputs",
+    testonly = True,
+    srcs = glob([
+        "*.test",
+        "*.zip",
+        "data/**",
+    ]) + ["CMakeLists.txt"],
+    visibility = ["//visibility:public"],
+)
+
+# nihtest.conf's features-files: nihtest skips a case whose "features" line
+# names a define that config.h lacks.
+filegroup(
+    name = "config_h",
+    testonly = True,
+    srcs = ["//:config"],
+    visibility = ["//visibility:public"],
+)
+
+_TEST_PROGRAMS = [
+    "add_from_filep",
+    "can_clone_file",
+    "crypto_clear",
+    "exact_read_integrity",
+    "filep_error",
+    "fopen_unchanged",
+    "fseek",
+    "source_seek",
+]
+
+_GETOPT_USERS = [
+    "fread",
+    "tryopen",
+]
+
+[cc_binary(
+    name = program,
+    testonly = True,
+    srcs = ["programs/%s.c" % program],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:libzip",
+        "//:private_hdrs",
+    ],
+) for program in _TEST_PROGRAMS]
+
+[cc_binary(
+    name = program,
+    testonly = True,
+    srcs = ["programs/%s.c" % program],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:libzip",
+        "//:private_hdrs",
+        "//src:getopt",
+    ],
+) for program in _GETOPT_USERS]
+
+cc_binary(
+    name = "hole",
+    testonly = True,
+    srcs = [
+        "programs/hole.c",
+        "programs/source_hole.c",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:libzip",
+        "//:private_hdrs",
+        "//src:getopt",
+    ],
+)
+
+cc_binary(
+    name = "ziptool_regress",
+    testonly = True,
+    srcs = [
+        "programs/source_hole.c",
+        "programs/ziptool_regress.c",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:libzip",
+        "//:private_hdrs",
+        "//src:ziptool_source",
+    ],
+)
+
+cc_binary(
+    name = "ziptool_regress_nonrandom",
+    testonly = True,
+    srcs = [
+        "programs/source_hole.c",
+        "programs/ziptool_regress.c",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//:private_hdrs",
+        "//:zip_nonrandom",
+        "//src:ziptool_source",
+    ],
+)
+
+cc_binary(
+    name = "files_differ",
+    testonly = True,
+    srcs = ["programs/files_differ.c"],
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "zipcmp",
+    testonly = True,
+    actual = "//src:zipcmp",
+    visibility = ["//visibility:public"],
+)
+
+# Checks that the library registers each method its flags turn on, as
+# upstream's config.h does through HAVE_LIBBZ2, HAVE_LIBLZMA, HAVE_LIBZSTD and
+# HAVE_CRYPTO. It runs under every flag combination of the presubmit.
+cc_test(
+    name = "features_test",
+    srcs = ["features_test.c"],
+    local_defines = select({
+        "//:openssl_enabled": ["EXPECT_CRYPTO=1"],
+        "//conditions:default": ["EXPECT_CRYPTO=0"],
+    }) + select({
+        "//:bzip2_enabled": ["EXPECT_BZIP2=1"],
+        "//conditions:default": ["EXPECT_BZIP2=0"],
+    }) + select({
+        "//:lzma_enabled": ["EXPECT_LZMA=1"],
+        "//conditions:default": ["EXPECT_LZMA=0"],
+    }) + select({
+        "//:zstd_enabled": ["EXPECT_ZSTD=1"],
+        "//conditions:default": ["EXPECT_ZSTD=0"],
+    }),
+    deps = ["//:libzip"],
+)

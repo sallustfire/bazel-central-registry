@@ -1,3 +1,5 @@
+"""A rule that exposes rules_foreign_cc's CMake binary to a genrule."""
+
 def _impl(ctx):
     toolchain = ctx.toolchains[ctx.attr._toolchain]
 
