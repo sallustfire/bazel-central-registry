@@ -26,6 +26,7 @@ tasks:
     - "@libzip//:all"
     test_targets: &test_targets
     - "@libzip//examples:all"
+    - "@libzip//regress:features_test"
     build_flags: ${{ build_flags }}
     test_flags: ${{ build_flags }}
   build_test_bazel_7_non_windows:

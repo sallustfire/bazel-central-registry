@@ -3,11 +3,13 @@
     "integrity": "sha256-O2b+ksvHaNjU0W4UJ7+3OZ4V2cJ5XC/EguezCmMypCI=",
     "strip_prefix": "libzip-1.12.1",
     "overlay": {
-        "BUILD.bazel": "sha256-CeH8t0IfafcGM/GUw2RLRn4UGyZ0mm71EgpQK9EbjQc=",
-        "examples/BUILD.bazel": "sha256-KdQDIPac3rmZjlUFFQSflAWI19NXRkIxkDed1+bFThw=",
+        "BUILD.bazel": "sha256-I35dDcFw3NCH5AnC+U3jKuvxbUzeAHxq0SRGe7HJBSw=",
+        "examples/BUILD.bazel": "sha256-fJeEPvkgNqZosLszQybWcvQxVnEhQ4p60NN9jisrhG0=",
         "gen/zip_err_str.c": "sha256-g/Gxp4U57PEe4aAdg/1Jc3sPjuWTE4PVGoPUwfpbWP0=",
+        "regress/BUILD.bazel": "sha256-K6+LL5MW3hVo5vinCmbIakRh6Mtci51XwUnWO2n+94E=",
+        "regress/features_test.c": "sha256-ut9AoAZE/0c0c4czPwU5KLDZSHfgAA2X4LXSNtgK42o=",
         "verify_generated_code/BUILD.bazel": "sha256-4PK9QAT1bvGDe5ANPl8bH3HOs6V3cqxED1zwbxAkiXE=",
         "verify_generated_code/MODULE.bazel": "sha256-+T1AqsZuLppxCQILDiz4CcK9SiafoeA81SkDnGahxDE=",
-        "verify_generated_code/cmake.bzl": "sha256-bX0+Xgt+lc6lBLVVmVBbiSvOeONXkJ8gT2jBHfMhnXI="
+        "verify_generated_code/cmake.bzl": "sha256-sK85VufXFhG0rDLwZ9a3Wlo0vRTPcQcXAg/uLYnwbvM="
     }
 }
