@@ -1,0 +1,18 @@
+--- util/util.bzl
++++ util/util.bzl
+@@ -88,8 +88,13 @@
+ # for our code or the headers we include, so configure the C version inside the
+ # library. If Bazel's C/C++ version handling improves, we may reconsider this.
+ boringssl_conlyopts = select({
+-    "@platforms//os:windows": ["/std:c11"],
+-    "//conditions:default": ["-std=c11"] + gcc_conlyopts,
++    # MinGW's clang and GCC take the GNU spelling.
++    "@rules_cc//cc/compiler:clang-cl": ["/std:c11"],
++    "@rules_cc//cc/compiler:msvc-cl": ["/std:c11"],
++    "//conditions:default": ["-std=c11"],
++}) + select({
++    "@platforms//os:windows": [],
++    "//conditions:default": gcc_conlyopts,
+ })
+ 
+ def linkstatic_kwargs(linkstatic):
