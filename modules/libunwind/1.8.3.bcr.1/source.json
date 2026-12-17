@@ -4,7 +4,7 @@
     "strip_prefix": "libunwind-1.8.3",
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
-        "BUILD.bazel": "sha256-tUWhn0xYVoyK9t9kKeWQa5+S0w2dOZW7OGw4StQ/ywE=",
+        "BUILD.bazel": "sha256-4PFhYDRWCLv64A8MiJQTI3KdKedYOMUH2UF2gzMYf74=",
         "MODULE.bazel": "sha256-5ulRKF0TCQWbtH4IH/idzutW2eFEGbdetXsqTp0CeeE=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
         "bcr_test/.bazelignore": "sha256-zmta6bX8cdPkOIuOz4kEixpf67GM4PKbACcpxNfX8Ro=",
@@ -17,9 +17,9 @@
         "bcr_test/musl/BUILD.bazel": "sha256-/fYjVPpSYqLMDZ30awIxuLS7iQ7CFMkEufjiCU3jz0E=",
         "bcr_test/musl/MODULE.bazel": "sha256-p/9bgLI6Pdu4s0OtIAaXYossVWFwHBYYF8H0/IrJjtw=",
         "bcr_test/remote_unwind_test.c": "sha256-UzE1adjwcsw7ZbWMSRWQv2QT5+LpdxaeaStPainjpKo=",
-        "include/BUILD.bazel": "sha256-y3DW0CLENZ1bB8uEPBxi/Pr6434ufVLJE8PmtksFkH4=",
-        "src/BUILD.bazel": "sha256-0IlUasxOeozHOPbcoV7VE2bMJIn2cMAe02D+KOWZErg=",
-        "tests/BUILD.bazel": "sha256-FVwoP26ScUDYwpphK/I0TnoGHrRWsso9g61Ku4fW8fU=",
+        "include/BUILD.bazel": "sha256-Svqg00k0W8We8O3ghVn5ENAUlYzgFgz6g59yS5me6so=",
+        "src/BUILD.bazel": "sha256-5deL46nr5fPHyscmuoY9Bjs0gp6Fe2FherOl+ecNc9c=",
+        "tests/BUILD.bazel": "sha256-XKl882nvi4L2NSu3m4R+YemkTw2OC9NzgSr3yJZ+NEE=",
         "tests/test-driver.c": "sha256-QaVfWUHPTdYKm3zoeQUHwuggIVHH8tVCWdpO9Ez7uhc=",
         "tests/weak-pthread.c": "sha256-AA5UHyigmtO0uoGrK0o+qUpzWKskMeqr4uxtpPqiqR8="
     },

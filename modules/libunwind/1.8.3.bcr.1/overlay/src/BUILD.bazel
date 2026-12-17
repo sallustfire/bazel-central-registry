@@ -8,9 +8,9 @@ _CFLAGS = [
     "-fexceptions",
 ]
 
-# $(LIBLZMA) $(LIBZ): every library here links them, directly or through libunwind-elf64. Each
-# library appends them after //include:config: xz publishes a config.h of its own, and the first
-# config.h on the include path wins.
+# $(LIBLZMA) $(LIBZ): every library here links them, directly or through libunwind-elf64
+# (libunwind-elf32 on arm). Each library appends them after //include:config: xz publishes a
+# config.h of its own, and the first config.h on the include path wins.
 _LIBS = select({
     "//:minidebuginfo_on": ["@xz//:lzma"],
     "//conditions:default": [],
@@ -19,10 +19,16 @@ _LIBS = select({
     "//conditions:default": [],
 })
 
+# $(libunwind_elf_libs): configure picks libunwind-elf32 or libunwind-elf64 by CPU.
+_ELF_SRCS = select({
+    "//:arm32": ["elf32.c"],
+    "//conditions:default": ["elf64.c"],
+})
+
 cc_library(
     name = "internal_hdrs",
     hdrs = [
-        # noinst_HEADERS, for Linux on x86_64 and aarch64, less elf32.h and unwind/unwind-internal.h,
+        # noinst_HEADERS, for Linux on x86_64, aarch64 and arm, less unwind/unwind-internal.h,
         # which no source built here includes.
         "coredump/_UCD_internal.h",
         "coredump/_UCD_lib.h",
@@ -30,6 +36,7 @@ cc_library(
         "ptrace/_UPT_internal.h",
         "setjmp/setjmp_i.h",
         "os-linux.h",
+        "elf32.h",
         "elf64.h",
         "elfxx.h",
     ] + select({
@@ -38,6 +45,11 @@ cc_library(
             "aarch64/ucontext_i.h",
             "aarch64/unwind_i.h",
         ],
+        "//:arm32": [
+            "arm/init.h",
+            "arm/offsets.h",
+            "arm/unwind_i.h",
+        ],
         "@platforms//cpu:x86_64": [
             "x86_64/init.h",
             "x86_64/ucontext_i.h",
@@ -45,15 +57,16 @@ cc_library(
         ],
     }),
     # AM_CPPFLAGS' -I.: include/tdep-<arch>/libunwind_i.h, dwarf/Gfind_proc_info-lsb.c and the ptrace
-    # and coredump sources reach elf64.h and os-linux.h from other directories.
+    # and coredump sources reach elf32.h, elf64.h and os-linux.h from other directories.
     includes = ["."],
     target_compatible_with = ["@platforms//os:linux"] + select({
         "@platforms//cpu:aarch64": [],
+        "//:arm32": [],
         "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
-    # Sources that other sources include whole: elf64.c, ptrace/_UPT_elf.c and coredump/_UPT_elf.c
-    # include elfxx.c, and each L*.c includes its G*.c twin.
+    # Sources that other sources include whole: elf32.c, elf64.c, ptrace/_UPT_elf.c and
+    # coredump/_UPT_elf.c include elfxx.c, and each L*.c includes its G*.c twin.
     textual_hdrs = [
         "elfxx.c",
         "mi/Gaddress_validator.c",
@@ -99,6 +112,24 @@ cc_library(
             "aarch64/Gstep.c",
             "aarch64/Gtrace.c",
             "aarch64/Gstrip_ptrauth_insn_mask.c",
+        ],
+        "//:arm32": [
+            "arm/Gos-linux.c",
+            "arm/Gapply_reg_state.c",
+            "arm/Gcreate_addr_space.c",
+            "arm/Gex_tables.c",
+            "arm/Gget_proc_info.c",
+            "arm/Gget_save_loc.c",
+            "arm/Gglobal.c",
+            "arm/Ginit.c",
+            "arm/Ginit_local.c",
+            "arm/Ginit_remote.c",
+            "arm/Gregs.c",
+            "arm/Greg_states_iterate.c",
+            "arm/Gresume.c",
+            "arm/Gstash_frame.c",
+            "arm/Gstep.c",
+            "arm/Gtrace.c",
         ],
         "@platforms//cpu:x86_64": [
             "x86_64/Gos-linux.c",
@@ -174,6 +205,55 @@ cc_library(
             "aarch64/Ltrace.c",
             "aarch64/Lstrip_ptrauth_insn_mask.c",
         ],
+        "//:arm32": [
+            # libunwind_la_SOURCES (ARCH_ARM, OS_LINUX), expanded in its order.
+            "os-linux.c",
+            "dl-iterate-phdr.c",
+            "mi/init.c",
+            "mi/flush_cache.c",
+            "mi/mempool.c",
+            "mi/strerror.c",
+            "arm/is_fpreg.c",
+            "arm/regname.c",
+            "arm/Los-linux.c",
+            "mi/backtrace.c",
+            "mi/dyn-cancel.c",
+            "mi/dyn-info-list.c",
+            "mi/dyn-register.c",
+            "mi/Laddress_validator.c",
+            "mi/Ldestroy_addr_space.c",
+            "mi/Ldyn-extract.c",
+            "mi/Lfind_dynamic_proc_info.c",
+            "mi/Lget_accessors.c",
+            "mi/Lget_fpreg.c",
+            "mi/Lset_fpreg.c",
+            "mi/Lget_proc_info_by_ip.c",
+            "mi/Lget_proc_name.c",
+            "mi/Lget_reg.c",
+            "mi/Lis_plt_entry.c",
+            "mi/Lput_dynamic_unwind_info.c",
+            "mi/Lset_cache_size.c",
+            "mi/Lset_caching_policy.c",
+            "mi/Lset_iterate_phdr_function.c",
+            "mi/Lset_reg.c",
+            "mi/Lget_elf_filename.c",
+            "arm/getcontext.S",
+            "arm/Lapply_reg_state.c",
+            "arm/Lcreate_addr_space.c",
+            "arm/Lex_tables.c",
+            "arm/Lget_proc_info.c",
+            "arm/Lget_save_loc.c",
+            "arm/Lglobal.c",
+            "arm/Linit.c",
+            "arm/Linit_local.c",
+            "arm/Linit_remote.c",
+            "arm/Lregs.c",
+            "arm/Lreg_states_iterate.c",
+            "arm/Lresume.c",
+            "arm/Lstash_frame.c",
+            "arm/Lstep.c",
+            "arm/Ltrace.c",
+        ],
         "@platforms//cpu:x86_64": [
             # libunwind_la_SOURCES (ARCH_X86_64, OS_LINUX), expanded in its order.
             "os-linux.c",
@@ -225,8 +305,8 @@ cc_library(
         ],
     }) + [
         # The sources of the convenience libraries in libunwind_la_LIBADD, libunwind-dwarf-local,
-        # libunwind-dwarf-common and libunwind-elf64, whose objects libtool copies into each
-        # library that names one.
+        # libunwind-dwarf-common and libunwind-elf64 (libunwind-elf32 on arm), whose objects libtool
+        # copies into each library that names one.
         "dwarf/Lexpr.c",
         "dwarf/Lfde.c",
         "dwarf/Lfind_proc_info-lsb.c",
@@ -235,17 +315,17 @@ cc_library(
         "dwarf/Lparser.c",
         "dwarf/Lpe.c",
         "dwarf/global.c",
-        "elf64.c",
-    ],
+    ] + _ELF_SRCS,
     hdrs = [
         # include_HEADERS and nodist_include_HEADERS, less the ptrace and coredump headers, which come
         # with their libraries, and unwind.h: consumers get the compiler's own, because this build, like
-        # upstream's default for x86_64 and aarch64, leaves out libunwind's implementation of it.
+        # upstream's default for x86_64, aarch64 and arm, leaves out libunwind's implementation of it.
         "//include:libunwind-dynamic.h",
         "//include:libunwind_common_h",
         "//include:libunwind_h",
     ] + select({
         "@platforms//cpu:aarch64": ["//include:libunwind-aarch64.h"],
+        "//:arm32": ["//include:libunwind-arm.h"],
         "@platforms//cpu:x86_64": ["//include:libunwind-x86_64.h"],
     }),
     conlyopts = _CFLAGS,
@@ -257,6 +337,7 @@ cc_library(
     strip_include_prefix = "/include",
     target_compatible_with = select({
         "@platforms//cpu:aarch64": [],
+        "//:arm32": [],
         "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
@@ -317,6 +398,51 @@ cc_library(
             "aarch64/Gtrace.c",
             "aarch64/Gstrip_ptrauth_insn_mask.c",
         ],
+        "//:arm32": [
+            # libunwind_arm_la_SOURCES (ARCH_ARM, OS_LINUX), expanded in its order.
+            "os-linux.c",
+            "dl-iterate-phdr.c",
+            "mi/init.c",
+            "mi/flush_cache.c",
+            "mi/mempool.c",
+            "mi/strerror.c",
+            "arm/is_fpreg.c",
+            "arm/regname.c",
+            "arm/Gos-linux.c",
+            "mi/Gaddress_validator.c",
+            "mi/Gdestroy_addr_space.c",
+            "mi/Gdyn-extract.c",
+            "mi/Gdyn-remote.c",
+            "mi/Gfind_dynamic_proc_info.c",
+            "mi/Gget_accessors.c",
+            "mi/Gget_fpreg.c",
+            "mi/Gget_proc_info_by_ip.c",
+            "mi/Gget_proc_name.c",
+            "mi/Gget_reg.c",
+            "mi/Gis_plt_entry.c",
+            "mi/Gput_dynamic_unwind_info.c",
+            "mi/Gset_cache_size.c",
+            "mi/Gset_caching_policy.c",
+            "mi/Gset_fpreg.c",
+            "mi/Gset_iterate_phdr_function.c",
+            "mi/Gset_reg.c",
+            "mi/Gget_elf_filename.c",
+            "arm/Gapply_reg_state.c",
+            "arm/Gcreate_addr_space.c",
+            "arm/Gex_tables.c",
+            "arm/Gget_proc_info.c",
+            "arm/Gget_save_loc.c",
+            "arm/Gglobal.c",
+            "arm/Ginit.c",
+            "arm/Ginit_local.c",
+            "arm/Ginit_remote.c",
+            "arm/Gregs.c",
+            "arm/Greg_states_iterate.c",
+            "arm/Gresume.c",
+            "arm/Gstash_frame.c",
+            "arm/Gstep.c",
+            "arm/Gtrace.c",
+        ],
         "@platforms//cpu:x86_64": [
             # libunwind_x86_64_la_SOURCES (ARCH_X86_64, OS_LINUX), expanded in its order.
             "os-linux.c",
@@ -362,7 +488,7 @@ cc_library(
             "x86_64/Gtrace.c",
         ],
     }) + [
-        # libunwind-dwarf-generic, libunwind-dwarf-common and libunwind-elf64, as for :unwind.
+        # libunwind-dwarf-generic, libunwind-dwarf-common and the ELF library, as for :unwind.
         "dwarf/Gexpr.c",
         "dwarf/Gfde.c",
         "dwarf/Gfind_proc_info-lsb.c",
@@ -371,8 +497,7 @@ cc_library(
         "dwarf/Gparser.c",
         "dwarf/Gpe.c",
         "dwarf/global.c",
-        "elf64.c",
-    ],
+    ] + _ELF_SRCS,
     hdrs = [
         # The same headers as :unwind's: <libunwind.h> declares this library's functions where
         # UNW_LOCAL_ONLY is not defined.
@@ -381,6 +506,7 @@ cc_library(
         "//include:libunwind_h",
     ] + select({
         "@platforms//cpu:aarch64": ["//include:libunwind-aarch64.h"],
+        "//:arm32": ["//include:libunwind-arm.h"],
         "@platforms//cpu:x86_64": ["//include:libunwind-x86_64.h"],
     }),
     conlyopts = _CFLAGS,
@@ -392,6 +518,7 @@ cc_library(
     strip_include_prefix = "/include",
     target_compatible_with = select({
         "@platforms//cpu:aarch64": [],
+        "//:arm32": [],
         "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
@@ -480,7 +607,7 @@ cc_library(
 cc_library(
     name = "unwind-setjmp",
     srcs = [
-        # libunwind_setjmp_la_SOURCES, then the libunwind-elf64 sources, as for :unwind.
+        # libunwind_setjmp_la_SOURCES, then the ELF library's source, as for :unwind.
         "mi/init.c",
         "setjmp/longjmp.c",
         "setjmp/siglongjmp.c",
@@ -489,11 +616,13 @@ cc_library(
             "aarch64/longjmp.S",
             "aarch64/siglongjmp.S",
         ],
+        # Upstream has no arm/longjmp.S.
+        "//:arm32": ["arm/siglongjmp.S"],
         "@platforms//cpu:x86_64": [
             "x86_64/longjmp.S",
             "x86_64/siglongjmp.S",
         ],
-    }) + ["elf64.c"],
+    }) + _ELF_SRCS,
     conlyopts = _CFLAGS,
     implementation_deps = [
         ":internal_hdrs",
@@ -502,6 +631,7 @@ cc_library(
     ] + _LIBS,
     target_compatible_with = select({
         "@platforms//cpu:aarch64": [],
+        "//:arm32": [],
         "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),

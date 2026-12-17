@@ -76,6 +76,7 @@ autoconf(
     copts = ["-D_GNU_SOURCE"],
     target_compatible_with = ["@platforms//os:linux"] + select({
         "@platforms//cpu:aarch64": [],
+        "//:arm32": [],
         "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
@@ -104,6 +105,7 @@ cc_library(
     hdrs = ["ident.h"],
     target_compatible_with = ["@platforms//os:linux"] + select({
         "@platforms//cpu:aarch64": [],
+        "//:arm32": [],
         "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
@@ -120,6 +122,7 @@ cc_library(
         "Gtest-resume-sig-rt.c",
     ] + select({
         "@platforms//cpu:aarch64": ["Garm64-test-sve-signal.c"],
+        "//:arm32": [],
         "@platforms//cpu:x86_64": ["Gx64-test-dwarf-expressions.c"],
     }),
 )
@@ -129,6 +132,7 @@ cc_library(
     srcs = ["test-driver.c"],
     target_compatible_with = ["@platforms//os:linux"] + select({
         "@platforms//cpu:aarch64": [],
+        "//:arm32": [],
         "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),

@@ -1,3 +1,4 @@
+load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag")
 load("@package_metadata//licenses/rules:license.bzl", "license")
 load("@package_metadata//purl:purl.bzl", "purl")
@@ -41,7 +42,8 @@ bool_flag(
 
 string_flag(
     name = "debug_frame",
-    # --enable-debug-frame. auto is configure's default for each CPU: yes on aarch64, no on x86_64.
+    # --enable-debug-frame. auto is configure's default for each CPU: yes on aarch64 and arm, no on
+    # x86_64.
     build_setting_default = "auto",
     values = [
         "auto",
@@ -116,6 +118,20 @@ alias(
     visibility = ["//visibility:public"],
 )
 
+# 32-bit arm, which @platforms gives two CPU values.
+selects.config_setting_group(
+    name = "arm32",
+    match_any = [
+        "@platforms//cpu:aarch32",
+        "@platforms//cpu:armv7",
+    ],
+    visibility = [
+        "//include:__pkg__",
+        "//src:__pkg__",
+        "//tests:__pkg__",
+    ],
+)
+
 config_setting(
     name = "debug",
     values = {"compilation_mode": "dbg"},
@@ -144,6 +160,21 @@ config_setting(
     name = "debug_frame_auto_aarch64",
     constraint_values = ["@platforms//cpu:aarch64"],
     flag_values = {":debug_frame": "auto"},
+    visibility = ["//visibility:private"],
+)
+
+config_setting(
+    name = "debug_frame_auto",
+    flag_values = {":debug_frame": "auto"},
+    visibility = ["//visibility:private"],
+)
+
+selects.config_setting_group(
+    name = "debug_frame_auto_arm",
+    match_all = [
+        ":arm32",
+        ":debug_frame_auto",
+    ],
     visibility = ["//visibility:private"],
 )
 
@@ -219,6 +250,7 @@ autoconf(
     ),
     target_compatible_with = ["@platforms//os:linux"] + select({
         "@platforms//cpu:aarch64": [],
+        ":arm32": [],
         "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
@@ -287,6 +319,7 @@ autoconf(
         "//conditions:default": [],
     }) + select({
         ":debug_frame_auto_aarch64": [checks.AC_DEFINE("CONFIG_DEBUG_FRAME", "")],
+        ":debug_frame_auto_arm": [checks.AC_DEFINE("CONFIG_DEBUG_FRAME", "")],
         ":debug_frame_yes": [checks.AC_DEFINE("CONFIG_DEBUG_FRAME", "")],
         "//conditions:default": [],
     }) + select({
@@ -320,11 +353,13 @@ autoconf(
         ),
     ] + select({
         "@platforms//cpu:aarch64": [checks.AC_SUBST("arch", "aarch64")],
+        ":arm32": [checks.AC_SUBST("arch", "arm")],
         "@platforms//cpu:x86_64": [checks.AC_SUBST("arch", "x86_64")],
     }),
     copts = ["-D_GNU_SOURCE"],
     target_compatible_with = select({
         "@platforms//cpu:aarch64": [],
+        ":arm32": [],
         "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
@@ -355,6 +390,7 @@ autoconf(
     copts = ["-D_GNU_SOURCE"],
     target_compatible_with = ["@platforms//os:linux"] + select({
         "@platforms//cpu:aarch64": [],
+        ":arm32": [],
         "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
@@ -381,6 +417,7 @@ autoconf(
     copts = ["-D_GNU_SOURCE"],
     target_compatible_with = ["@platforms//os:linux"] + select({
         "@platforms//cpu:aarch64": [],
+        ":arm32": [],
         "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),

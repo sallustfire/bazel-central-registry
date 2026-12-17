@@ -8,6 +8,7 @@ exports_files(
         "libunwind-ptrace.h",
         "libunwind-coredump.h",
         "libunwind-aarch64.h",
+        "libunwind-arm.h",
         "libunwind-x86_64.h",
     ],
     visibility = ["//src:__pkg__"],
@@ -34,8 +35,8 @@ autoconf_hdr(
 )
 
 # The tarball ships x86_64 renderings of libunwind.h.in and tdep/libunwind_i.h.in, which differ
-# from an aarch64 rendering only in their UNW_REMOTE_ONLY branch. The patch set deletes them, so
-# that no include resolves to them in place of these outputs.
+# from an aarch64 or arm rendering only in their UNW_REMOTE_ONLY branch. The patch set deletes them,
+# so that no include resolves to them in place of these outputs.
 autoconf_hdr(
     name = "libunwind_h",
     out = "libunwind.h",
@@ -77,7 +78,7 @@ cc_library(
 cc_library(
     name = "internal_hdrs",
     hdrs = [
-        # noinst_HEADERS, for x86_64 and aarch64.
+        # noinst_HEADERS, for x86_64, aarch64 and arm.
         "dwarf.h",
         "dwarf_i.h",
         "dwarf-eh.h",
@@ -100,6 +101,14 @@ cc_library(
             "tdep-aarch64/jmpbuf.h",
             "tdep-aarch64/libunwind_i.h",
         ],
+        "//:arm32": [
+            # include_HEADERS, then noinst_HEADERS.
+            "libunwind-arm.h",
+            "tdep-arm/dwarf-config.h",
+            "tdep-arm/ex_tables.h",
+            "tdep-arm/jmpbuf.h",
+            "tdep-arm/libunwind_i.h",
+        ],
         "@platforms//cpu:x86_64": [
             # include_HEADERS, then noinst_HEADERS.
             "libunwind-x86_64.h",
@@ -112,10 +121,12 @@ cc_library(
     # here and not the tdep-<arch> one of the same name.
     includes = ["."] + select({
         "@platforms//cpu:aarch64": ["tdep-aarch64"],
+        "//:arm32": ["tdep-arm"],
         "@platforms//cpu:x86_64": ["tdep-x86_64"],
     }),
     target_compatible_with = select({
         "@platforms//cpu:aarch64": [],
+        "//:arm32": [],
         "@platforms//cpu:x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
