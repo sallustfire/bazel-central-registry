@@ -178,9 +178,14 @@ while IFS= read -r t || [ -n "$t" ]; do
       find "$TL" -name test.log -print 2>/dev/null | sort | while IFS= read -r f; do
         tr -d '\r' < "$f" | grep -E '^SKIPPED: ' | head -1 || true
       done > "$L/$t-skipped.txt"
+      echo "row.sh: $t: $(grep -c . "$L/$t-skipped.txt" || true) cases skipped: $(sed -E 's/^SKIPPED: ([^ ]+).*/\1/' "$L/$t-skipped.txt" | tr '\n' ' ')"
+      echo "- $t: $(grep -c . "$L/$t-skipped.txt" || true) cases passed by skipping: $(sed -E 's/^SKIPPED: ([^ ]+).*/\1/' "$L/$t-skipped.txt" | tr '\n' ' ')" >> "$SUM"
+    else
+      # No count without the logs: "0 cases" would read as a row where none skipped.
+      echo "skipped cases unknown: bazel-testlogs not found (${TL:-bazel info gave no path})" > "$L/$t-skipped.txt"
+      echo "row.sh: $t: skipped cases unknown: bazel-testlogs not found (${TL:-bazel info gave no path})"
+      echo "- $t: skipped cases unknown: bazel-testlogs not found" >> "$SUM"
     fi
-    echo "row.sh: $t: $(grep -c . "$L/$t-skipped.txt" || true) cases skipped: $(sed -E 's/^SKIPPED: ([^ ]+).*/\1/' "$L/$t-skipped.txt" | tr '\n' ' ')"
-    echo "- $t: $(grep -c . "$L/$t-skipped.txt" || true) cases passed by skipping: $(sed -E 's/^SKIPPED: ([^ ]+).*/\1/' "$L/$t-skipped.txt" | tr '\n' ' ')" >> "$SUM"
   fi
   echo "- $t, in the $WHERE: build ${BT[*]:-(none)}: exit $rc; test ${TT[*]:-(none)}: exit $trc$EXE${NOTE:+ [$NOTE]}${XF[*]:+ [row flags: ${XF[*]}]}" >> "$SUM"
   echo "row.sh: $t: build exit $rc, test exit $trc$EXE"
