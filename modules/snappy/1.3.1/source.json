@@ -7,7 +7,7 @@
         "module_dot_bazel.patch": "sha256-EEPxD6INHRmqr0c2QNOY2UJhwc5pa5gYdW13fYvTBJE=",
         "test_library_config.patch": "sha256-cYzHzt4OFapvVfNfHZ9uJmjUe+OzQ/h+yOjGLSVyrNg=",
         "config_prefetch_spelling.patch": "sha256-VrKiy2zysZjDhHX4gPYM2K0EUtm6PS09lkm4zt0pIBU=",
-        "config_literal_values.patch": "sha256-S3pJihXsyTW3uMF/jnh5Ezl0Da9e7owsd2obJ5pE1YM=",
+        "config_missing_values.patch": "sha256-5veggN8SMsE6CJTN74c6C4SsAWp177eYrZcG8AXiMLg=",
         "include_dir_header_view.patch": "sha256-Q2XCqk/D9gIDzXhb4kwOWxfNuHovYqd0wf6i5E4wRpI=",
         "package_metadata.patch": "sha256-MJmlgJgJLChIoURfj0WlTQkXjIBFC+hPi5fT8gdpmaQ=",
         "dependency_floors.patch": "sha256-1u4dD7dxl8kDyaVy3k3zcU1XnuOAqX61qSvCFYIbtD8="
