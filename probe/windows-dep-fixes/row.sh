@@ -31,6 +31,8 @@
 #    bazel list says, and flags written for Microsoft's driver take the GNU spelling (presubmit.py
 #    --any-bazel --gnu-flags).
 #
+# PROBE_ANY_BAZEL=1 (from the environment) gives a row that isn't MinGW's --any-bazel too, for a
+#    Bazel release that the presubmit's bazel list leaves out; the workflow names those rows.
 # ROW_EXTRA_FLAGS (from the environment, words split on spaces) go after each task's own flags, on
 # every build and test of the row; the workflow says why for each row that has any.
 # Reads W, BZL, REGISTRY_TREE (this run's checkout), PIN_REGISTRY, PROBE_PY and the toolchain.sh
@@ -92,6 +94,9 @@ echo "- Graph: $(grep -E '^(libzip|libxml2|boringssl|zlib|bzip2|xz|zstd|rules_cc
 
 A=(--platform "$PLAT" --bazel "$PB")
 [ "$MINGW" != --mingw ] || A+=(--any-bazel --gnu-flags)
+# PROBE_ANY_BAZEL=1: a row on a Bazel release the presubmit's bazel list leaves out (a release
+# candidate of the next major), which runs the tasks of its platform all the same.
+[ "$MINGW" = --mingw ] || [ "${PROBE_ANY_BAZEL:-}" != 1 ] || A+=(--any-bazel)
 "$PROBE_PY" -I "$W/probe/presubmit.py" "$ENTRY/presubmit.yml" "$W/tasks" "${A[@]}" | tr -d '\r' | tee "$L/presubmit-tasks.txt"
 prc=${PIPESTATUS[0]}
 [ "$prc" != 2 ] || { echo "::error::presubmit.py could not read the entry's presubmit.yml"; exit 2; }

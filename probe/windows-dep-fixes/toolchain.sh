@@ -7,8 +7,8 @@
 # the base commit plus the three drafted versions, and nothing else; no lockfile.
 #
 # KIND:
-# - msvc, gnu: Bazel's own C toolchain for the machine (cl.exe on Windows, the system GCC on Linux).
-#   Nothing more: the registry's CI runs these the same way.
+# - msvc, gnu, apple: Bazel's own C toolchain for the machine (cl.exe on Windows, the system GCC on
+#   Linux, Apple clang on macOS). Nothing more: the registry's CI runs these the same way.
 # - mingw: the llvm module's hermetic clang and lld for x86_64-w64-windows-gnu
 #   (llvm_mingw_toolchain.bazel), with Bazel's host C++ toolchain detection off and the llvm
 #   module's Windows platform as target and execution platform.
@@ -45,7 +45,7 @@
 set -eu
 [ $# = 3 ] || { echo "usage: toolchain.sh KIND MODULE DIR"; exit 2; }
 KIND=$1; MOD=$2; D=$3
-case "$KIND" in msvc|gnu|mingw|mingw-gcc) ;; *) echo "::error::toolchain.sh: unknown kind $KIND"; exit 2 ;; esac
+case "$KIND" in msvc|gnu|apple|mingw|mingw-gcc) ;; *) echo "::error::toolchain.sh: unknown kind $KIND"; exit 2 ;; esac
 M="$D/MODULE.bazel"
 [ -f "$M" ] || { echo "::error::toolchain.sh: no MODULE.bazel in $D"; exit 2; }
 if [ "$KIND" = mingw ]; then

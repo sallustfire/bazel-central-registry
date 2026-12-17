@@ -12,7 +12,8 @@ E=$1; D=$2
 J="$E/source.json"
 field() { python3 -I -c 'import json, sys; v = json.load(open(sys.argv[1])).get(sys.argv[2], ""); print(v)' "$J" "$1" | tr -d '\r'; }
 sri_hex() { python3 -I -c 'import base64, sys; a, _, b = sys.argv[1].partition("-"); assert a == "sha256", a; print(base64.b64decode(b).hex())' "$1"; }
-sha() { local s; s="$(sha256sum "$1" | cut -d' ' -f1 | tr -d '\r')"; echo "${s#\\}"; }
+# macOS has shasum, and may lack sha256sum.
+sha() { local s; if command -v sha256sum > /dev/null; then s="$(sha256sum "$1")"; else s="$(shasum -a 256 "$1")"; fi; s="$(echo "$s" | cut -d' ' -f1 | tr -d '\r')"; echo "${s#\\}"; }
 URL="$(field url)"; SRI="$(field integrity)"; P="$(field strip_prefix)"; S="$(field patch_strip)"
 [ -n "$URL" ] && [ -n "$SRI" ] || { echo "::error::layout.sh: $J has no url or integrity"; exit 2; }
 A="$D.archive"
@@ -22,8 +23,9 @@ GOT="$(sha "$A")"; WANT="$(sri_hex "$SRI")"
 echo "layout.sh: $URL, sha256 $GOT, as source.json names"
 T="$D.extract"
 rm -rf "$T"; mkdir -p "$T"
-# --force-local: on Windows "$A" is a D:/... path, which GNU tar would read as host:file.
-tar --force-local -xf "$A" -C "$T"
+# --force-local: on Windows "$A" is a D:/... path, which GNU tar would read as host:file. macOS's
+# bsdtar has no such flag, and needs none.
+if [ "${RUNNER_OS:-}" = Windows ]; then tar --force-local -xf "$A" -C "$T"; else tar -xf "$A" -C "$T"; fi
 P="${P%/}"
 if [ -n "$P" ]; then
   [ -d "$T/$P" ] || { echo "::error::layout.sh: the archive has no $P folder"; exit 2; }
