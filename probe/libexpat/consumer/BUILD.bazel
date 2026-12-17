@@ -1,0 +1,14 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+cc_test(
+    name = "smoke",
+    srcs = ["smoke.c"],
+    deps = ["@libexpat"],
+)
+
+cc_test(
+    name = "smoke_cc",
+    srcs = ["smoke_cc.cc"],
+    deps = ["@libexpat"],
+)
