@@ -248,9 +248,25 @@ _LIBEXPAT_HDRS = [
 # miscompilation at -O2, -O3 and -Os. configure tests them for GCC-style compilers alone; CMake
 # tests -fno-strict-aliasing alone, and finds that cl.exe and clang-cl skip it. So Microsoft's
 # compilers get neither, and run no check.
-_COPTS_CHECKS = {
+_CHECKED_FLAGS = [
+    "-fexceptions",
+    "-fno-strict-aliasing",
+]
+
+# EXPATCFG_COMPILER_SUPPORTS_VISIBILITY (conftools/expatcfg-compiler-supports-visibility.m4), with
+# its program and flags: where it passes, configure adds -fvisibility=hidden to AM_CFLAGS and, as
+# the shared library is built, -DXML_ENABLE_VISIBILITY=1 to AM_CPPFLAGS, so expat_external.h marks
+# the API alone visible. A cc_library is also a shared library, so the define goes with the flag.
+# The check fails where the compiler refuses the flag or warns about the attribute. Microsoft's
+# compilers get neither and run no check: a Windows DLL exports only what __declspec marks.
+_VISIBILITY = "expatcfg_cv_compiler_supports_visibility"
+
+# Each flag, or define, under the result that adds it.
+_COPTS = {
+    "-DXML_ENABLE_VISIBILITY=1": _VISIBILITY,
     "-fexceptions": "HAVE_FLAG__FEXCEPTIONS",
     "-fno-strict-aliasing": "HAVE_FLAG__FNO_STRICT_ALIASING",
+    "-fvisibility=hidden": _VISIBILITY,
 }
 
 autoconf(
@@ -258,28 +274,65 @@ autoconf(
     checks = select({
         "@rules_cc//cc/compiler:clang-cl": [],
         "@rules_cc//cc/compiler:msvc-cl": [],
-        "//conditions:default": [checks.AC_CHECK_C_COMPILER_FLAG(flag) for flag in _COPTS_CHECKS],
+        "//conditions:default": [checks.AC_CHECK_C_COMPILER_FLAG(flag) for flag in _CHECKED_FLAGS] + [
+            checks.AC_TRY_COMPILE(
+                name = _VISIBILITY,
+                code = "\n".join([
+                    "void __attribute__((visibility(\"default\"))) foo(void);",
+                    "void foo(void) {}",
+                ]),
+                copts = [
+                    "-fvisibility=hidden",
+                    "-Wall",
+                    "-Werror",
+                    "-Wno-unknown-warning-option",
+                ],
+            ),
+        ],
     }),
 )
 
-# Every C target of the module reads them through $(AUTOCONF_COPTS): automake applies AM_CFLAGS to
-# the library, xmlwf, the tests, the examples and the benchmark alike. The two libraries list the
-# flags file in additional_compiler_inputs, where Bazel keeps it in each compile's cache key. The
-# programs and tests take it through deps, as a header, because Bazel 7.4.0's cc_binary and cc_test
-# lack that attribute: Bazel drops such a header from the key after a first build, since the
-# compiler's dependency list never names a response file.
+# Every C target of the module reads them through $(AUTOCONF_COPTS): automake applies AM_CFLAGS and
+# AM_CPPFLAGS to the library, xmlwf, the tests, the examples and the benchmark alike. The test copy
+# of the library reads its own, below. The two libraries list their flags file in
+# additional_compiler_inputs, where Bazel keeps it in each compile's cache key. The programs and
+# tests take it through deps, as a header, because Bazel 7.4.0's cc_binary and cc_test lack that
+# attribute: Bazel drops such a header from the key after a first build, since the compiler's
+# dependency list never names a response file.
 autoconf_copts(
     name = "copts",
     copts = select({
         "@rules_cc//cc/compiler:clang-cl": {},
         "@rules_cc//cc/compiler:msvc-cl": {},
-        "//conditions:default": _COPTS_CHECKS,
+        "//conditions:default": _COPTS,
     }),
     visibility = [
         "//examples:__pkg__",
         "//tests:__pkg__",
         "//xmlwf:__pkg__",
     ],
+    deps = [":flag_checks"],
+)
+
+# The test copy of the library takes the library's flags less -fvisibility=hidden, under the same
+# results. Neither upstream build makes a shared library of it: tests/Makefile.am links
+# libtestpat.la, a static convenience library, and CMake compiles the library's sources into
+# runtests itself. Bazel links runtests against libtestpat.so wherever it links a test dynamically,
+# as by default in fastbuild and under --dynamic_mode=fully, and the tests call internal functions
+# that the flag would keep out of that library. The define then changes nothing, but keeps the
+# library's sources and the tests' compiling against expat.h alike.
+autoconf_copts(
+    name = "testpat_copts",
+    testonly = True,
+    copts = select({
+        "@rules_cc//cc/compiler:clang-cl": {},
+        "@rules_cc//cc/compiler:msvc-cl": {},
+        "//conditions:default": {
+            flag: result
+            for flag, result in _COPTS.items()
+            if flag != "-fvisibility=hidden"
+        },
+    }),
     deps = [":flag_checks"],
 )
 
@@ -309,13 +362,13 @@ cc_library(
     testonly = True,
     srcs = _LIBEXPAT_SRCS,
     hdrs = _LIBEXPAT_HDRS,
-    additional_compiler_inputs = [":copts"],
+    additional_compiler_inputs = [":testpat_copts"],
     copts = ["$(AUTOCONF_COPTS)"],
     # XML_TESTING also changes expat.h and internal.h, which the tests include, so it reaches their
     # compiles too.
     defines = _LIBEXPAT_DEFINES + ["XML_TESTING"],
     strip_include_prefix = "lib",
-    toolchains = [":copts"],
+    toolchains = [":testpat_copts"],
     visibility = ["//tests:__pkg__"],
     implementation_deps = [":internal_hdrs"],
 )

@@ -3,7 +3,7 @@
     "strip_prefix": "expat-2.11.0",
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
-        "BUILD.bazel": "sha256-M/ESySwxMZjzVupp0JXp2gDoU9dmhLxSvquKmEGkbRo=",
+        "BUILD.bazel": "sha256-M6ffQVaoJQXD/Mvotdqn+0e15JUnWkstkrWsEOfE5Cs=",
         "LICENSE.siphash": "sha256-15DT8JiyLHvoJD3WDvwBN3E/IUmqxTGqM1x1s9GLBO4=",
         "MODULE.bazel": "sha256-5WO/A+4qARCkBrej6bIohgunfXJ6pw0tVtcwvEQYVww=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
