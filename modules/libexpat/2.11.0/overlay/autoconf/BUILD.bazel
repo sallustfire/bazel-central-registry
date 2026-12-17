@@ -1,0 +1,3 @@
+# A copy of the flag half of rules_cc_autoconf's autoconf_copts, which no release of the ruleset
+# has yet. Once one does, the BUILD files load it from there and this package goes.
+exports_files(["autoconf_copts.bzl"])

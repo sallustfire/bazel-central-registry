@@ -1,35 +1,45 @@
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_cc_autoconf//autoconf:autoconf_srcs.bzl", "autoconf_srcs")
 
-# bin_PROGRAMS (xmlwf/Makefile.am): the command-line checker upstream installs by default.
-cc_binary(
-    name = "xmlwf",
-    srcs = [
-        # xmlwf_SOURCES, in its order, then the headers EXTRA_DIST lists that these include.
-        "//:lib/xcs.c",
-        "xmlwf.c",
-        "xmlfile.c",
-        "codepage.c",
-    ] + select({
-        # @FILEMAP@: configure picks unixfilemap where AC_FUNC_MMAP passes, and readfilemap where it
-        # fails, as under MinGW. CMake builds readfilemap on Windows too.
-        "@platforms//os:windows": ["readfilemap.c"],
-        "//conditions:default": ["unixfilemap.c"],
-    }) + [
+# @FILEMAP@: configure compiles unixfilemap.c where its mmap check passes and readfilemap.c where it
+# fails. Each copy here compiles to nothing where the other is picked.
+autoconf_srcs(
+    name = "filemap_srcs",
+    srcs = {
+        "readfilemap.c": "!expat_cv_func_mmap",
+        "unixfilemap.c": "expat_cv_func_mmap",
+    },
+    deps = ["//:configure"],
+)
+
+# The headers EXTRA_DIST lists that the sources include. The copies :filemap_srcs compiles sit in
+# the output tree, so their own directory no longer holds them.
+cc_library(
+    name = "xmlwf_hdrs",
+    hdrs = [
         "codepage.h",
         "filemap.h",
         "xmlfile.h",
         "xmltchar.h",
     ],
+    includes = ["."],
+)
+
+# bin_PROGRAMS (xmlwf/Makefile.am): the command-line checker upstream installs by default.
+cc_binary(
+    name = "xmlwf",
+    srcs = [
+        # xmlwf_SOURCES, in its order.
+        "//:lib/xcs.c",
+        "xmlwf.c",
+        "xmlfile.c",
+        "codepage.c",
+        ":filemap_srcs",
+    ],
     # configure's AM_CFLAGS, as the library's: automake applies them to xmlwf/ too.
-    copts = select({
-        "@rules_cc//cc/compiler:clang-cl": [],
-        "@rules_cc//cc/compiler:msvc-cl": [],
-        "//conditions:default": [
-            "-fexceptions",
-            "-fno-strict-aliasing",
-        ],
-    }),
+    copts = ["$(AUTOCONF_COPTS)"],
     # xmlwf.c includes <unistd.h> unless WIN32 is defined. CMake adds /DWIN32 for Microsoft's
     # compilers, which predefine only _WIN32; MinGW's compilers predefine WIN32 themselves.
     local_defines = select({
@@ -37,8 +47,11 @@ cc_binary(
         "@rules_cc//cc/compiler:msvc-cl": ["WIN32"],
         "//conditions:default": [],
     }),
+    toolchains = ["//:copts"],
     visibility = ["//visibility:public"],
     deps = [
+        ":xmlwf_hdrs",
+        "//:copts",
         "//:internal_hdrs",
         "//:libexpat",
     ],

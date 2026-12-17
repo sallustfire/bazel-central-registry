@@ -47,15 +47,10 @@ cc_test(
         "xcs_tests.h",
     ],
     # configure's AM_CFLAGS, as the library's: automake applies them to tests/ too.
-    copts = select({
-        "@rules_cc//cc/compiler:clang-cl": [],
-        "@rules_cc//cc/compiler:msvc-cl": [],
-        "//conditions:default": [
-            "-fexceptions",
-            "-fno-strict-aliasing",
-        ],
-    }),
+    copts = ["$(AUTOCONF_COPTS)"],
+    toolchains = ["//:copts"],
     deps = [
+        "//:copts",
         "//:internal_hdrs",
         "//:testpat",
     ],
@@ -66,13 +61,10 @@ cc_binary(
     name = "benchmark",
     srcs = ["benchmark/benchmark.c"],
     # configure's AM_CFLAGS, as the library's: automake applies them to tests/benchmark/ too.
-    copts = select({
-        "@rules_cc//cc/compiler:clang-cl": [],
-        "@rules_cc//cc/compiler:msvc-cl": [],
-        "//conditions:default": [
-            "-fexceptions",
-            "-fno-strict-aliasing",
-        ],
-    }),
-    deps = ["//:libexpat"],
+    copts = ["$(AUTOCONF_COPTS)"],
+    toolchains = ["//:copts"],
+    deps = [
+        "//:copts",
+        "//:libexpat",
+    ],
 )

@@ -1,0 +1,9 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+# Run by //autoconf:autoconf_copts.bzl, for the exec platform.
+cc_binary(
+    name = "copts_gen",
+    srcs = ["copts_gen.cc"],
+    visibility = ["//visibility:public"],
+    deps = ["@nlohmann_json//:json"],
+)

@@ -5,41 +5,32 @@ cc_binary(
     name = "element_declarations",
     srcs = ["element_declarations.c"],
     # configure's AM_CFLAGS, as the library's: automake applies them to examples/ too.
-    copts = select({
-        "@rules_cc//cc/compiler:clang-cl": [],
-        "@rules_cc//cc/compiler:msvc-cl": [],
-        "//conditions:default": [
-            "-fexceptions",
-            "-fno-strict-aliasing",
-        ],
-    }),
-    deps = ["//:libexpat"],
+    copts = ["$(AUTOCONF_COPTS)"],
+    toolchains = ["//:copts"],
+    deps = [
+        "//:copts",
+        "//:libexpat",
+    ],
 )
 
 cc_binary(
     name = "elements",
     srcs = ["elements.c"],
-    copts = select({
-        "@rules_cc//cc/compiler:clang-cl": [],
-        "@rules_cc//cc/compiler:msvc-cl": [],
-        "//conditions:default": [
-            "-fexceptions",
-            "-fno-strict-aliasing",
-        ],
-    }),
-    deps = ["//:libexpat"],
+    copts = ["$(AUTOCONF_COPTS)"],
+    toolchains = ["//:copts"],
+    deps = [
+        "//:copts",
+        "//:libexpat",
+    ],
 )
 
 cc_binary(
     name = "outline",
     srcs = ["outline.c"],
-    copts = select({
-        "@rules_cc//cc/compiler:clang-cl": [],
-        "@rules_cc//cc/compiler:msvc-cl": [],
-        "//conditions:default": [
-            "-fexceptions",
-            "-fno-strict-aliasing",
-        ],
-    }),
-    deps = ["//:libexpat"],
+    copts = ["$(AUTOCONF_COPTS)"],
+    toolchains = ["//:copts"],
+    deps = [
+        "//:copts",
+        "//:libexpat",
+    ],
 )
