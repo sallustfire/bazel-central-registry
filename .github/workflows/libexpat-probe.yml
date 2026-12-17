@@ -1,8 +1,9 @@
-# This branch, ci-probe/users-libexpat-2.11.0-r5-floor-mend, is one commit on
-# ci-probe/users-libexpat-2.11.0-r5 (d3b7c76f) that runs two of its floor rows again: git's test
-# module, where Bazel 7.4.0's vendor left out git's MODULE.bazel (users.sh now writes it from the
-# pinned registry, as Bazel 8 and later do), and fontconfig's test module, whose freetype download
-# from savannah.gnu.org timed out in both roots.
+# This branch, ci-probe/users-libexpat-2.11.0-r5-floor-mend, is two commits on
+# ci-probe/users-libexpat-2.11.0-r5 (d3b7c76f) that run its Bazel 7.4.0 rows that failed again:
+# the test modules of exempi, git, wayland and fontconfig, where users.sh took the source as
+# Bazel 7's vendor leaves it (a WORKSPACE naming "<repo>~", or no MODULE.bazel); users.sh now
+# removes that WORKSPACE and writes the registry's MODULE.bazel, as Bazel 8 and later have them;
+# and fontconfig as a dependency, whose freetype download from savannah.gnu.org timed out.
 #
 # This branch, ci-probe/users-libexpat-2.11.0-r5, is one commit on ci-probe/libexpat-2.11.0-r5
 # (5264adfc) that changes only this file: it runs the registry users of libexpat 2.11.0 at the fork's
@@ -127,7 +128,7 @@
 # The branch runs only on a push to a branch named ci-probe/libexpat-2.11.0-r5*, uses no secret, and
 # its token can only read. Its one action from outside is GitHub's own upload-artifact, pinned by
 # commit, which keeps each row's action listing and the checks' output as a run artifact.
-name: libexpat 2.11.0 users at libexpat-2.11.0-r5, floor mend (Linux x86_64; Bazel 7.4.0: git, fontconfig's test module)
+name: "libexpat 2.11.0 users at libexpat-2.11.0-r5, floor mend (Linux x86_64, Bazel 7.4.0)"
 
 on:
   push:
@@ -1037,7 +1038,10 @@ jobs:
       matrix:
         include:
           # Rows: see the header.
+          - { user: exempi, version: "2.6.6", bazel: "7.4.0", kind: module, module_path: ".", targets: "//...", tests: "//...", flags: "", shell: "" }
+          - { user: fontconfig, version: "2.16.0", bazel: "7.4.0", kind: dep, module_path: "", targets: "@fontconfig//:fontconfig", tests: "", flags: "", shell: "" }
           - { user: fontconfig, version: "2.16.0", bazel: "7.4.0", kind: module, module_path: "tests", targets: "", tests: "//:smoke", flags: "", shell: "" }
+          - { user: wayland, version: "1.24.0.bcr.1", bazel: "7.4.0", kind: module, module_path: "tests", targets: "//...", tests: "//...", flags: "", shell: "" }
           - { user: git, version: "2.55.0.bcr.1", bazel: "7.4.0", kind: module, module_path: ".", targets: "", tests: "//...", flags: "--incompatible_strict_action_env --@curl//:ssl_lib=openssl", shell: "chmod +x t/bazel-test-wrapper.sh", image: "gcr.io/bazel-public/ubuntu2204@sha256:fb2ce7e6b5f2f91189ba0a8ad4ab6ef0dae06fdbfb5c68c12a1f9158b52990d9", image_os: "ubuntu 22.04" }
     defaults:
       run:

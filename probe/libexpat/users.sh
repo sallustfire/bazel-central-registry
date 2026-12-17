@@ -111,9 +111,17 @@ else
   SRC=""
   for s in "$W/vendor/$USER_MODULE+" "$W/vendor/$USER_MODULE~"; do [ -d "$s" ] && SRC="$s"; done
   [ -n "$SRC" ] || { ls -a "$W/vendor"; echo "::error::probe: no $USER_MODULE repository under $W/vendor"; exit 2; }
-  # Bazel 7's vendor leaves out the registry's MODULE.bazel where the source and overlay have none
-  # (git's entry); Bazel 8 and later write it into the repository. The presubmit's test module at
-  # "." needs it, so it is written from the pinned registry, which holds the user's entry as is.
+  # Bazel 7's vendor leaves the source as Bazel 7 fetched it, which is not as the presubmit gets it:
+  # - a WORKSPACE file that holds only workspace(name = "<repo>~"), which Bazel 7 writes into every
+  #   fetched repository, and which as a root's WORKSPACE fails ("invalid user-provided repo name");
+  # - no MODULE.bazel where the source and overlay have none (git, wayland); Bazel 8 and later write
+  #   the registry's into the repository. It is written from the pinned registry, which holds the
+  #   user's entry as is.
+  for wf in WORKSPACE WORKSPACE.bazel; do
+    if [ -f "$SRC/$wf" ] && [ "$(grep -vE '^[[:space:]]*(#.*)?$' "$SRC/$wf")" = "workspace(name = \"$(basename "$SRC")\")" ]; then
+      rm -f -- "${SRC:?}/${wf:?}"; echo "$USER_MODULE: removed the $wf that Bazel 7 wrote into the fetched repository"
+    fi
+  done
   if [ ! -f "$SRC/MODULE.bazel" ]; then
     curl -fsSL --retry 3 -o "$SRC/MODULE.bazel" "$PIN_REGISTRY/modules/$USER_MODULE/$USER_VERSION/MODULE.bazel" \
       || { echo "::error::probe: no MODULE.bazel in the vendored $USER_MODULE, and none from $PIN_REGISTRY"; exit 2; }
