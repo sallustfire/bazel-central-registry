@@ -38,6 +38,14 @@ filegroup(
     ],
 )
 
+# For test.pl's test_logging; see //:logging_check_srcs.
+filegroup(
+    name = "logging_check_srcs",
+    testonly = True,
+    srcs = glob(["*.c"]),
+    visibility = ["//test:__pkg__"],
+)
+
 filegroup(
     name = "cram",
     srcs = [

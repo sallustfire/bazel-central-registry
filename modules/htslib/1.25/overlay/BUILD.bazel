@@ -19,6 +19,15 @@ exports_files(
     visibility = ["//test:__pkg__"],
 )
 
+# test.pl's test_logging runs test/test-logging.pl, which checks every hts_log_ message in ../*.c and
+# ../cram/*.c, so //test:test_pl lays these out beside the test folder.
+filegroup(
+    name = "logging_check_srcs",
+    testonly = True,
+    srcs = glob(["*.c"]),
+    visibility = ["//test:__pkg__"],
+)
+
 license(
     name = "license",
     kind = "@package_metadata//licenses/spdx:MIT",
