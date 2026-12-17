@@ -437,6 +437,34 @@ autoconf(
             if_true = "1",
         ),
         checks.AC_FAIL("WORDS_BIGENDIAN"),
+        # zipconf.h's type include, chosen as upstream's CMakeLists.txt does
+        # from the three header checks above: <inttypes.h> (with
+        # __STDC_FORMAT_MACROS), else <stdint.h>, else <sys/types.h>. Exactly
+        # one of these three is non-empty when a header is found; the zipconf
+        # rule below writes them side by side in the template's one slot.
+        checks.AC_SUBST(
+            "LIBZIP_TYPES_INCLUDE_INTTYPES",
+            condition = "ac_cv_header_inttypes_h",
+            if_false = "",
+            if_true = "\n".join([
+                "#if !defined(__STDC_FORMAT_MACROS)",
+                "#define __STDC_FORMAT_MACROS 1",
+                "#endif",
+                "#include <inttypes.h>",
+            ]),
+        ),
+        checks.AC_SUBST(
+            "LIBZIP_TYPES_INCLUDE_STDINT",
+            condition = "!ac_cv_header_inttypes_h && ac_cv_header_stdint_h",
+            if_false = "",
+            if_true = "#include <stdint.h>",
+        ),
+        checks.AC_SUBST(
+            "LIBZIP_TYPES_INCLUDE_SYS_TYPES",
+            condition = "!ac_cv_header_inttypes_h && !ac_cv_header_stdint_h && ac_cv_header_sys_types_h",
+            if_false = "",
+            if_true = "#include <sys/types.h>",
+        ),
     ] + select({
         # Upstream checks GetSecurityInfo with check_function_exists(), which
         # links CMake's standard libraries, advapi32 among them for
@@ -485,9 +513,10 @@ autoconf_hdr(
     deps = [":config_checks"],
 )
 
-expand_template(
+autoconf_hdr(
     name = "zipconf",
     out = "lib/zipconf.h",
+    mode = "subst",
     substitutions = {
         # Pass along the version number from our MODULE.bazel.
         "${libzip_VERSION}": module_version(),
@@ -496,15 +525,10 @@ expand_template(
         "${libzip_VERSION_PATCH}": module_version().split(".")[2],
         # We're not building a dll.
         "#cmakedefine ZIP_STATIC": "#define ZIP_STATIC 1",
-        # As upstream's CMakeLists.txt, where the platform has <inttypes.h>:
-        # glibc, macOS, MSVC (2013 and later) and MinGW all do. zip.h users,
-        # upstream's tools and tests among them, get the PRI* macros from it.
-        "${LIBZIP_TYPES_INCLUDE}": "\n".join([
-            "#if !defined(__STDC_FORMAT_MACROS)",
-            "#define __STDC_FORMAT_MACROS 1",
-            "#endif",
-            "#include <inttypes.h>",
-        ]),
+        # The include that the target's C library supports, by the header
+        # checks of :config_checks (see the three LIBZIP_TYPES_INCLUDE_*
+        # values there), as upstream's CMakeLists.txt picks it.
+        "${LIBZIP_TYPES_INCLUDE}": "@LIBZIP_TYPES_INCLUDE_INTTYPES@@LIBZIP_TYPES_INCLUDE_STDINT@@LIBZIP_TYPES_INCLUDE_SYS_TYPES@",
         "${ZIP_INT16_T}": "int16_t",
         "${ZIP_INT32_T}": "int32_t",
         "${ZIP_INT64_T}": "int64_t",
@@ -515,6 +539,7 @@ expand_template(
         "${ZIP_UINT8_T}": "uint8_t",
     },
     template = "zipconf.h.in",
+    deps = [":config_checks"],
 )
 
 # Per upstream lib/CMakeLists.txt.
