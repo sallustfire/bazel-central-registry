@@ -1,20 +1,25 @@
 # A CI probe, not a registry change. It runs libzip 1.12.1.bcr.1 at the fork's branch
-# libzip-1.12.1.bcr.1-r4, pinned below, on GitHub's Linux (x86_64 and Arm), Windows (Microsoft's
-# compiler, MSYS2's GCC, LLVM MinGW) and macOS (Apple Silicon and Intel) machines. r4's presubmit
-# runs upstream's 199 regression cases (//regress:all in the verify_generated_code test module) on
-# macOS and Windows as well as Linux; this probe runs that presubmit as it stands, at r4's head.
+# libzip-1.12.1.bcr.1-r5, pinned below, on GitHub's Linux (x86_64 and Arm), Windows (Microsoft's
+# compiler, MSYS2's GCC, LLVM MinGW) and macOS (Apple Silicon and Intel) machines. r5 probes two
+# values that r4 fixed in the overlay: zipconf.h's type include and whether src/getopt.c is
+# compiled for the tools. Its presubmit is r4's, so this probe runs that presubmit as it stands.
 #
-# It is the probe ci-probe/libzip-1.12.1.bcr.1-r3-tests with these changes only:
-# - libzip's pin is the r4 branch's head, merged into this branch unchanged.
+# It is the probe ci-probe/libzip-1.12.1.bcr.1-r4-tests, as mended (an Intel macOS row on Bazel
+# 8.9.0; row.sh says when it finds no test logs), with these changes only:
+# - libzip's pin is the r5 branch's head, merged into this branch unchanged.
+# - row.sh prints, on each row, the two values r5 now probes, as the row's toolchain picked them
+#   (shown, not judged).
+#
+# From the r4 probe, unchanged:
 # - No task is forced onto a platform its presubmit leaves out, but for two rows, each named by
 #   its "force" field: the Linux 7.4.0 rows read the presubmit as ubuntu2404 (the Bazel 7 test
 #   task's platform) and also run the library's Bazel 7 task, which names debian10; and one macOS
 #   Apple Silicon row on 7.4.0 runs both Bazel 7 tasks, which name no macOS, to show what macOS
 #   gets on Bazel 7 (reported, not a presubmit task).
-# - Rows on Bazel 8.9.0 for the platforms the presubmit names for the cases on 8.x anew (Microsoft's
+# - Rows on Bazel 8.9.0 for the platforms the presubmit names for the cases on 8.x (Microsoft's
 #   compiler, Apple Silicon and Intel) and Linux x86_64.
 # - row.sh lists, for each test-module task, the cases that passed by skipping (read from each
-#   test's log).
+#   test's log), or says that it found no test logs.
 #
 # A test run passes only if every test it finds ran (row.sh). Under MinGW GCC the test module reads
 # the module as real files, as in the probes before this one.
@@ -24,21 +29,21 @@
 # that first (guard.sh). The registry every row reads is this run's own commit, served from
 # raw.githubusercontent.com: main at the base plus the three versions, and nothing else.
 #
-# It runs only when the branch ci-probe/libzip-1.12.1.bcr.1-r4-tests is updated, uses no secret,
+# It runs only when the branch ci-probe/libzip-1.12.1.bcr.1-r5-tests is updated, uses no secret,
 # and its token can only read. Its actions from outside are GitHub's own setup-python and
 # upload-artifact, pinned by commit.
-name: libzip 1.12.1.bcr.1-r4, upstream's 199 cases in presubmit on Linux, Arm, Windows (MSVC, MinGW) and macOS
+name: libzip 1.12.1.bcr.1-r5, upstream's 199 cases in presubmit on Linux, Arm, Windows (MSVC, MinGW) and macOS
 
 on:
   push:
     branches:
-      - "ci-probe/libzip-1.12.1.bcr.1-r4-tests"
+      - "ci-probe/libzip-1.12.1.bcr.1-r5-tests"
 
 permissions:
   contents: read
 
 concurrency:
-  group: libzip-1.12.1.bcr.1-r4-tests-${{ github.ref }}
+  group: libzip-1.12.1.bcr.1-r5-tests-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -46,8 +51,8 @@ env:
   BASE_COMMIT: 5cac50d8fc0da96450c4f8ce7a719b9552d21e13
   # Each drafted version's branch on this fork, and its head, pinned. To re-pin, change both here
   # and merge the new head into this branch.
-  LIBZIP_BRANCH: libzip-1.12.1.bcr.1-r4
-  LIBZIP_COMMIT: 27a5c945071a49115e628577dd0e793cf0f8507f
+  LIBZIP_BRANCH: libzip-1.12.1.bcr.1-r5
+  LIBZIP_COMMIT: 2fbf290f0d51bac94d8298c7fbd4f92c87f05c43
   LIBXML2_BRANCH: libxml2-2.15.4.bcr.1
   LIBXML2_COMMIT: 0b7c8cb847d9391c5a737577cd1232e2718d1713
   BORINGSSL_BRANCH: boringssl-0.20260616.0.bcr.1-mingw-threads-tests

@@ -214,6 +214,26 @@ while IFS= read -r t || [ -n "$t" ]; do
   fi
 done < "$W/tasks/tasks.txt"
 
+if [ "$MOD" = libzip ]; then
+  # Shown, not judged: the two values libzip's checks now pick on the row's toolchain, as upstream's
+  # CMake checks do: zipconf.h's type include (the first of inttypes.h, stdint.h, sys/types.h found)
+  # and whether src/getopt.c is compiled for the tools (only where getopt() doesn't link).
+  prc=0
+  (cd "$C" && $BZL build ${XF[@]+"${XF[@]}"} -- @libzip//:zipconf @libzip//src:getopt_srcs) > "$L/probed-values.txt" 2>&1 || prc=$?
+  ZC="$(cd "$C" && $BZL cquery --output=files ${XF[@]+"${XF[@]}"} @libzip//:zipconf 2>/dev/null | tr -d '\r' | head -1)"
+  GA="$(cd "$C" && $BZL cquery --output=files ${XF[@]+"${XF[@]}"} @libzip//src:getopt_srcs 2>/dev/null | tr -d '\r' | head -1)"
+  # cquery names the files from the execution root.
+  EX="$(cd "$C" && $BZL info ${XF[@]+"${XF[@]}"} execution_root 2>/dev/null | tr -d '\r')"
+  if [ "$prc" = 0 ] && [ -n "$EX" ] && [ -n "$ZC" ] && [ -f "$EX/$ZC" ] && [ -n "$GA" ] && [ -f "$EX/$GA" ]; then
+    inc="$(tr -d '\r' < "$EX/$ZC" | grep -E '^#include <' | tr '\n' ' ')"
+    if tr -d '\r' < "$EX/$GA" | head -1 | grep -q '^#if 0'; then go="getopt() links from the C library; getopt.c not compiled"; else go="getopt() missing from the C library; getopt.c compiled"; fi
+  else
+    tail -20 "$L/probed-values.txt"; inc="unknown (build exit $prc)"; go="unknown (build exit $prc)"
+  fi
+  echo "row.sh: probed values: zipconf.h ${inc:-(no include)}; $go"
+  echo "- Probed values: zipconf.h ${inc:-(no include)}; $go" >> "$SUM"
+fi
+
 if [ "$MOD" = boringssl ] && [ "$MINGW" = --mingw ]; then
   lrc=0
   (cd "$C" && $BZL aquery --include_param_files ${XF[@]+"${XF[@]}"} 'mnemonic("CppLink", @boringssl//:bssl)') > "$L/bssl-link-aquery.txt" 2>&1 || lrc=$?
