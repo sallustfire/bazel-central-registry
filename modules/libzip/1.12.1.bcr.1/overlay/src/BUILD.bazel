@@ -1,5 +1,8 @@
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+load("@rules_cc_autoconf//autoconf:autoconf_srcs.bzl", "autoconf_srcs")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
 # Upstream's command-line tools, as far as the regression tests need them:
 # zipcmp, which compares the archives a test writes with the expected ones,
@@ -10,15 +13,27 @@ package(
     default_visibility = ["//regress:__pkg__"],
 )
 
-# The tools include "getopt.h" unless HAVE_GETOPT is defined, which upstream's
-# config.h never does. Upstream compiles getopt.c only where the C library
-# has no getopt() (src/CMakeLists.txt): here, on Windows.
+# Upstream's src/CMakeLists.txt and regress/CMakeLists.txt run
+# check_function_exists(getopt HAVE_GETOPT) and compile getopt.c only when
+# the C library has no getopt() to link. HAVE_GETOPT stays a CMake variable;
+# upstream's config.h never defines it, so the tools always include
+# "getopt.h", whose declarations match the C library's.
+autoconf(
+    name = "getopt_check",
+    checks = [checks.AC_CHECK_FUNC("getopt")],
+)
+
+# getopt.ac.c holds getopt.c when the check fails, and nothing otherwise.
+autoconf_srcs(
+    name = "getopt_srcs",
+    srcs = {"getopt.c": "!ac_cv_func_getopt"},
+    naming = "ac_suffix",
+    deps = [":getopt_check"],
+)
+
 cc_library(
     name = "getopt",
-    srcs = select({
-        "@platforms//os:windows": ["getopt.c"],
-        "//conditions:default": [],
-    }),
+    srcs = [":getopt_srcs"],
     hdrs = ["getopt.h"],
     includes = ["."],
 )
