@@ -1,3 +1,17 @@
+# This branch, ci-probe/users-xz-5.8.5-r6, is one commit on ci-probe/xz-5.8.5-r6 (a7787ada) that
+# changes only this file: it runs the source job and the registry users of xz 5.8.5 at the fork's
+# xz-5.8.5-r6 head (c10468af), on Linux x86_64 alone. Its probe, mingw and mingw_gcc jobs are off (if: false), so it starts no Windows or Mac job.
+# The users rows run on the floor Bazel 7.4.0 and on 10.0.0rc4; on 9.3.3 and 8.9.0 they passed at this
+# head in the parent's run, so only the rows that change run there again. What changes:
+# - libunwind 1.8.3.bcr.1 and folly with it come from the fork's newest libunwind draft,
+#   libunwind-1.8.3.bcr.1-r11 (43317b9b), in place of r2 (e0408734);
+# - wget2 2.3.0.bcr.2 is read from the pinned registry, whose base now holds it, not from a fork branch;
+# - the users job reads canonical repository names with Bazel 7's "~" as well as "+", and the libunwind
+#   fault rows' pattern takes "@@libunwind~//" too, so the rows can run on 7.4.0;
+# - on 7.4.0 only the users whose own graph loads on Bazel 7 run: aos, boost.iostreams, folly, grub
+#   (bazel_compatibility >=7.4.1) and riegeli don't load there with any xz.
+# Every other check and expectation is the parent's, as described below.
+#
 # This branch, ci-probe/xz-5.8.5-r6, is one commit on the fork's xz-5.8.5-r6 head (c10468af):
 # xz@5.8.5 (15d1a65c) then the MinGW manifest commit, on the registry's main at 5fa67024. Against
 # xz-5.8.5-r4 (d4405647), the last head this probe ran at, the entry brings back the tests the
@@ -99,12 +113,12 @@
 # commit and change nothing since it but the probe's own files (probe/xz/ and this workflow). It
 # runs only on a push to a branch named ci-probe/xz-5.8.5-r6*, uses no secret, and its token can
 # only read. Its one action from outside is GitHub's own upload-artifact, pinned by commit.
-name: xz 5.8.5 probe at xz-5.8.5-r6 (every row; Bazel 7.4.0, 8.9.0, 9.3.3, 10.0.0rc4; users)
+name: xz 5.8.5 users at xz-5.8.5-r6 (Linux x86_64; Bazel 7.4.0, 9.3.3, 10.0.0rc4)
 
 on:
   push:
     branches:
-      - "ci-probe/xz-5.8.5-r6*"
+      - "ci-probe/users-xz-5.8.5-r6*"
 
 permissions:
   contents: read
@@ -191,6 +205,7 @@ jobs:
           exit $rc
 
   probe:
+    if: ${{ false }}  # users-only probe: this job is off
     name: ${{ matrix.os }}${{ matrix.clang_cl && ' clang-cl' || '' }}, Bazel ${{ matrix.bazel }}${{ matrix.rules_cc && format(' with rules_cc {0}', matrix.rules_cc) || '' }}${{ matrix.gnu_ld && ', GNU ld' || '' }}
     needs: source
     runs-on: ${{ matrix.runner }}
@@ -657,6 +672,7 @@ jobs:
           retention-days: 30
 
   mingw:
+    if: ${{ false }}  # users-only probe: this job is off
     name: windows MinGW-w64 (hermetic LLVM), Bazel ${{ matrix.bazel }}
     needs: source
     runs-on: windows-latest
@@ -908,6 +924,7 @@ jobs:
   # threads, so HAVE_VISIBILITY and HAVE_CLOCK_GETTIME are expected as configure's own tests give
   # them with this GCC.
   mingw_gcc:
+    if: ${{ false }}  # users-only probe: this job is off
     name: windows MinGW-w64 GCC (Bazel's own toolchain), Bazel ${{ matrix.bazel }}
     needs: source
     runs-on: windows-latest
@@ -1214,41 +1231,36 @@ jobs:
         # test_files names that variable and the folder in the user's repository, and each root's
         # tests get it under that root's own output base, through --test_env.
         include:
-          - { name: aos, user: aos, version: "1.0.0", bazel: "9.3.3", expect: pass, root_patch: "protobuf 35.1 modules/aos/1.0.0/overlay/test/protobuf_crate_dev_dependency.patch", targets: "@aos//aos/events/logging:lzma_encoder", tests: "", flags: "--cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
-          - { name: boost.iostreams, user: boost.iostreams, version: "1.92.0", bazel: "9.3.3", expect: pass, targets: "@boost.iostreams//:boost.iostreams", tests: "", flags: "--process_headers_in_dependencies" }
-          - { name: folly, user: folly, version: "2026.08.31.00", bazel: "9.3.3", expect: fault, fault: "CppCompile command \\(from cc_library rule target @@libunwind\\+//:unwind( \\[[0-9a-f]+\\])?\\)", targets: "@folly//folly/compression:compression @folly//folly/portability:libunwind", tests: "", flags: "--incompatible_autoload_externally=+@rules_cc --cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
-          - { name: folly with libunwind 1.8.3.bcr.1 (fork draft r2), user: folly, version: "2026.08.31.00", bazel: "9.3.3", expect: pass, extra_registry: e04087347d84d7709073b764b382e839e19a0ee2, extra_dep: "libunwind 1.8.3.bcr.1", targets: "@folly//folly/compression:compression @folly//folly/portability:libunwind", tests: "", flags: "--incompatible_autoload_externally=+@rules_cc --cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
-          - { name: grub, user: grub, version: "2.14", bazel: "9.3.3", expect: pass, targets: "@grub//...", tests: "@grub//...", flags: "" }
-          - { name: kmod (xz on), user: kmod, version: "34.4", bazel: "9.3.3", expect: pass, targets: "@kmod//...", tests: "@kmod//...", flags: "--@kmod//:xz=true" }
-          - { name: libarchive, user: libarchive, version: "3.8.1.bcr.3", bazel: "9.3.3", expect: pass, test_files: "LIBARCHIVE_TEST_FILES libarchive/test", targets: "@libarchive//...", tests: "@libarchive//...", flags: "--enable_runfiles --build_tag_filters=-bcr_presubmit_skip --test_tag_filters=-bcr_presubmit_skip" }
-          - { name: libunwind, user: libunwind, version: "1.8.3", bazel: "9.3.3", expect: fault, fault: "CppCompile command \\(from cc_library rule target @@libunwind\\+//:unwind( \\[[0-9a-f]+\\])?\\)", targets: "@libunwind//:libunwind @libunwind//:libunwind_coredump @libunwind//:libunwind_ptrace @libunwind//:libunwind_setjmp", tests: "@libunwind//...", flags: "" }
-          - { name: libunwind 1.8.3.bcr.1 (fork draft r2), user: libunwind, version: "1.8.3.bcr.1", bazel: "9.3.3", expect: pass, extra_registry: e04087347d84d7709073b764b382e839e19a0ee2, targets: "@libunwind//:libunwind @libunwind//:libunwind_coredump @libunwind//:libunwind_ptrace @libunwind//:libunwind_setjmp", tests: "@libunwind//...", flags: "" }
-          - { name: libzip, user: libzip, version: "1.12.1", bazel: "9.3.3", expect: pass, targets: "@libzip//:all", tests: "@libzip//examples:all", flags: "" }
-          - { name: riegeli, user: riegeli, version: "0.0.0-20261117-64d553d", bazel: "9.3.3", expect: pass, targets: "@riegeli//riegeli/xz/...", tests: "", flags: "--cxxopt=-std=c++17 --host_cxxopt=-std=c++17" }
-          - { name: rules_xz, user: rules_xz, version: "1.0.1", bazel: "9.3.3", expect: pass, targets: "@rules_xz//xz/toolchain/xz:xz", tests: "", flags: "" }
-          - { name: squashfs-tools, user: squashfs-tools, version: "4.7.5", bazel: "9.3.3", expect: pass, targets: "@squashfs-tools//:mksquashfs @squashfs-tools//:unsquashfs", tests: "@squashfs-tools//...", flags: "" }
-          - { name: wget2 (bzip2 and lzma on), user: wget2, version: "2.3.0.bcr.1", bazel: "9.3.3", expect: fault, fault: "requires .ac_cv_try_compile_HAVE___FSETERR. which is not provided", targets: "@wget2//...", tests: "@wget2//...", flags: "--@wget2//:bzip2=True --@wget2//:lzma=True" }
-          - { name: "wget2 2.3.0.bcr.2 (merged as #12353; bzip2 and lzma on)", user: wget2, version: "2.3.0.bcr.2", bazel: "9.3.3", expect: pass, extra_registry: 166d07dbdca4fd2a6f76eccba4fe1e2a87afd631, targets: "@wget2//...", tests: "@wget2//...", flags: "--@wget2//:bzip2=True --@wget2//:lzma=True" }
-          # The same rows on 8.9.0, the newest Bazel 8 release on 2026-12-14: the module's own presubmit
-          # names 8.x, and so does every one of these users' presubmits.
-          # A fault row's pattern takes Bazel 8's wording of a failed compile, "(from target ...)",
-          # beside Bazel 9's "(from cc_library rule target ...)", and Bazel 10's, which adds the
-          # configuration's hash after the target: "(from cc_library rule target ... [<hex>])".
-          - { name: aos, user: aos, version: "1.0.0", bazel: "8.9.0", expect: pass, root_patch: "protobuf 35.1 modules/aos/1.0.0/overlay/test/protobuf_crate_dev_dependency.patch", targets: "@aos//aos/events/logging:lzma_encoder", tests: "", flags: "--cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
-          - { name: boost.iostreams, user: boost.iostreams, version: "1.92.0", bazel: "8.9.0", expect: pass, targets: "@boost.iostreams//:boost.iostreams", tests: "", flags: "--process_headers_in_dependencies" }
-          - { name: folly, user: folly, version: "2026.08.31.00", bazel: "8.9.0", expect: fault, fault: "CppCompile command \\(from (cc_library rule )?target @@libunwind\\+//:unwind( \\[[0-9a-f]+\\])?\\)", targets: "@folly//folly/compression:compression @folly//folly/portability:libunwind", tests: "", flags: "--incompatible_autoload_externally=+@rules_cc --cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
-          - { name: folly with libunwind 1.8.3.bcr.1 (fork draft r2), user: folly, version: "2026.08.31.00", bazel: "8.9.0", expect: pass, extra_registry: e04087347d84d7709073b764b382e839e19a0ee2, extra_dep: "libunwind 1.8.3.bcr.1", targets: "@folly//folly/compression:compression @folly//folly/portability:libunwind", tests: "", flags: "--incompatible_autoload_externally=+@rules_cc --cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
-          - { name: grub, user: grub, version: "2.14", bazel: "8.9.0", expect: pass, targets: "@grub//...", tests: "@grub//...", flags: "" }
-          - { name: kmod (xz on), user: kmod, version: "34.4", bazel: "8.9.0", expect: pass, targets: "@kmod//...", tests: "@kmod//...", flags: "--@kmod//:xz=true" }
-          - { name: libarchive, user: libarchive, version: "3.8.1.bcr.3", bazel: "8.9.0", expect: pass, test_files: "LIBARCHIVE_TEST_FILES libarchive/test", targets: "@libarchive//...", tests: "@libarchive//...", flags: "--enable_runfiles --build_tag_filters=-bcr_presubmit_skip --test_tag_filters=-bcr_presubmit_skip" }
-          - { name: libunwind, user: libunwind, version: "1.8.3", bazel: "8.9.0", expect: fault, fault: "CppCompile command \\(from (cc_library rule )?target @@libunwind\\+//:unwind( \\[[0-9a-f]+\\])?\\)", targets: "@libunwind//:libunwind @libunwind//:libunwind_coredump @libunwind//:libunwind_ptrace @libunwind//:libunwind_setjmp", tests: "@libunwind//...", flags: "" }
-          - { name: libunwind 1.8.3.bcr.1 (fork draft r2), user: libunwind, version: "1.8.3.bcr.1", bazel: "8.9.0", expect: pass, extra_registry: e04087347d84d7709073b764b382e839e19a0ee2, targets: "@libunwind//:libunwind @libunwind//:libunwind_coredump @libunwind//:libunwind_ptrace @libunwind//:libunwind_setjmp", tests: "@libunwind//...", flags: "" }
-          - { name: libzip, user: libzip, version: "1.12.1", bazel: "8.9.0", expect: pass, targets: "@libzip//:all", tests: "@libzip//examples:all", flags: "" }
-          - { name: riegeli, user: riegeli, version: "0.0.0-20261117-64d553d", bazel: "8.9.0", expect: pass, targets: "@riegeli//riegeli/xz/...", tests: "", flags: "--cxxopt=-std=c++17 --host_cxxopt=-std=c++17" }
-          - { name: rules_xz, user: rules_xz, version: "1.0.1", bazel: "8.9.0", expect: pass, targets: "@rules_xz//xz/toolchain/xz:xz", tests: "", flags: "" }
-          - { name: squashfs-tools, user: squashfs-tools, version: "4.7.5", bazel: "8.9.0", expect: pass, targets: "@squashfs-tools//:mksquashfs @squashfs-tools//:unsquashfs", tests: "@squashfs-tools//...", flags: "" }
-          - { name: wget2 (bzip2 and lzma on), user: wget2, version: "2.3.0.bcr.1", bazel: "8.9.0", expect: fault, fault: "requires .ac_cv_try_compile_HAVE___FSETERR. which is not provided", targets: "@wget2//...", tests: "@wget2//...", flags: "--@wget2//:bzip2=True --@wget2//:lzma=True" }
-          - { name: "wget2 2.3.0.bcr.2 (merged as #12353; bzip2 and lzma on)", user: wget2, version: "2.3.0.bcr.2", bazel: "8.9.0", expect: pass, extra_registry: 166d07dbdca4fd2a6f76eccba4fe1e2a87afd631, targets: "@wget2//...", tests: "@wget2//...", flags: "--@wget2//:bzip2=True --@wget2//:lzma=True" }
+          # Rows: see the header. Floor 7.4.0 for the users that load on Bazel 7, 10.0.0rc4 for all,
+          # and 9.3.3 (and folly's 8.9.0) for the rows whose libunwind or wget2 source changed.
+          - { name: kmod (xz on), user: kmod, version: "34.4", bazel: "7.4.0", expect: pass, targets: "@kmod//...", tests: "@kmod//...", flags: "--@kmod//:xz=true" }
+          - { name: libarchive, user: libarchive, version: "3.8.1.bcr.3", bazel: "7.4.0", expect: pass, test_files: "LIBARCHIVE_TEST_FILES libarchive/test", targets: "@libarchive//...", tests: "@libarchive//...", flags: "--enable_runfiles --build_tag_filters=-bcr_presubmit_skip --test_tag_filters=-bcr_presubmit_skip" }
+          - { name: libunwind, user: libunwind, version: "1.8.3", bazel: "7.4.0", expect: fault, fault: "CppCompile command \\(from (cc_library rule )?target @@libunwind[+~]//:unwind( \\[[0-9a-f]+\\])?\\)", targets: "@libunwind//:libunwind @libunwind//:libunwind_coredump @libunwind//:libunwind_ptrace @libunwind//:libunwind_setjmp", tests: "@libunwind//...", flags: "" }
+          - { name: libunwind 1.8.3.bcr.1 (fork draft r11), user: libunwind, version: "1.8.3.bcr.1", bazel: "7.4.0", expect: pass, extra_registry: 43317b9b61d807361988b38b4b84b3f9d381ef2b, targets: "@libunwind//:libunwind @libunwind//:libunwind_coredump @libunwind//:libunwind_ptrace @libunwind//:libunwind_setjmp", tests: "@libunwind//...", flags: "" }
+          - { name: libzip, user: libzip, version: "1.12.1", bazel: "7.4.0", expect: pass, targets: "@libzip//:all", tests: "@libzip//examples:all", flags: "" }
+          - { name: rules_xz, user: rules_xz, version: "1.0.1", bazel: "7.4.0", expect: pass, targets: "@rules_xz//xz/toolchain/xz:xz", tests: "", flags: "" }
+          - { name: squashfs-tools, user: squashfs-tools, version: "4.7.5", bazel: "7.4.0", expect: pass, targets: "@squashfs-tools//:mksquashfs @squashfs-tools//:unsquashfs", tests: "@squashfs-tools//...", flags: "" }
+          - { name: wget2 (bzip2 and lzma on), user: wget2, version: "2.3.0.bcr.1", bazel: "7.4.0", expect: fault, fault: "requires .ac_cv_try_compile_HAVE___FSETERR. which is not provided", targets: "@wget2//...", tests: "@wget2//...", flags: "--@wget2//:bzip2=True --@wget2//:lzma=True" }
+          - { name: "wget2 2.3.0.bcr.2 (from the pinned registry; bzip2 and lzma on)", user: wget2, version: "2.3.0.bcr.2", bazel: "7.4.0", expect: pass, targets: "@wget2//...", tests: "@wget2//...", flags: "--@wget2//:bzip2=True --@wget2//:lzma=True" }
+          - { name: folly with libunwind 1.8.3.bcr.1 (fork draft r11), user: folly, version: "2026.08.31.00", bazel: "8.9.0", expect: pass, extra_registry: 43317b9b61d807361988b38b4b84b3f9d381ef2b, extra_dep: "libunwind 1.8.3.bcr.1", targets: "@folly//folly/compression:compression @folly//folly/portability:libunwind", tests: "", flags: "--incompatible_autoload_externally=+@rules_cc --cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
+          - { name: folly with libunwind 1.8.3.bcr.1 (fork draft r11), user: folly, version: "2026.08.31.00", bazel: "9.3.3", expect: pass, extra_registry: 43317b9b61d807361988b38b4b84b3f9d381ef2b, extra_dep: "libunwind 1.8.3.bcr.1", targets: "@folly//folly/compression:compression @folly//folly/portability:libunwind", tests: "", flags: "--incompatible_autoload_externally=+@rules_cc --cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
+          - { name: libunwind 1.8.3.bcr.1 (fork draft r11), user: libunwind, version: "1.8.3.bcr.1", bazel: "9.3.3", expect: pass, extra_registry: 43317b9b61d807361988b38b4b84b3f9d381ef2b, targets: "@libunwind//:libunwind @libunwind//:libunwind_coredump @libunwind//:libunwind_ptrace @libunwind//:libunwind_setjmp", tests: "@libunwind//...", flags: "" }
+          - { name: "wget2 2.3.0.bcr.2 (from the pinned registry; bzip2 and lzma on)", user: wget2, version: "2.3.0.bcr.2", bazel: "9.3.3", expect: pass, targets: "@wget2//...", tests: "@wget2//...", flags: "--@wget2//:bzip2=True --@wget2//:lzma=True" }
+          - { name: aos, user: aos, version: "1.0.0", bazel: "10.0.0rc4", expect: pass, root_patch: "protobuf 35.1 modules/aos/1.0.0/overlay/test/protobuf_crate_dev_dependency.patch", targets: "@aos//aos/events/logging:lzma_encoder", tests: "", flags: "--cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
+          - { name: boost.iostreams, user: boost.iostreams, version: "1.92.0", bazel: "10.0.0rc4", expect: pass, targets: "@boost.iostreams//:boost.iostreams", tests: "", flags: "--process_headers_in_dependencies" }
+          - { name: folly, user: folly, version: "2026.08.31.00", bazel: "10.0.0rc4", expect: fault, fault: "CppCompile command \\(from (cc_library rule )?target @@libunwind[+~]//:unwind( \\[[0-9a-f]+\\])?\\)", targets: "@folly//folly/compression:compression @folly//folly/portability:libunwind", tests: "", flags: "--incompatible_autoload_externally=+@rules_cc --cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
+          - { name: folly with libunwind 1.8.3.bcr.1 (fork draft r11), user: folly, version: "2026.08.31.00", bazel: "10.0.0rc4", expect: pass, extra_registry: 43317b9b61d807361988b38b4b84b3f9d381ef2b, extra_dep: "libunwind 1.8.3.bcr.1", targets: "@folly//folly/compression:compression @folly//folly/portability:libunwind", tests: "", flags: "--incompatible_autoload_externally=+@rules_cc --cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
+          - { name: grub, user: grub, version: "2.14", bazel: "10.0.0rc4", expect: pass, targets: "@grub//...", tests: "@grub//...", flags: "" }
+          - { name: kmod (xz on), user: kmod, version: "34.4", bazel: "10.0.0rc4", expect: pass, targets: "@kmod//...", tests: "@kmod//...", flags: "--@kmod//:xz=true" }
+          - { name: libarchive, user: libarchive, version: "3.8.1.bcr.3", bazel: "10.0.0rc4", expect: pass, test_files: "LIBARCHIVE_TEST_FILES libarchive/test", targets: "@libarchive//...", tests: "@libarchive//...", flags: "--enable_runfiles --build_tag_filters=-bcr_presubmit_skip --test_tag_filters=-bcr_presubmit_skip" }
+          - { name: libunwind, user: libunwind, version: "1.8.3", bazel: "10.0.0rc4", expect: fault, fault: "CppCompile command \\(from (cc_library rule )?target @@libunwind[+~]//:unwind( \\[[0-9a-f]+\\])?\\)", targets: "@libunwind//:libunwind @libunwind//:libunwind_coredump @libunwind//:libunwind_ptrace @libunwind//:libunwind_setjmp", tests: "@libunwind//...", flags: "" }
+          - { name: libunwind 1.8.3.bcr.1 (fork draft r11), user: libunwind, version: "1.8.3.bcr.1", bazel: "10.0.0rc4", expect: pass, extra_registry: 43317b9b61d807361988b38b4b84b3f9d381ef2b, targets: "@libunwind//:libunwind @libunwind//:libunwind_coredump @libunwind//:libunwind_ptrace @libunwind//:libunwind_setjmp", tests: "@libunwind//...", flags: "" }
+          - { name: libzip, user: libzip, version: "1.12.1", bazel: "10.0.0rc4", expect: pass, targets: "@libzip//:all", tests: "@libzip//examples:all", flags: "" }
+          - { name: riegeli, user: riegeli, version: "0.0.0-20261117-64d553d", bazel: "10.0.0rc4", expect: pass, targets: "@riegeli//riegeli/xz/...", tests: "", flags: "--cxxopt=-std=c++17 --host_cxxopt=-std=c++17" }
+          - { name: rules_xz, user: rules_xz, version: "1.0.1", bazel: "10.0.0rc4", expect: pass, targets: "@rules_xz//xz/toolchain/xz:xz", tests: "", flags: "" }
+          - { name: squashfs-tools, user: squashfs-tools, version: "4.7.5", bazel: "10.0.0rc4", expect: pass, targets: "@squashfs-tools//:mksquashfs @squashfs-tools//:unsquashfs", tests: "@squashfs-tools//...", flags: "" }
+          - { name: wget2 (bzip2 and lzma on), user: wget2, version: "2.3.0.bcr.1", bazel: "10.0.0rc4", expect: fault, fault: "requires .ac_cv_try_compile_HAVE___FSETERR. which is not provided", targets: "@wget2//...", tests: "@wget2//...", flags: "--@wget2//:bzip2=True --@wget2//:lzma=True" }
+          - { name: "wget2 2.3.0.bcr.2 (from the pinned registry; bzip2 and lzma on)", user: wget2, version: "2.3.0.bcr.2", bazel: "10.0.0rc4", expect: pass, targets: "@wget2//...", tests: "@wget2//...", flags: "--@wget2//:bzip2=True --@wget2//:lzma=True" }
     defaults:
       run:
         shell: bash
@@ -1450,14 +1462,16 @@ jobs:
           fi
           # The versions the draft resolved, read from the fetched modules (see module_version.py).
           cd "$W/draft"
-          $BZL query @@xz+//:lzma > /dev/null || { echo "::error::probe: no @@xz+ in the draft's graph"; exit 1; }
+          $BZL query @xz//:lzma > /dev/null || { echo "::error::probe: no @xz in the draft's graph"; exit 1; }
           OB="$($BZL info output_base 2>/dev/null | tr -d '\r')" || { echo "::error::probe: bazel info output_base failed"; exit 2; }
+          # Canonical repository names end in "+" from Bazel 8 on, in "~" on Bazel 7.
+          SEP=+; [ -d "$OB/external/xz~" ] && SEP="~"
           vrc=0
-          python3 -I "$W/probe/module_version.py" "$OB" xz+ 5.8.5 2>&1 | tee "$W/versions.txt" || vrc=$?
-          python3 -I "$W/probe/module_version.py" "$OB" "$USER_MODULE+" "$USER_VERSION" 2>&1 | tee -a "$W/versions.txt" || vrc=$?
+          python3 -I "$W/probe/module_version.py" "$OB" "xz$SEP" 5.8.5 2>&1 | tee "$W/versions.txt" || vrc=$?
+          python3 -I "$W/probe/module_version.py" "$OB" "$USER_MODULE$SEP" "$USER_VERSION" 2>&1 | tee -a "$W/versions.txt" || vrc=$?
           if [ -n "$EXTRA_DEP" ]; then
             read -r XM XV <<< "$EXTRA_DEP"
-            python3 -I "$W/probe/module_version.py" "$OB" "$XM+" "$XV" 2>&1 | tee -a "$W/versions.txt" || vrc=$?
+            python3 -I "$W/probe/module_version.py" "$OB" "$XM$SEP" "$XV" 2>&1 | tee -a "$W/versions.txt" || vrc=$?
           fi
           echo "- Load: the draft loads; $(tr '\n' ';' < "$W/versions.txt" | sed 's/;$//')" >> "$GITHUB_STEP_SUMMARY"
           [ "$vrc" = 0 ] || { echo "::error::the draft did not resolve xz 5.8.5 and $USER_MODULE $USER_VERSION${EXTRA_DEP:+ and $EXTRA_DEP}"; exit 1; }
@@ -1487,6 +1501,7 @@ jobs:
             local ob d
             ob="$(cd "$1" && $BZL info output_base 2>/dev/null | tr -d '\r')"
             d="$ob/external/${USER_MODULE}+/${USER_TEST_FILES#* }"
+            [ -d "$d" ] || d="$ob/external/${USER_MODULE}~/${USER_TEST_FILES#* }"
             [ -d "$d" ] || { echo "::error::probe: no folder $d for the user's reference files" >&2; return 2; }
             echo "--test_env=${USER_TEST_FILES%% *}=$d"
           }
@@ -1522,7 +1537,8 @@ jobs:
           (cd "$W/control" && $BZL build --keep_going ${F[@]+"${F[@]}"} "${T[@]}" ${X[@]+"${X[@]}"}) > "$W/control.txt" 2>&1 || crc=$?
           # Which xz the control used: never 5.8.5, which the public registry doesn't have.
           COB="$( (cd "$W/control"; $BZL info output_base 2>/dev/null) | tr -d '\r' || true)"
-          CV="$(python3 -I "$W/probe/module_version.py" "$COB" xz+ 2>&1 | sed -n 1p || true)"
+          CSEP=+; [ -d "$COB/external/xz~" ] && CSEP="~"
+          CV="$(python3 -I "$W/probe/module_version.py" "$COB" "xz$CSEP" 2>&1 | sed -n 1p || true)"
           echo "control: ${CV:-xz not fetched}"
           case "$CV" in *@5.8.5) echo "::error::probe: the control resolved xz 5.8.5, so it compares nothing"; exit 2 ;; esac
           if [ "$crc" = 0 ] && [ "${#X[@]}" -gt 0 ]; then
