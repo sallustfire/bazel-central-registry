@@ -4,7 +4,7 @@
     "url": "https://github.com/samtools/htslib/releases/download/1.25/htslib-1.25.tar.bz2",
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
-        "BUILD.bazel": "sha256-w5LC/94hHJKGc1g18eDYyxmQCsHPu89kZEK1YRj9GTI=",
+        "BUILD.bazel": "sha256-7D5rcStLu7lYyVTTaiugc1ZtU7AZKiJm1mUaG8lQ62w=",
         "LICENSE.klib": "sha256-6yiuBj/pK0j6JqgbBb++dAy8Cu5Fj+z1B/3Hw5AjuY0=",
         "LICENSE.openwall-md5": "sha256-DrglyuD04aoOqLMChSTa85/47iZECxJI6JAMEqmLWEE=",
         "LICENSE.tz": "sha256-veDCQv0YGbeR7EXalFlwHCSH6f690SkmGfcyj6Vfk3M=",
@@ -20,7 +20,7 @@
         "bcr_test/tabix_query_test.c": "sha256-5/EhUzrOZcbxi7XMYORJP8mufMBRyQ8EWEcjtcP/XMQ=",
         "cram/BUILD.bazel": "sha256-UG9Wq9PdAKWdXiy0U2dliEXA+51oxsNA0odDvuGJyKw=",
         "cram/LICENSE.io_lib": "sha256-jTkjNKPFgkoJ2tacMy8jTT4CnToIpb5glTNx3YUO7T0=",
-        "htscodecs/htscodecs/BUILD.bazel": "sha256-FeNegWfRbKF633N+yyAZeEp4Ja2zWn2FKyyJrxytUGY=",
+        "htscodecs/htscodecs/BUILD.bazel": "sha256-w85ozB1UpQngw/QDwQXVsCczOV8JuxQUzbzKqIiE+ik=",
         "htscodecs/htscodecs/LICENSE.htscodecs": "sha256-HzOxEQ329E9xYHftY4aHhGB5IcuyhAAf3avAMt1HexU=",
         "htscodecs/htscodecs/LICENSE.ryg_rans": "sha256-S1XBO5duBpBtkEhZW+9/XA6MhXk0qwZQfBcqElutDV8=",
         "htscodecs/htscodecs/LICENSE.shelwien-rangecoder": "sha256-HTakB/qNH4Hw760F+CstoJy9r4xtqdAYY2VVj6nepEU=",
