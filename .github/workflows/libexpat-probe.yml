@@ -1,3 +1,9 @@
+# This branch, ci-probe/users-libexpat-2.11.0-r5-floor-mend, is one commit on
+# ci-probe/users-libexpat-2.11.0-r5 (d3b7c76f) that runs two of its floor rows again: git's test
+# module, where Bazel 7.4.0's vendor left out git's MODULE.bazel (users.sh now writes it from the
+# pinned registry, as Bazel 8 and later do), and fontconfig's test module, whose freetype download
+# from savannah.gnu.org timed out in both roots.
+#
 # This branch, ci-probe/users-libexpat-2.11.0-r5, is one commit on ci-probe/libexpat-2.11.0-r5
 # (5264adfc) that changes only this file: it runs the registry users of libexpat 2.11.0 at the fork's
 # libexpat-2.11.0-r5 head (25ff61ee), on Linux x86_64 alone, each on the floor 7.4.0, 9.3.3 and
@@ -121,12 +127,12 @@
 # The branch runs only on a push to a branch named ci-probe/libexpat-2.11.0-r5*, uses no secret, and
 # its token can only read. Its one action from outside is GitHub's own upload-artifact, pinned by
 # commit, which keeps each row's action listing and the checks' output as a run artifact.
-name: libexpat 2.11.0 users at libexpat-2.11.0-r5 (Linux x86_64; Bazel 7.4.0, 9.3.3, 10.0.0rc4)
+name: libexpat 2.11.0 users at libexpat-2.11.0-r5, floor mend (Linux x86_64; Bazel 7.4.0: git, fontconfig's test module)
 
 on:
   push:
     branches:
-      - "ci-probe/users-libexpat-2.11.0-r5*"
+      - "ci-probe/users-libexpat-2.11.0-r5-floor-mend*"
 
 permissions:
   contents: read
@@ -1031,27 +1037,8 @@ jobs:
       matrix:
         include:
           # Rows: see the header.
-          - { user: exempi, version: "2.6.6", bazel: "7.4.0", kind: module, module_path: ".", targets: "//...", tests: "//...", flags: "", shell: "" }
-          - { user: fontconfig, version: "2.16.0", bazel: "7.4.0", kind: dep, module_path: "", targets: "@fontconfig//:fontconfig", tests: "", flags: "", shell: "" }
           - { user: fontconfig, version: "2.16.0", bazel: "7.4.0", kind: module, module_path: "tests", targets: "", tests: "//:smoke", flags: "", shell: "" }
-          - { user: teckit, version: "2.5.12.bcr.1", bazel: "7.4.0", kind: dep, module_path: "", targets: "@teckit//...", tests: "", flags: "", shell: "" }
-          - { user: wayland, version: "1.24.0.bcr.1", bazel: "7.4.0", kind: dep, module_path: "", targets: "@wayland//:wayland_client @wayland//:wayland_cursor @wayland//:wayland_egl @wayland//:wayland_server", tests: "", flags: "", shell: "" }
-          - { user: wayland, version: "1.24.0.bcr.1", bazel: "7.4.0", kind: module, module_path: "tests", targets: "//...", tests: "//...", flags: "", shell: "" }
           - { user: git, version: "2.55.0.bcr.1", bazel: "7.4.0", kind: module, module_path: ".", targets: "", tests: "//...", flags: "--incompatible_strict_action_env --@curl//:ssl_lib=openssl", shell: "chmod +x t/bazel-test-wrapper.sh", image: "gcr.io/bazel-public/ubuntu2204@sha256:fb2ce7e6b5f2f91189ba0a8ad4ab6ef0dae06fdbfb5c68c12a1f9158b52990d9", image_os: "ubuntu 22.04" }
-          - { user: exempi, version: "2.6.6", bazel: "9.3.3", kind: module, module_path: ".", targets: "//...", tests: "//...", flags: "", shell: "" }
-          - { user: fontconfig, version: "2.16.0", bazel: "9.3.3", kind: dep, module_path: "", targets: "@fontconfig//:fontconfig", tests: "", flags: "", shell: "" }
-          - { user: fontconfig, version: "2.16.0", bazel: "9.3.3", kind: module, module_path: "tests", targets: "", tests: "//:smoke", flags: "", shell: "" }
-          - { user: teckit, version: "2.5.12.bcr.1", bazel: "9.3.3", kind: dep, module_path: "", targets: "@teckit//...", tests: "", flags: "", shell: "" }
-          - { user: wayland, version: "1.24.0.bcr.1", bazel: "9.3.3", kind: dep, module_path: "", targets: "@wayland//:wayland_client @wayland//:wayland_cursor @wayland//:wayland_egl @wayland//:wayland_server", tests: "", flags: "", shell: "" }
-          - { user: wayland, version: "1.24.0.bcr.1", bazel: "9.3.3", kind: module, module_path: "tests", targets: "//...", tests: "//...", flags: "", shell: "" }
-          - { user: git, version: "2.55.0.bcr.1", bazel: "9.3.3", kind: module, module_path: ".", targets: "", tests: "//...", flags: "--incompatible_strict_action_env --@curl//:ssl_lib=openssl", shell: "chmod +x t/bazel-test-wrapper.sh", image: "gcr.io/bazel-public/ubuntu2204@sha256:fb2ce7e6b5f2f91189ba0a8ad4ab6ef0dae06fdbfb5c68c12a1f9158b52990d9", image_os: "ubuntu 22.04" }
-          - { user: exempi, version: "2.6.6", bazel: "10.0.0rc4", kind: module, module_path: ".", targets: "//...", tests: "//...", flags: "", shell: "" }
-          - { user: fontconfig, version: "2.16.0", bazel: "10.0.0rc4", kind: dep, module_path: "", targets: "@fontconfig//:fontconfig", tests: "", flags: "", shell: "" }
-          - { user: fontconfig, version: "2.16.0", bazel: "10.0.0rc4", kind: module, module_path: "tests", targets: "", tests: "//:smoke", flags: "", shell: "" }
-          - { user: teckit, version: "2.5.12.bcr.1", bazel: "10.0.0rc4", kind: dep, module_path: "", targets: "@teckit//...", tests: "", flags: "", shell: "" }
-          - { user: wayland, version: "1.24.0.bcr.1", bazel: "10.0.0rc4", kind: dep, module_path: "", targets: "@wayland//:wayland_client @wayland//:wayland_cursor @wayland//:wayland_egl @wayland//:wayland_server", tests: "", flags: "", shell: "" }
-          - { user: wayland, version: "1.24.0.bcr.1", bazel: "10.0.0rc4", kind: module, module_path: "tests", targets: "//...", tests: "//...", flags: "", shell: "" }
-          - { user: git, version: "2.55.0.bcr.1", bazel: "10.0.0rc4", kind: module, module_path: ".", targets: "", tests: "//...", flags: "--incompatible_strict_action_env --@curl//:ssl_lib=openssl", shell: "chmod +x t/bazel-test-wrapper.sh", image: "gcr.io/bazel-public/ubuntu2204@sha256:fb2ce7e6b5f2f91189ba0a8ad4ab6ef0dae06fdbfb5c68c12a1f9158b52990d9", image_os: "ubuntu 22.04" }
     defaults:
       run:
         shell: bash
