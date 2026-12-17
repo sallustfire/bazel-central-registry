@@ -1,0 +1,12 @@
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# Laid into the module's source tree by the CI probe as the package //probe_check (not part of the
+# module): the consumer's config check, with snappy as the root module.
+cc_test(
+    name = "config_check",
+    srcs = ["config_check.cc"],
+    deps = [
+        "//:config",
+        "//:snappy-stubs-public",
+    ],
+)
