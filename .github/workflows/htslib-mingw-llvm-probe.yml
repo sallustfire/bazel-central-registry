@@ -58,7 +58,7 @@ concurrency:
 env:
   # The registry commit under test, pinned: the head of the fork's htslib-1.25-tests branch, which
   # sits on 560ae137 (htslib-1.25, the head of the registry pull request for htslib 1.25).
-  HTSLIB_REGISTRY_COMMIT: 9f4d3ff6ca640dd14fed3193dff3ac463b5ec859
+  HTSLIB_REGISTRY_COMMIT: 880f9d134c160cde4793b1651f25baf5493f341a
   # The toolchain module and its version, as the consumer's MODULE.bazel asks for it.
   LLVM_MODULE: llvm@0.8.27
   # Git Bash must pass Bazel labels such as //... through unchanged.
@@ -270,7 +270,9 @@ jobs:
         if: ${{ !cancelled() && steps.module_tests.outcome != 'skipped' }}
         working-directory: ${{ env.W }}/consumer
         run: |
-          TL="$(cygpath -u "$(bazelisk $BZL_STARTUP info --@htslib//:libcurl=false --enable_runfiles bazel-testlogs 2>/dev/null | tr -d '\r')")/external/htslib+"
+          # The test step's own logs, through the consumer's bazel-testlogs link.
+          TL="$W/consumer/bazel-testlogs/external/htslib+"
+          [ -d "$TL" ] || { echo "::error::no test logs at $TL"; exit 1; }
           rc=0
           bash "$W/script-counts.sh" "$TL" no-libcurl | tee "$W/script-counts.txt" || rc=$?
           { echo "- Script tests' counts (libcurl off): exit $rc"; sed 's/^/  - /' "$W/script-counts.txt"; } >> "$GITHUB_STEP_SUMMARY"
