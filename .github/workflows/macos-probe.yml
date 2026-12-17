@@ -47,7 +47,7 @@ concurrency:
 env:
   # The registry commit under test, pinned: the head of the fork's htslib-1.25-tests branch, which
   # sits on 560ae137 (htslib-1.25, the head of the registry pull request for htslib 1.25).
-  HTSLIB_REGISTRY_COMMIT: 9f4d3ff6ca640dd14fed3193dff3ac463b5ec859
+  HTSLIB_REGISTRY_COMMIT: 880f9d134c160cde4793b1651f25baf5493f341a
   # Bazelisk, if the image lacks it: the release binary, checked against these SHA-256 sums.
   BAZELISK_VERSION: v1.28.1
   BAZELISK_SHA256_DARWIN_ARM64: dea3f3f5de2dbc5e269e0132cdd369d5efe738f7b973d5d4eb2b4f7055a97b39
