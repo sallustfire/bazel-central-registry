@@ -169,6 +169,19 @@ while IFS= read -r t || [ -n "$t" ]; do
   fi
   EXE=
   [ "${#TT[@]}" -eq 0 ] || EXE="; $(tr -d '\r' < "$L/$t-test.txt" | grep -E '^Executed [0-9]+ out of [0-9]+ test' | tail -1 || true)"
+  if [ "${#TT[@]}" -gt 0 ] && [ "$WHERE" != consumer ]; then
+    # The cases that passed by skipping (run_nihtest.py logs "SKIPPED: <case>"), read from each
+    # test's log, so the summary says which cases ran on this row and which only skipped.
+    TL="$(cd "$D" && $BZL info ${TF[@]+"${TF[@]}"} ${XF[@]+"${XF[@]}"} bazel-testlogs 2>/dev/null | tr -d '\r')"
+    : > "$L/$t-skipped.txt"
+    if [ -n "$TL" ] && [ -d "$TL" ]; then
+      find "$TL" -name test.log -print 2>/dev/null | sort | while IFS= read -r f; do
+        tr -d '\r' < "$f" | grep -E '^SKIPPED: ' | head -1 || true
+      done > "$L/$t-skipped.txt"
+    fi
+    echo "row.sh: $t: $(grep -c . "$L/$t-skipped.txt" || true) cases skipped: $(sed -E 's/^SKIPPED: ([^ ]+).*/\1/' "$L/$t-skipped.txt" | tr '\n' ' ')"
+    echo "- $t: $(grep -c . "$L/$t-skipped.txt" || true) cases passed by skipping: $(sed -E 's/^SKIPPED: ([^ ]+).*/\1/' "$L/$t-skipped.txt" | tr '\n' ' ')" >> "$SUM"
+  fi
   echo "- $t, in the $WHERE: build ${BT[*]:-(none)}: exit $rc; test ${TT[*]:-(none)}: exit $trc$EXE${NOTE:+ [$NOTE]}${XF[*]:+ [row flags: ${XF[*]}]}" >> "$SUM"
   echo "row.sh: $t: build exit $rc, test exit $trc$EXE"
   [ "$rc" = 0 ] && [ "$trc" = 0 ] || bad=1
