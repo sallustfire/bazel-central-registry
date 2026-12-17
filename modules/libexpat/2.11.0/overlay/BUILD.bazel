@@ -294,11 +294,11 @@ autoconf(
 
 # Every C target of the module reads them through $(AUTOCONF_COPTS): automake applies AM_CFLAGS and
 # AM_CPPFLAGS to the library, xmlwf, the tests, the examples and the benchmark alike. The test copy
-# of the library reads its own, below. The two libraries list their flags file in
-# additional_compiler_inputs, where Bazel keeps it in each compile's cache key. The programs and
-# tests take it through deps, as a header, because Bazel 7.4.0's cc_binary and cc_test lack that
-# attribute: Bazel drops such a header from the key after a first build, since the compiler's
-# dependency list never names a response file.
+# of the library reads its own, below. Each target takes its flags rule through deps, the two
+# libraries through implementation_deps, so that nothing of it reaches a dependent's compile. With
+# the response file comes a header that holds its lines, which the compile force-includes: the
+# compiler names that header in its dependency list, so a change of flags, as after a toolchain
+# update that turns a check's answer, compiles again.
 autoconf_copts(
     name = "copts",
     copts = select({
@@ -318,7 +318,7 @@ autoconf_copts(
 # results. Neither upstream build makes a shared library of it: tests/Makefile.am links
 # libtestpat.la, a static convenience library, and CMake compiles the library's sources into
 # runtests itself. Bazel links runtests against libtestpat.so wherever it links a test dynamically,
-# as by default in fastbuild and under --dynamic_mode=fully, and the tests call internal functions
+# as it does by default and under --dynamic_mode=fully, and the tests call internal functions
 # that the flag would keep out of that library. The define then changes nothing, but keeps the
 # library's sources and the tests' compiling against expat.h alike.
 autoconf_copts(
@@ -348,13 +348,15 @@ cc_library(
     name = "libexpat",
     srcs = _LIBEXPAT_SRCS,
     hdrs = _LIBEXPAT_HDRS,
-    additional_compiler_inputs = [":copts"],
     copts = ["$(AUTOCONF_COPTS)"],
     defines = _LIBEXPAT_DEFINES,
     strip_include_prefix = "lib",
     toolchains = [":copts"],
     visibility = ["//visibility:public"],
-    implementation_deps = [":internal_hdrs"],
+    implementation_deps = [
+        ":copts",
+        ":internal_hdrs",
+    ],
 )
 
 cc_library(
@@ -362,7 +364,6 @@ cc_library(
     testonly = True,
     srcs = _LIBEXPAT_SRCS,
     hdrs = _LIBEXPAT_HDRS,
-    additional_compiler_inputs = [":testpat_copts"],
     copts = ["$(AUTOCONF_COPTS)"],
     # XML_TESTING also changes expat.h and internal.h, which the tests include, so it reaches their
     # compiles too.
@@ -370,7 +371,10 @@ cc_library(
     strip_include_prefix = "lib",
     toolchains = [":testpat_copts"],
     visibility = ["//tests:__pkg__"],
-    implementation_deps = [":internal_hdrs"],
+    implementation_deps = [
+        ":internal_hdrs",
+        ":testpat_copts",
+    ],
 )
 
 # Not in the library's hdrs: a header there reaches every dependent's compile.
