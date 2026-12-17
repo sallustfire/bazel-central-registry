@@ -99,7 +99,7 @@ if [ "$MOD" = libzip ] && [ "$KIND" = mingw-gcc ]; then
     *) echo "::error::toolchain.sh: PROBE_ACTION_PATH is '$PROBE_ACTION_PATH', not bare or full"; exit 2 ;;
   esac
 fi
-if [ "$MOD" = libzip ] && [ -n "${PROBE_AUTOCONF:-}" ]; then
+if [ "$MOD" = libzip ] && [ -n "${PROBE_AUTOCONF:-}" ] && [ "${PROBE_AUTOCONF:-}" != - ]; then
   [[ "$PROBE_AUTOCONF" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::toolchain.sh: PROBE_AUTOCONF '$PROBE_AUTOCONF'"; exit 2; }
   if ! tr -d '\r\n' < "$M" | grep -qE 'bazel_dep\([^)]*name *= *"rules_cc_autoconf"'; then
     {

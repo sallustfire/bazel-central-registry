@@ -1,4 +1,4 @@
-"""presubmit.py PRESUBMIT_YML OUTDIR --platform P --bazel B [--any-bazel] [--gnu-flags]
+"""presubmit.py PRESUBMIT_YML OUTDIR --platform P --bazel B [--any-bazel] [--also-track N] [--gnu-flags] [--msvc-flags] [--force-task NAME]...
 
 Lays out the presubmit tasks of one registry entry that a probe row runs, as plain files for the
 workflow's shell steps.
@@ -16,10 +16,23 @@ to B, or a track "N.x" or "N.*" with B's major N; "rolling" covers only B = "rol
 only, so no presubmit names a MinGW row's Bazel; those rows run the tasks that name windows, on
 Bazel releases the probe picks.
 
+--also-track N: B is also covered by a track "N.x" or "N.*", for a release candidate of the next
+major (10.0.0rc4 with N = 9), which no presubmit names yet: the row runs the tasks of the newest
+track the presubmit names, and only those, where --any-bazel would also run the older tracks' tasks.
+
+--force-task NAME (repeatable): the task NAME (under tasks: or bcr_test_module) runs whatever its
+platform list says, if its bazel list covers the row. For a test module task that the presubmit runs
+on Linux only, to see whether it passes elsewhere before its platform list is widened. Such a task's
+listing says "forced".
+
 --gnu-flags rewrites a flag written for Microsoft's compiler driver into the GNU driver's spelling,
 for the MinGW rows: --cxxopt=/std:c++17 (and --host_cxxopt=) becomes --cxxopt=-std=c++17, the
 spelling the same presubmit gives its Linux tasks. Any other flag whose value starts with "/" is an
 error: the probe has no rule for it.
+
+--msvc-flags rewrites the GNU spelling of the C++17 flag (-std=c++17 or --std=c++17, after
+--cxxopt= or --host_cxxopt=) into Microsoft's /std:c++17, for a forced task written for Linux that
+runs on a Microsoft compiler row. Other flags pass unchanged.
 
 For each variant that runs it writes OUTDIR/<n>-<top|module>-<task name>[-<k>]/ with module_path
 (empty for a top-level task), build_flags, build_targets, test_flags, test_targets (one item a
@@ -40,6 +53,7 @@ import yaml
 LISTS = ("build_flags", "build_targets", "test_flags", "test_targets")
 REF = re.compile(r"^\$\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$")
 MSVC_STD = {"/std:c++17": "-std=c++17"}
+GNU_STD = {"-std=c++17": "/std:c++17", "--std=c++17": "/std:c++17"}
 FLAG_OPTS = ("--cxxopt=", "--host_cxxopt=", "--copt=", "--host_copt=", "--conlyopt=",
              "--host_conlyopt=", "--linkopt=", "--host_linkopt=")
 
@@ -71,12 +85,14 @@ def listed(task, key, matrix):
     return out
 
 
-def covers(entries, bazel):
-    major = bazel.split(".")[0]
+def covers(entries, bazel, also_track=None):
+    majors = {bazel.split(".")[0]}
+    if also_track:
+        majors.add(also_track)
     for e in entries:
         if e == bazel:
             return True
-        if bazel != "rolling" and (e.endswith(".x") or e.endswith(".*")) and e.split(".")[0] == major:
+        if bazel != "rolling" and (e.endswith(".x") or e.endswith(".*")) and e.split(".")[0] in majors:
             return True
     return False
 
@@ -127,6 +143,19 @@ def gnu(flags, where):
     return out, notes
 
 
+def msvc(flags):
+    out, notes = [], []
+    for f in flags:
+        for opt in ("--cxxopt=", "--host_cxxopt="):
+            if f.startswith(opt) and f[len(opt):] in GNU_STD:
+                g = opt + GNU_STD[f[len(opt):]]
+                notes.append("%s for %s" % (g, f))
+                f = g
+                break
+        out.append(f)
+    return out, notes
+
+
 def main(argv):
     p = argparse.ArgumentParser(usage=__doc__.splitlines()[0])
     p.add_argument("presubmit")
@@ -134,7 +163,10 @@ def main(argv):
     p.add_argument("--platform", required=True)
     p.add_argument("--bazel", required=True)
     p.add_argument("--any-bazel", action="store_true")
+    p.add_argument("--also-track")
     p.add_argument("--gnu-flags", action="store_true")
+    p.add_argument("--msvc-flags", action="store_true")
+    p.add_argument("--force-task", action="append", default=[])
     a = p.parse_args(argv)
     try:
         with open(a.presubmit, encoding="utf-8") as f:
@@ -153,18 +185,25 @@ def main(argv):
             bazels = listed(task, "bazel", matrix)
             head = "%s task %s (%r): platforms %s; bazel %s" % (
                 kind, name, task.get("name"), " ".join(plats) or "none", " ".join(bazels) or "none")
-            if a.platform not in plats:
+            forced = name in a.force_task and a.platform not in plats
+            if a.platform not in plats and not forced:
                 print("%s: not run, its platforms leave out %s" % (head, a.platform))
                 continue
-            if not a.any_bazel and not covers(bazels, a.bazel):
+            if not a.any_bazel and not covers(bazels, a.bazel, a.also_track):
                 print("%s: not run, its bazel list leaves out %s" % (head, a.bazel))
                 continue
             vs = variants(task, matrix, name)
             for k, (chosen, fields) in enumerate(vs):
                 notes = ["%s=%s" % (n, " ".join(v) or "(none)") for n, v in chosen.items()]
+                if forced:
+                    notes.append("forced on %s" % a.platform)
                 if a.gnu_flags:
                     for fk in ("build_flags", "test_flags"):
                         fields[fk], n = gnu(fields[fk], name)
+                        notes += n
+                if a.msvc_flags:
+                    for fk in ("build_flags", "test_flags"):
+                        fields[fk], n = msvc(fields[fk])
                         notes += n
                 folder = "%d-%s-%s%s" % (i, kind, re.sub(r"[^A-Za-z0-9_.-]", "_", name),
                                          "-%d" % k if len(vs) > 1 else "")
@@ -175,6 +214,7 @@ def main(argv):
                 for fk in LISTS:
                     with open(os.path.join(d, fk), "w", encoding="utf-8", newline="\n") as f:
                         f.writelines(x + "\n" for x in fields[fk])
+                notes = list(dict.fromkeys(notes))
                 with open(os.path.join(d, "note"), "w", encoding="utf-8", newline="\n") as f:
                     f.write("; ".join(notes) + "\n" if notes else "")
                 folders.append(folder)

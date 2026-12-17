@@ -1,47 +1,52 @@
-# A CI probe, not a registry change. It runs upstream's five BoringSSL tests (crypto_test,
-# decrepit_test, pki_test, ssl_test, urandom_test), which BoringSSL 0.20260616.0.bcr.1's presubmit
-# now names as test_targets, on GitHub's Linux, Windows and macOS machines: the fork's branch
-# boringssl-0.20260616.0.bcr.1-mingw-threads-tests, pinned below, which is the mingw-threads
-# branch's head plus two commits (the C version keyed on the compiler's driver, and the tests in
-# presubmit). Linux, Microsoft's compiler and macOS on Apple Silicon run the entry's presubmit tasks
-# as the registry's CI would; MSYS2's GCC (Bazel's own MinGW-w64 GCC toolchain), which the
-# registry's CI never runs, runs every task that names windows.
+# A CI probe, not a registry change. It runs libzip 1.12.1.bcr.1 at the fork's branch
+# libzip-1.12.1.bcr.1-r3, pinned below, on GitHub's Linux (x86_64 and Arm), Windows (Microsoft's
+# compiler, MSYS2's GCC, LLVM MinGW) and macOS (Intel and Apple Silicon) machines, on Bazel 7.4.0
+# (libzip's floor), 9.3.3 and 10.0.0rc4. r3 renders config.h and zipconf.h as upstream does and adds
+# upstream's 199 regression cases (//regress:all in the verify_generated_code test module, run by
+# upstream's runner, nihtest). The entry's presubmit runs those cases on Linux only, since they had
+# run nowhere else; this probe runs them on every row, to see where they pass before that list is
+# widened.
 #
-# It is the probe ci-probe/libzip-libxml2-boringssl-mingw-gcc with these changes only:
-# - BoringSSL's pin is the tests branch's head, merged into this branch unchanged.
-# - The rows are BoringSSL's alone, on Bazel 7.4.0 (the oldest 7.x release the draft was checked
-#   on; the presubmit lists 7.x), 9.3.3 and 10.0.0rc4, under four toolchains: gnu (Linux,
-#   ubuntu2204 tasks), msvc and mingw-gcc (windows tasks; -lws2_32 under MinGW, as before), and
-#   apple (macOS on Apple Silicon, macos_arm64 tasks). The presubmit's bazel list leaves out 10.x,
-#   so the 10.0.0rc4 rows run their platform's tasks all the same (PROBE_ANY_BAZEL, row.sh).
-# - macOS rows run in a job of their own, two at a time, since the fork's other probes share the
-#   account's few Apple Silicon runners. Bazelisk there is the release binary, checked by SHA-256.
-# - layout.sh reads macOS's tar and shasum; toolchain.sh knows the apple kind (nothing added).
-# - libzip's checks job is dropped; libzip's and libxml2's pins stay, for guard.sh, and run no row.
+# It is the probe ci-probe/boringssl-0.20260616.0.bcr.1-tests with these changes only:
+# - libzip's pin is the r3 branch's head, merged into this branch unchanged. BoringSSL's pin stays
+#   (its drafted version is what a MinGW user of libzip needs, toolchain.sh); libxml2's stays for
+#   guard.sh and runs no row.
+# - The rows are libzip's alone. Each runs the entry's presubmit tasks for its platform, as before,
+#   and the two upstream-case tasks (upstream_regress, upstream_regress_bazel_7) whatever their
+#   platform list says (PROBE_FORCE_TASKS; presubmit.py --force-task), where the row's Bazel is in
+#   their bazel list. On Microsoft's compiler a forced task's -std=c++17 is spelled /std:c++17
+#   (presubmit.py --msvc-flags).
+# - 10.0.0rc4 rows run the 9.x tasks (PROBE_TRACK=9; presubmit.py --also-track), not every task.
+#   MinGW rows run the tasks of their own track too (PROBE_MINGW_TRACKED=1), with GNU spellings.
+# - Linux on Arm (ubuntu-24.04-arm) and macOS on Intel (macos-15-intel) rows, each with Bazelisk's
+#   release binary for the machine, checked by SHA-256. Linux rows on 7.4.0 read the presubmit as
+#   debian10 (its Bazel 7 library task's platform); other Linux rows as ubuntu2404.
+# - macOS rows run in their own job, one at a time, since the fork's other probes share the
+#   account's few macOS runners.
 #
 # A test run passes only if every test it finds ran (row.sh). Under MinGW GCC the test module reads
-# the module as real files, as in the probe before this one.
+# the module as real files, as in the probes before this one.
 #
 # This branch is the registry's main at BASE_COMMIT, the three branch heads merged in unchanged, and
 # commits with the probe's files only (probe/windows-dep-fixes/ and this workflow). Every job checks
 # that first (guard.sh). The registry every row reads is this run's own commit, served from
 # raw.githubusercontent.com: main at the base plus the three versions, and nothing else.
 #
-# It runs only when the branch ci-probe/boringssl-0.20260616.0.bcr.1-tests is updated, uses no
-# secret, and its token can only read. Its actions from outside are GitHub's own setup-python and
+# It runs only when the branch ci-probe/libzip-1.12.1.bcr.1-r3-tests is updated, uses no secret,
+# and its token can only read. Its actions from outside are GitHub's own setup-python and
 # upload-artifact, pinned by commit.
-name: BoringSSL 0.20260616.0.bcr.1 with upstream's tests, on Linux, Windows (MSVC, MinGW GCC) and macOS
+name: libzip 1.12.1.bcr.1-r3 with upstream's 199 cases, on Linux, Arm, Windows (MSVC, MinGW) and macOS
 
 on:
   push:
     branches:
-      - "ci-probe/boringssl-0.20260616.0.bcr.1-tests"
+      - "ci-probe/libzip-1.12.1.bcr.1-r3-tests"
 
 permissions:
   contents: read
 
 concurrency:
-  group: boringssl-0.20260616.0.bcr.1-tests-${{ github.ref }}
+  group: libzip-1.12.1.bcr.1-r3-tests-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -49,8 +54,8 @@ env:
   BASE_COMMIT: 5cac50d8fc0da96450c4f8ce7a719b9552d21e13
   # Each drafted version's branch on this fork, and its head, pinned. To re-pin, change both here
   # and merge the new head into this branch.
-  LIBZIP_BRANCH: libzip-1.12.1.bcr.1-r2
-  LIBZIP_COMMIT: 7a13b042740813f16a13f83ddfd84cf536c0ca9a
+  LIBZIP_BRANCH: libzip-1.12.1.bcr.1-r3
+  LIBZIP_COMMIT: a475f9445bad367253af431d3feb1568caf875bb
   LIBXML2_BRANCH: libxml2-2.15.4.bcr.1
   LIBXML2_COMMIT: 0b7c8cb847d9391c5a737577cd1232e2718d1713
   BORINGSSL_BRANCH: boringssl-0.20260616.0.bcr.1-mingw-threads-tests
@@ -71,6 +76,10 @@ env:
   BAZELISK_VERSION: v1.28.1
   BAZELISK_SHA256_LINUX_AMD64: 22e7d3a188699982f661cf4687137ee52d1f24fec1ec893d91a6c4d791a75de8
   BAZELISK_SHA256_DARWIN_ARM64: dea3f3f5de2dbc5e269e0132cdd369d5efe738f7b973d5d4eb2b4f7055a97b39
+  BAZELISK_SHA256_DARWIN_AMD64: 023225736cea5dc88f2b0807d5b1af4eb0f69a4ed45e3994b2c18c263bc80e48
+  BAZELISK_SHA256_LINUX_ARM64: 8ded44b58a0d9425a4178af26cf17693feac3b87bdcfef0a2a0898fcd1afc9f2
+  # The upstream-case tasks, run on every row whatever their platform list says (row.sh).
+  PROBE_FORCE_TASKS: "upstream_regress upstream_regress_bazel_7"
   # Git Bash must pass Bazel labels such as //... through unchanged.
   MSYS_NO_PATHCONV: "1"
   MSYS2_ARG_CONV_EXCL: "*"
@@ -79,7 +88,7 @@ jobs:
   module:
     name: ${{ matrix.module }} ${{ matrix.version }}, ${{ matrix.system }} (${{ matrix.kind }}), Bazel ${{ matrix.bazel }}, rules_cc_autoconf ${{ matrix.autoconf }}, PATH ${{ matrix.path }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -92,18 +101,25 @@ jobs:
         # autoconf: the rules_cc_autoconf release the root lifts libzip's graph to (toolchain.sh).
         # path: full, a whole PATH by value on --action_env and --host_action_env; bare, the
         # client's PATH. Both are libzip's alone: "-" for the other two modules.
-        # any_bazel: "1" on a release the presubmit's bazel list leaves out (10.0.0rc4): the row
-        # runs its platform's tasks all the same (row.sh). MinGW rows run every windows task anyway.
+        # arch: what uname -m must say. track: "9" on 10.0.0rc4, whose rows run the 9.x tasks
+        # (row.sh, PROBE_TRACK). mingw_tracked: "1" on MinGW rows, which run their own track's
+        # windows tasks, not every windows task (row.sh, PROBE_MINGW_TRACKED). No row adds flags.
+        # autoconf "-": no lift, libzip's graph picks rules_cc_autoconf. path: full on MSYS2's GCC.
         include:
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: linux, kind: gnu, platform: ubuntu2204, runner: ubuntu-24.04, bazel: "7.4.0", any_bazel: "", autoconf: "-", path: "-", flags: "" }
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: linux, kind: gnu, platform: ubuntu2204, runner: ubuntu-24.04, bazel: "9.3.3", any_bazel: "", autoconf: "-", path: "-", flags: "" }
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: linux, kind: gnu, platform: ubuntu2204, runner: ubuntu-24.04, bazel: "10.0.0rc4", any_bazel: "1", autoconf: "-", path: "-", flags: "" }
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "7.4.0", any_bazel: "", autoconf: "-", path: "-", flags: "" }
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "9.3.3", any_bazel: "", autoconf: "-", path: "-", flags: "" }
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "10.0.0rc4", any_bazel: "1", autoconf: "-", path: "-", flags: "" }
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "7.4.0", any_bazel: "", autoconf: "-", path: "-", flags: "--linkopt=-lws2_32" }
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "9.3.3", any_bazel: "", autoconf: "-", path: "-", flags: "--linkopt=-lws2_32" }
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "10.0.0rc4", any_bazel: "", autoconf: "-", path: "-", flags: "--linkopt=-lws2_32" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: linux, kind: gnu, platform: debian10, runner: ubuntu-24.04, arch: x86_64, bazel: "7.4.0", track: "", mingw_tracked: "", autoconf: "-", path: "-", flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: linux, kind: gnu, platform: ubuntu2404, runner: ubuntu-24.04, arch: x86_64, bazel: "9.3.3", track: "", mingw_tracked: "", autoconf: "-", path: "-", flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: linux, kind: gnu, platform: ubuntu2404, runner: ubuntu-24.04, arch: x86_64, bazel: "10.0.0rc4", track: "9", mingw_tracked: "", autoconf: "-", path: "-", flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: linux_arm64, kind: gnu, platform: debian10, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "7.4.0", track: "", mingw_tracked: "", autoconf: "-", path: "-", flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: linux_arm64, kind: gnu, platform: ubuntu2404, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "9.3.3", track: "", mingw_tracked: "", autoconf: "-", path: "-", flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: linux_arm64, kind: gnu, platform: ubuntu2404, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "10.0.0rc4", track: "9", mingw_tracked: "", autoconf: "-", path: "-", flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, arch: x86_64, bazel: "7.4.0", track: "", mingw_tracked: "", autoconf: "-", path: "-", flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, arch: x86_64, bazel: "9.3.3", track: "", mingw_tracked: "", autoconf: "-", path: "-", flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, arch: x86_64, bazel: "10.0.0rc4", track: "9", mingw_tracked: "", autoconf: "-", path: "-", flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, arch: x86_64, bazel: "7.4.0", track: "", mingw_tracked: "1", autoconf: "-", path: "full", flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, arch: x86_64, bazel: "9.3.3", track: "", mingw_tracked: "1", autoconf: "-", path: "full", flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, arch: x86_64, bazel: "10.0.0rc4", track: "9", mingw_tracked: "1", autoconf: "-", path: "full", flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw, platform: windows, runner: windows-latest, arch: x86_64, bazel: "9.3.3", track: "", mingw_tracked: "1", autoconf: "-", path: "-", flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: windows, kind: mingw, platform: windows, runner: windows-latest, arch: x86_64, bazel: "10.0.0rc4", track: "9", mingw_tracked: "1", autoconf: "-", path: "-", flags: "" }
     defaults: &row-defaults
       run:
         shell: bash
@@ -115,13 +131,14 @@ jobs:
       ROW_EXTRA_FLAGS: ${{ matrix.flags }}
       PROBE_AUTOCONF: ${{ matrix.autoconf }}
       PROBE_ACTION_PATH: ${{ matrix.path }}
-      PROBE_ANY_BAZEL: ${{ matrix.any_bazel }}
+      PROBE_TRACK: ${{ matrix.track }}
+      PROBE_MINGW_TRACKED: ${{ matrix.mingw_tracked }}
     steps: &row-steps
       - name: Fetch this branch and the three module branches by name (plain git, no token), and guard them
         run: |
           git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
           cd "$RUNNER_TEMP/src"
-          git -c core.autocrlf=false fetch -q --depth 20 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+          git -c core.autocrlf=false fetch -q --depth 40 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBZIP_BRANCH:refs/probe/libzip" \
             "+refs/heads/$LIBXML2_BRANCH:refs/probe/libxml2" "+refs/heads/$BORINGSSL_BRANCH:refs/probe/boringssl"
           git -c core.autocrlf=false checkout -q refs/probe/this
@@ -173,10 +190,10 @@ jobs:
             if [ "$RUNNER_OS" = macOS ]; then
               sw_vers | tr '\n' ' '; echo; xcodebuild -version 2>/dev/null | tr '\n' ' ' || true; echo
               echo "SDK: $(xcrun --show-sdk-version 2>/dev/null || echo ?)"; clang --version | sed -n 1p
-              BK=bazelisk-darwin-arm64; BKSUM="$BAZELISK_SHA256_DARWIN_ARM64"
+              if [ "$(uname -m)" = arm64 ]; then BK=bazelisk-darwin-arm64; BKSUM="$BAZELISK_SHA256_DARWIN_ARM64"; else BK=bazelisk-darwin-amd64; BKSUM="$BAZELISK_SHA256_DARWIN_AMD64"; fi
             else
               sed -n 's/^PRETTY_NAME=//p' /etc/os-release; cc --version | sed -n 1p
-              BK=bazelisk-linux-amd64; BKSUM="$BAZELISK_SHA256_LINUX_AMD64"
+              if [ "$(uname -m)" = aarch64 ]; then BK=bazelisk-linux-arm64; BKSUM="$BAZELISK_SHA256_LINUX_ARM64"; else BK=bazelisk-linux-amd64; BKSUM="$BAZELISK_SHA256_LINUX_AMD64"; fi
             fi
             mkdir -p "$W/bin"
             curl -fsSL --retry 3 -o "$W/bin/bazelisk" \
@@ -189,7 +206,7 @@ jobs:
             echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
           fi
           echo "uname: $(uname -s) $(uname -m); bash: $(bash --version | sed -n 1p)"
-          WANT_M=x86_64; [ "$RUNNER_OS" != macOS ] || WANT_M=arm64
+          WANT_M="${{ matrix.arch }}"
           [ "$(uname -m)" = "$WANT_M" ] || { echo "::error::expected an $WANT_M machine, got $(uname -m)"; exit 1; }
           command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
           BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
@@ -284,7 +301,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: module-${{ matrix.module }}-${{ matrix.kind }}-${{ matrix.bazel }}-${{ matrix.autoconf }}-${{ matrix.path }}
+          name: module-${{ matrix.module }}-${{ matrix.system }}-${{ matrix.arch }}-${{ matrix.kind }}-${{ matrix.bazel }}-${{ matrix.autoconf }}-${{ matrix.path }}
           path: |
             ${{ env.W }}/logs/
             ${{ env.W }}/consumer/MODULE.bazel
@@ -292,20 +309,21 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-  # macOS on Apple Silicon: the same steps, in a job of its own so that it holds at most two of the
-  # account's Apple Silicon runners at a time (the fork's other probes share them).
+  # macOS on Apple Silicon and Intel: the same steps, in a job of its own so that it holds one of the
+  # account's macOS runners at a time (the fork's other probes share them).
   module-macos:
     name: ${{ matrix.module }} ${{ matrix.version }}, ${{ matrix.system }} (${{ matrix.kind }}), Bazel ${{ matrix.bazel }}, rules_cc_autoconf ${{ matrix.autoconf }}, PATH ${{ matrix.path }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 1
       matrix:
         include:
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: macos, kind: apple, platform: macos_arm64, runner: macos-latest, bazel: "7.4.0", any_bazel: "", autoconf: "-", path: "-", flags: "" }
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: macos, kind: apple, platform: macos_arm64, runner: macos-latest, bazel: "9.3.3", any_bazel: "", autoconf: "-", path: "-", flags: "" }
-          - { module: boringssl, version: 0.20260616.0.bcr.1, system: macos, kind: apple, platform: macos_arm64, runner: macos-latest, bazel: "10.0.0rc4", any_bazel: "1", autoconf: "-", path: "-", flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: macos, kind: apple, platform: macos_arm64, runner: macos-latest, arch: arm64, bazel: "9.3.3", track: "", mingw_tracked: "", autoconf: "-", path: "-", flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: macos, kind: apple, platform: macos_arm64, runner: macos-latest, arch: arm64, bazel: "10.0.0rc4", track: "9", mingw_tracked: "", autoconf: "-", path: "-", flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: macos, kind: apple, platform: macos_arm64, runner: macos-latest, arch: arm64, bazel: "7.4.0", track: "", mingw_tracked: "", autoconf: "-", path: "-", flags: "" }
+          - { module: libzip, version: 1.12.1.bcr.1, system: macos, kind: apple, platform: macos, runner: macos-15-intel, arch: x86_64, bazel: "9.3.3", track: "", mingw_tracked: "", autoconf: "-", path: "-", flags: "" }
     defaults: *row-defaults
     env: *row-env
     steps: *row-steps

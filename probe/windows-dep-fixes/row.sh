@@ -31,6 +31,8 @@
 #    bazel list says, and flags written for Microsoft's driver take the GNU spelling (presubmit.py
 #    --any-bazel --gnu-flags).
 #
+# PROBE_TRACK=N, PROBE_MINGW_TRACKED=1, PROBE_FORCE_TASKS (words): see presubmit.py's --also-track
+#    and --force-task; the workflow names the rows that set them.
 # PROBE_ANY_BAZEL=1 (from the environment) gives a row that isn't MinGW's --any-bazel too, for a
 #    Bazel release that the presubmit's bazel list leaves out; the workflow names those rows.
 # ROW_EXTRA_FLAGS (from the environment, words split on spaces) go after each task's own flags, on
@@ -73,7 +75,7 @@ repo_link_kind() {
 }
 
 C="$W/consumer"
-rm -rf "$C"; mkdir -p "$C"
+rm -rf "$C" "$W/tasks"; mkdir -p "$C"
 {
   echo 'module(name = "probe_consumer")'
   echo
@@ -93,10 +95,25 @@ fi
 echo "- Graph: $(grep -E '^(libzip|libxml2|boringssl|zlib|bzip2|xz|zstd|rules_cc|rules_cc_autoconf|platforms|llvm)@' "$L/graph-modules.txt" | tr '\n' ' ')" >> "$SUM"
 
 A=(--platform "$PLAT" --bazel "$PB")
-[ "$MINGW" != --mingw ] || A+=(--any-bazel --gnu-flags)
-# PROBE_ANY_BAZEL=1: a row on a Bazel release the presubmit's bazel list leaves out (a release
-# candidate of the next major), which runs the tasks of its platform all the same.
-[ "$MINGW" = --mingw ] || [ "${PROBE_ANY_BAZEL:-}" != 1 ] || A+=(--any-bazel)
+if [ -n "${PROBE_TRACK:-}" ]; then
+  # PROBE_TRACK=N: the row's release (a release candidate of the next major) also counts as the N.x
+  # track, so the row runs the tasks of the newest track the presubmit names, MinGW rows too.
+  A+=(--also-track "$PROBE_TRACK")
+  [ "$MINGW" != --mingw ] || A+=(--gnu-flags)
+elif [ "${PROBE_ANY_BAZEL:-}" = 1 ] || [ "$MINGW" = --mingw ]; then
+  # PROBE_ANY_BAZEL=1: a row on a Bazel release the presubmit's bazel list leaves out (a release
+  # candidate of the next major), which runs the tasks of its platform all the same.
+  A+=(--any-bazel)
+  [ "$MINGW" != --mingw ] || A+=(--gnu-flags)
+fi
+# The MinGW rows of a release in a track the presubmit names run that track's tasks: --gnu-flags
+# only, when PROBE_MINGW_TRACKED=1.
+if [ "$MINGW" = --mingw ] && [ "${PROBE_MINGW_TRACKED:-}" = 1 ] && [ -z "${PROBE_TRACK:-}" ]; then
+  A=(--platform "$PLAT" --bazel "$PB" --gnu-flags)
+fi
+[ "$KIND" != msvc ] || A+=(--msvc-flags)
+# PROBE_FORCE_TASKS (words): tasks that run on this row whatever their platform list says.
+for ft in ${PROBE_FORCE_TASKS:-}; do A+=(--force-task "$ft"); done
 "$PROBE_PY" -I "$W/probe/presubmit.py" "$ENTRY/presubmit.yml" "$W/tasks" "${A[@]}" | tr -d '\r' | tee "$L/presubmit-tasks.txt"
 prc=${PIPESTATUS[0]}
 [ "$prc" != 2 ] || { echo "::error::presubmit.py could not read the entry's presubmit.yml"; exit 2; }
