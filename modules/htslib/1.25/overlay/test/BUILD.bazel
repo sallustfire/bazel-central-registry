@@ -926,8 +926,8 @@ sh_test(
     # As the Makefile's check target runs test.pl.
     env = {"REF_PATH": ":"},
     # Without bzip2, 7 of its 363 checks fail: upstream's own bzip2-off build (configured
-    # --disable-bz2) fails these tests too. make check doesn't reach test.pl there: the htscodecs
-    # arith and tok3 scripts fail first, as they do here.
+    # --disable-bz2) fails these tests too, and a fix is pending in htscodecs. make check doesn't
+    # reach test.pl there: the htscodecs arith and tok3 scripts fail first, as they do here.
     target_compatible_with = select({
         ":bz2_off": ["@platforms//:incompatible"],
         "//conditions:default": [],
