@@ -1,118 +1,76 @@
-# A CI probe, not a module draft. It builds and tests bcftools 1.25 with its plugins switched off
-# (--@bcftools//:bcftools-plugins=false), on htslib 1.25 as the fork's htslib-1.25 branch has it
-# (commit 560ae137: htscodecs bundled, Bazel 8.0.0 or newer), laid in on the registry's main at
-# ece87fc8 as if its pull request had merged (commit d13deffa), on GitHub's macOS runners: Apple
-# clang, Apple's linker and archiver, and Darwin's C library, on Apple Silicon (macos-latest) and on
-# Intel (macos-15-intel), on Bazel 8.0.0, the modules' declared floor, 9.3.3, the newest release,
-# and 10.0.0rc4, Bazel 10's newest release candidate. Its bcftools is a405d9da, the head the
-# bcftools draft opens from, with the fix for the DEBUG define of apple_support's toolchain.
+# A CI probe, not a module draft. It builds and tests htslib 1.25 with upstream's script tests
+# restored, from the fork's htslib-1.25-tests branch (pinned below), on GitHub's macOS runners:
+# Apple clang, Apple's linker and archiver, and Darwin's C library, on Apple Silicon (macos-latest)
+# and on Intel (macos-15-intel), on Bazel 8.0.0, htslib's declared floor, 9.3.3, the newest 9.x
+# release, and 10.0.0rc4, Bazel 10's newest release candidate (each row checks the build label).
 #
-# bcftools' presubmit runs plugins off only on ubuntu2404 (plugins_off on 9.x, plugins_off_rolling
-# on rolling). No fork run has built plugins off at a405d9da on any machine: this branch's parent,
-# ci-probe/macos-1.25-on-main-ece87fc8-apple-debug, ran the same four bcftools rows with defaults on
-# 9.3.3 and 8.0.0 (run 48973249886), and its parent, ci-probe/macos-1.25-on-main-ece87fc8-bazel10-
-# apple-debug, the two on 10.0.0rc4 (run 48919772205). On 10.0.0rc4 every graph has rules_cc
-# 0.2.25 or later, so apple_support's toolchain, which defines DEBUG, compiles it; and from Bazel 10
-# the command line's value of the flag no longer reaches the bcftools that the tests' genrules
-# build for the exec configuration, which test:flag_wiring_exec checks.
+# htslib-1.25-tests is the fork's htslib-1.25 branch at 560ae137, the head of the registry pull
+# request for htslib 1.25, with three commits on top: upstream's script tests (test.pl, the seven
+# shell suites, htscodecs' five .test scripts and test_hfile_libcurl against its mock server) as
+# sh_tests, 36 tests in all where 560ae137 has 22; buildifier's formatting of two BUILD files; and
+# htscodecs' fix to fqzcomp.test, as the module's one patch, so that script runs its 16 cases.
+# The scripts take bash, perl and python3 from the host: on macOS that is Bash 3.2.
 #
-# Each job is one row of a module's own presubmit.yml on a macOS platform ("macos" is Intel,
-# "macos_arm64" Apple Silicon): its run_tests task, with that task's flags and targets, then its
-# bcr_test_module task, on Bazel 8.0.0, 9.3.3 or 10.0.0rc4 (pinned exactly; the job checks the
-# build label). A flags-off row is the module's flags_off task (bcftools' plugins_off), with the
-# same flag given to the test module too.
-# The registry is the module branch's commit, pinned below, read over HTTPS ahead of the public
-# registry, as the registry's own presubmit and any consumer would read it. No htscodecs registry
-# is read: this htslib needs none, and each row checks that no htscodecs module is in its graph.
-# On Intel, bcftools runs its presubmit's run_tests_macos_intel task, which adds
-# --sandbox_block_path=/usr/local/include (see that file). Its presubmit has no plugins-off task on
-# a Mac; the Intel rows here take that flag with plugins off too, since htslib still builds
-# BoringSSL through its libcurl arm, which the flag is for.
+# Each job is one row of htslib's presubmit.yml on a macOS platform ("macos" is Intel,
+# "macos_arm64" Apple Silicon): its run_tests task, then its bcr_test_module task. After the tests,
+# each row reads every script test's log and checks it ran as many cases as upstream's own make
+# check does (probe/htslib/script-counts.sh on this branch). The registry is the module branch's
+# commit, read over HTTPS ahead of the public registry, as the registry's own presubmit would read
+# it. No htscodecs registry is read: this htslib bundles its codecs.
 #
-# The three Intel rows run first and the three Apple Silicon rows once they are done: a free account
-# runs at most five macOS jobs at once, and GitHub drops a job that waits about 45 minutes for a
-# runner. That limit is the account's, shared with every other macOS run on this fork: a run of
-# this branch at the same time as one of the other ci-probe/macos-1.25 branches makes rows of both
-# wait.
-# The last job, on Linux, lists every row's result, naming any row that never got a runner, so a
-# row that GitHub could not place still reads as that and not as a failure.
+# Apple Silicon rows run first, two at a time, and the Intel rows once they are done, two at a
+# time: macOS runners are the account's to share with the other probes on this fork, and GitHub
+# drops a job that waits about 45 minutes for one. Intel's 8.0.0 row failed to build at 560ae137
+# on BoringSSL against Homebrew's OpenSSL headers in /usr/local/include, a known fault of that
+# image; it runs here to show whether it still does.
+# The last job, on Linux, lists every row's result, naming any row that never got a runner.
 #
-# It sits on a branch of its own, its parent's with this one file changed, so it shares no file or
-# branch with the other probes. It runs only on a push to
-# that branch, uses no secret, and its token can only read (the last job also reads this run's
-# list of jobs). Its concurrency group is its own: a push here never cancels, and never waits on,
-# a run of the other macOS probe branches. No workflow from main runs on such a push.
-name: macOS probe, plugins off, on Bazel 8.0.0, 9.3.3 and 10.0.0rc4, registry main ece87fc8 (bcftools 1.25 a405d9da)
+# It sits on a branch of its own, ci-probe/macos-1.25-on-main-ece87fc8-apple-debug-plugins-off with
+# this file changed and one script added. It runs only when that branch is updated, uses no secret,
+# and its token can only read (the last job also reads this run's list of jobs). Its concurrency
+# group is its own. No workflow from main runs on this branch.
+name: macOS probe, htslib 1.25 with upstream's script tests, on Bazel 8.0.0, 9.3.3 and 10.0.0rc4
 
 on:
   push:
     branches:
-      - ci-probe/macos-1.25-on-main-ece87fc8-apple-debug-plugins-off
+      - ci-probe/htslib-1.25-tests-macos
 
 permissions:
   contents: read
 
 concurrency:
   # A name of its own, never that of the other macOS probe branches' groups.
-  group: macos-probe-on-main-ece87fc8-apple-debug-plugins-off-${{ github.ref }}
+  group: macos-probe-htslib-1.25-tests-${{ github.ref }}
   cancel-in-progress: true
 
 env:
-  # The registry commits under test, pinned.
-  # All three sit on the registry's main (bazelbuild/bazel-central-registry) at ece87fc8.
-  # d13deffa is a CI base for this fork, not for the registry: main at ece87fc8 with the htslib 1.25
-  # entry of this fork's htslib-1.25 branch at 560ae137, the head of its registry pull request,
-  # bazelbuild/bazel-central-registry#12321, laid in as if that pull request had merged. Its
-  # modules/htslib is byte for byte 560ae137's: htslib with its own bundled copy of htscodecs (no
-  # htscodecs module), which it links with -lpthread, bazel_compatibility >=8.0.0, and the test
-  # launcher that folds CRLF in tabix_query's compare on Windows. Every other module that a row
-  # reads from a pinned commit is main's at ece87fc8. Its registry needs nothing else from this
-  # fork.
-  HTSLIB_REGISTRY_COMMIT: d13deffa345e1312fe6bd8dab5bb5c49d94f19c3
-  # samtools-1.25-on-main-ece87fc8: d13deffa, then samtools@1.25 with upstream's test.pl and six
-  # regression runs as tests in @samtools//test, no configure probe for a library the build graph
-  # supplies (curses, zlib, regcomp on Windows), its floor raised to Bazel 8.0.0, the oldest this
-  # htslib resolves on, its curses flag at bazel_skylib's default scope, its smoke tests as cc_tests
-  # run through htslib's step launcher, and the script tests' copied tree without the test's own
-  # files: samtools-1.25-windows-script-tests' 13 commits (to 81018a6a) replayed, then two that
-  # change only comments. Its registry carries d13deffa's htslib entry, so it is read alone.
-  SAMTOOLS_REGISTRY_COMMIT: cf95fd986f705e09f811dde32de7e5c39184c01b
-  # bcftools-1.25-on-main-ece87fc8: the same d13deffa, then bcftools@1.25 with upstream's test.pl as
-  # a test in @bcftools//test, with the long timeout (900 seconds, in place of 300), its floor
-  # raised to Bazel 8.0.0, its plugins flag at bazel_skylib's default scope, its smoke tests as
-  # launcher cc_tests, and test.pl's copied tree without its own files:
-  # bcftools-1.25-on-d0e43f9e-windows-script-tests' 14 commits (to 589e75e2) replayed, then one
-  # that changes only a comment. Read alone, as samtools'. Then one commit (on the new branch
-  # bcftools-1.25-on-main-ece87fc8-apple-debug, over 128281c4, the parent's pin): -UDEBUG in the
-  # copts of the targets that compile a source naming DEBUG, against apple_support's -DDEBUG.
-  BCFTOOLS_REGISTRY_COMMIT: a405d9da79a23834a24f0c4c568ce34993464428
+  # The registry commit under test, pinned: the head of the fork's htslib-1.25-tests branch, which
+  # sits on 560ae137 (htslib-1.25, the head of the registry pull request for htslib 1.25).
+  HTSLIB_REGISTRY_COMMIT: 9f4d3ff6ca640dd14fed3193dff3ac463b5ec859
   # Bazelisk, if the image lacks it: the release binary, checked against these SHA-256 sums.
   BAZELISK_VERSION: v1.28.1
   BAZELISK_SHA256_DARWIN_ARM64: dea3f3f5de2dbc5e269e0132cdd369d5efe738f7b973d5d4eb2b4f7055a97b39
   BAZELISK_SHA256_DARWIN_AMD64: 023225736cea5dc88f2b0807d5b1af4eb0f69a4ed45e3994b2c18c263bc80e48
 
 jobs:
-  # Intel (macos-15-intel, GitHub's last Intel image), first.
-  intel:
+  # Apple Silicon (macos-latest), first.
+  apple-silicon:
     name: ${{ matrix.module }} ${{ matrix.runner }}, Bazel ${{ matrix.bazel }}, ${{ matrix.arm }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
-      # At most five at once, so no row of this run waits in GitHub's queue for the account's
-      # macOS slots; rows held back here start as earlier ones finish.
-      max-parallel: 5
+      # Two at a time, so this run never holds more than two of the account's macOS slots.
+      max-parallel: 2
       matrix:
-        # bcftools alone: the flag is its own. Its defaults rows passed at the same pins on the
-        # parent branches.
-        module: [bcftools]
-        runner: [macos-15-intel]
-        # The modules' declared floor, the newest release when this was written, and Bazel 10's
-        # newest release candidate (releases.bazel.build lists rc1 to rc4 under 10.0.0, and no
-        # final release).
+        module: [htslib]
+        runner: [macos-latest]
+        # htslib's declared floor, the newest 9.x release, and Bazel 10's newest release candidate
+        # (releases.bazel.build lists rc1 to rc4 under 10.0.0, and no final release).
         bazel: ["8.0.0", "9.3.3", "10.0.0rc4"]
-        # bcftools' plugins_off task: --@bcftools//:bcftools-plugins=false.
-        arm: [flags-off]
+        # The presubmit's run_tests task; its flags_off task runs on Linux alone.
+        arm: [defaults]
     defaults: &macos-defaults
       run:
         # macOS's /bin/bash is 3.2: every script here keeps to it and to the BSD tools.
@@ -123,27 +81,29 @@ jobs:
       RUNS_ON: ${{ matrix.runner }}
       USE_BAZEL_VERSION: ${{ matrix.bazel }}
     steps: &macos-steps
+      - name: Fetch this branch's checks (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          echo "Probe commit: $GITHUB_SHA; registry commit under test: $HTSLIB_REGISTRY_COMMIT"
+          echo "htslib-1.25-tests and htslib-1.25 now (information only):"
+          git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/htslib-1.25-tests refs/heads/htslib-1.25 || true
+
       - name: Choose the presubmit row (registries, flags, targets)
         run: |
           # No C++17 flags: on Bazel 8.0.0 and later every C++ compile in these graphs (BoringSSL's,
           # through htslib's libcurl arm) already gets -std=c++17, and no presubmit passes them.
           # OFF_SKIPPED: how many of the module's tests are incompatible with every flag false.
-          # bcftools' six plugin smoke tests (fill-tags, fixploidy, missing2ref, plugin_list, setGT
-          # and split-vep) are incompatible with plugins off; the other eight run.
           OFF_SKIPPED=0
           case "$MODULE" in
             htslib)
-              VERSION=1.25; PINS="$HTSLIB_REGISTRY_COMMIT"; TESTS=22
+              # 36: the 22 of 560ae137 and the 14 script tests.
+              VERSION=1.25; PINS="$HTSLIB_REGISTRY_COMMIT"; TESTS=36
               FLAGS=""; TM_FLAGS=""
-              OFF="--@htslib//:bz2=false --@htslib//:lzma=false --@htslib//:libdeflate=false --@htslib//:libcurl=false" ;;
-            samtools)
-              VERSION=1.25; PINS="$SAMTOOLS_REGISTRY_COMMIT"; TESTS=24
-              FLAGS=""; TM_FLAGS=""
-              OFF="--@samtools//:curses=false" ;;
-            bcftools)
-              VERSION=1.25; PINS="$BCFTOOLS_REGISTRY_COMMIT"; TESTS=14
-              FLAGS=""; TM_FLAGS=""
-              OFF="--@bcftools//:bcftools-plugins=false"; OFF_SKIPPED=6 ;;
+              OFF="--@htslib//:bz2=false --@htslib//:lzma=false --@htslib//:libdeflate=false --@htslib//:libcurl=false"
+              OFF_SKIPPED=4 ;;
             *) echo "::error::unknown module $MODULE"; exit 1 ;;
           esac
           # The flags_off tasks set only the module's own flags; here the test module runs them too.
@@ -290,14 +250,25 @@ jobs:
           [ "$rc" = 0 ] || exit $rc
           # Every one of the module's tests runs and passes, none skipped or served from a cache:
           # a test that became incompatible on macOS would otherwise drop out with the job green.
-          # htslib's 22 are the module's own; samtools' 24 its 17, upstream's test.pl and six
-          # regression runs; bcftools' 14 its 13 and upstream's test.pl. With every flag false,
-          # htslib runs all 22 too, and bcftools 8, its six plugin smoke tests skipped.
+          # htslib's 36: 560ae137's 22 and upstream's 14 script tests.
           RUN=$((TESTS - SKIPPED))
           if [ "$SKIPPED" = 0 ]; then WANT="Executed $TESTS out of $TESTS tests: $TESTS tests pass."
           else WANT="Executed $RUN out of $TESTS tests: $RUN tests pass and $SKIPPED were skipped."; fi
           grep -qxF "$WANT" "$W/test-count.txt" \
             || { echo "::error::expected \"$WANT\", got \"$(cat "$W/test-count.txt")\""; exit 1; }
+
+      # The script tests' own counts: each ran as many cases as upstream's make check does.
+      - name: Check what upstream's script tests ran
+        if: ${{ !cancelled() && steps.test.outcome != 'skipped' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          # shellcheck disable=SC2086 # the startup options and flags are word lists.
+          TL="$(bazelisk $BZL_STARTUP info $FLAGS bazel-testlogs 2>/dev/null)/external/htslib+"
+          if [ "$ARM" = flags-off ]; then ROW=flags-off; else ROW=defaults; fi
+          rc=0
+          bash "$RUNNER_TEMP/src/probe/htslib/script-counts.sh" "$TL" "$ROW" | tee "$W/script-counts.txt" || rc=$?
+          { echo "- Script tests' counts ($ROW): exit $rc"; sed 's/^/  - /' "$W/script-counts.txt"; } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
 
       # Apple's linker searches /usr/local/lib by default, where Homebrew lives on Intel, so a
       # probe or a link can quietly take a system or Homebrew library in place of a Bazel dep.
@@ -398,22 +369,22 @@ jobs:
           echo "- Test module: exit $rc; $({ grep -E '^Executed .* tests?' "$W/testmodule.txt" || echo 'no test summary'; } | tail -1)" >> "$GITHUB_STEP_SUMMARY"
           exit $rc
 
-  # Apple Silicon (macos-latest), once every Intel row has finished, with the slots to themselves.
-  apple-silicon:
+  # Intel (macos-15-intel, GitHub's last Intel image), once every Apple Silicon row has finished.
+  intel:
     name: ${{ matrix.module }} ${{ matrix.runner }}, Bazel ${{ matrix.bazel }}, ${{ matrix.arm }}
-    needs: intel
-    # Also after an Intel row failed; not once the run is cancelled.
+    needs: apple-silicon
+    # Also after an Apple Silicon row failed; not once the run is cancelled.
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 2
       matrix:
-        module: [bcftools]
-        runner: [macos-latest]
+        module: [htslib]
+        runner: [macos-15-intel]
         bazel: ["8.0.0", "9.3.3", "10.0.0rc4"]
-        arm: [flags-off]
+        arm: [defaults]
     defaults: *macos-defaults
     env: *macos-env
     steps: *macos-steps
@@ -422,7 +393,7 @@ jobs:
   # and no runner; it is named as such, apart from rows that ran and failed.
   report:
     name: Result of every row
-    needs: [intel, apple-silicon]
+    needs: [apple-silicon, intel]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
