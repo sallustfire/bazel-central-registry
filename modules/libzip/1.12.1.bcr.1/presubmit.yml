@@ -56,10 +56,13 @@ tasks:
 bcr_test_module:
   module_path: verify_generated_code
   matrix:
-    linux_platform:
+    platform:
     - debian12
     - ubuntu2204
     - ubuntu2404
+    - macos
+    - macos_arm64
+    - windows
     bazel:
     - 9.x
     - 8.x
@@ -71,14 +74,14 @@ bcr_test_module:
       test_targets:
       - //:verify_generated_code
     # Upstream's 199 regression cases (regress/*.test), run by upstream's
-    # runner, nihtest. Linux only: not yet run on macOS or Windows. Default
-    # flags only: regress:features_test covers each option flag above, and
-    # with enable_openssl=False two upstream cases (exact-read-integrity,
-    # hmac-error) fail in upstream's own CMake build as well, since they lack
-    # a "features HAVE_CRYPTO" line.
+    # runner, nihtest. Default flags only: regress:features_test covers each
+    # option flag above, and with enable_openssl=False two upstream cases
+    # (exact-read-integrity, hmac-error) fail in upstream's own CMake build as
+    # well, since they lack a "features HAVE_CRYPTO" line. Bazel 7 runs them
+    # where the library's Bazel 7 tasks run: Linux and Windows.
     upstream_regress:
       name: Upstream regression tests
-      platform: ${{ linux_platform }}
+      platform: ${{ platform }}
       bazel: ${{ bazel }}
       test_targets:
       - //regress:all
@@ -90,5 +93,15 @@ bcr_test_module:
       - "--cxxopt=--std=c++17"
       test_flags:
       - "--cxxopt=--std=c++17"
+      test_targets:
+      - //regress:all
+    upstream_regress_bazel_7_windows:
+      name: Upstream regression tests (Bazel 7, Windows)
+      platform: windows
+      bazel: 7.x
+      build_flags:
+      - "--cxxopt=/std:c++17"
+      test_flags:
+      - "--cxxopt=/std:c++17"
       test_targets:
       - //regress:all

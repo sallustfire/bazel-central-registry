@@ -3,7 +3,7 @@ load(":cases.bzl", "UPSTREAM_CASES")
 
 # libzip's upstream regression tests: each case in regress/*.test, run by
 # upstream's runner, nihtest, as regress/CMakeLists.txt registers it with
-# ctest. Linux only for now: not yet run on macOS or Windows.
+# ctest.
 
 _PROGRAMS = [
     "@libzip//regress:" + program
