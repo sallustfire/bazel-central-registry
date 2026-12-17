@@ -1,3 +1,10 @@
+# This branch, ci-probe/users-lz4-1.11.1-r5-floor-mend, is one commit on
+# ci-probe/users-lz4-1.11.1-r5 (4c876b1c) that runs two of its Bazel 7.2.1 rows again: the test
+# modules of libarchive and clickhouse-cpp, where users.sh took the source as Bazel 7's vendor
+# leaves it, with a WORKSPACE naming "<repo>~" that fails as a root's. users.sh now removes that
+# WORKSPACE, and writes the registry's MODULE.bazel where the source has none, as Bazel 8 and later
+# have them.
+#
 # This branch, ci-probe/users-lz4-1.11.1-r5, is one commit on ci-probe/lz4-1.11.1-r5 (ea8f8206) that
 # changes only this file: it runs the registry users of lz4 1.11.1 at the fork's lz4-1.11.1-r5 head
 # (658c0591), on Linux x86_64 alone. Its probe, mingw and mingw_gcc jobs are off (if: false), so it starts
@@ -108,12 +115,12 @@
 # module file moved into the probe's folder still counts as a change to the module. It runs only on
 # a push to a branch named ci-probe/lz4-1.11.1-r5*, uses no secret, and its token can only read. Its
 # one action from outside is GitHub's own upload-artifact, pinned by commit, in the users job.
-name: lz4 1.11.1 users at lz4-1.11.1-r5 (Linux x86_64; Bazel 7.2.1, 9.3.3, 10.0.0rc4)
+name: "lz4 1.11.1 users at lz4-1.11.1-r5, floor mend (Linux x86_64, Bazel 7.2.1)"
 
 on:
   push:
     branches:
-      - "ci-probe/users-lz4-1.11.1-r5*"
+      - "ci-probe/users-lz4-1.11.1-r5-floor-mend*"
 
 permissions:
   contents: read
@@ -883,32 +890,8 @@ jobs:
       matrix:
         include:
           # Rows: see the header.
-          - { user: rsync, version: "3.5.1", bazel: "7.2.1", kind: dep, targets: "@rsync" }
-          - { user: openvpn, version: "2.7.7", bazel: "7.2.1", kind: dep, targets: "@openvpn//:openvpn @openvpn//:openvpn-plugin-auth-pam.so @openvpn//:openvpn-plugin-down-root.so" }
-          - { user: mcap, version: "2.2.0", bazel: "7.2.1", kind: dep, targets: "@mcap", flags: "--process_headers_in_dependencies" }
-          - { user: flann, version: "1.9.2", bazel: "7.2.1", kind: dep, targets: "@flann//...", flags: "--process_headers_in_dependencies" }
-          - { user: c-blosc2, version: "2.22.0", bazel: "7.2.1", kind: dep, targets: "@c-blosc2//:c-blosc2", tests: "@c-blosc2//..." }
           - { user: libarchive, version: "3.8.1.bcr.3", bazel: "7.2.1", kind: module, module_path: ".", targets: "@libarchive//...", tests: "@libarchive//...", flags: "--config=bcr_presubmit" }
-          - { user: clickhouse-cpp, version: "2.6.2", bazel: "7.2.1", kind: dep, targets: "@clickhouse-cpp//:clickhouse", flags: "--cxxopt=-std=c++17" }
           - { user: clickhouse-cpp, version: "2.6.2", bazel: "7.2.1", kind: module, module_path: ".", tests: "//ut:unit_tests", flags: "--cxxopt=-std=c++17 --test_filter=-Socketcase.connecttimeout" }
-          - { user: librdkafka, version: "2.15.0.bcr.1", bazel: "7.2.1", kind: module, module_path: "test", targets: "@librdkafka//:librdkafka @librdkafka//:librdkafka_cpp", tests: "@librdkafka//:all", flags: "--@curl//:ssl_lib=openssl", expect: own, expect_re: "undefined (symbol|reference to)[^A-Za-z0-9_]*XXH32", control_dep_version: "1.10.0.bcr.2" }
-          - { user: rsync, version: "3.5.1", bazel: "10.0.0rc4", kind: dep, targets: "@rsync" }
-          - { user: openvpn, version: "2.7.7", bazel: "10.0.0rc4", kind: dep, targets: "@openvpn//:openvpn @openvpn//:openvpn-plugin-auth-pam.so @openvpn//:openvpn-plugin-down-root.so" }
-          - { user: mcap, version: "2.2.0", bazel: "10.0.0rc4", kind: dep, targets: "@mcap", flags: "--process_headers_in_dependencies" }
-          - { user: flann, version: "1.9.2", bazel: "10.0.0rc4", kind: dep, targets: "@flann//...", flags: "--process_headers_in_dependencies" }
-          - { user: squashfs-tools, version: "4.7.5", bazel: "10.0.0rc4", kind: dep, targets: "@squashfs-tools//:mksquashfs @squashfs-tools//:unsquashfs", tests: "@squashfs-tools//..." }
-          - { user: libarchive, version: "3.8.1.bcr.3", bazel: "10.0.0rc4", kind: module, module_path: ".", targets: "@libarchive//...", tests: "@libarchive//...", flags: "--config=bcr_presubmit" }
-          - { user: clickhouse-cpp, version: "2.6.2", bazel: "10.0.0rc4", kind: dep, targets: "@clickhouse-cpp//:clickhouse", flags: "--cxxopt=-std=c++17" }
-          - { user: clickhouse-cpp, version: "2.6.2", bazel: "10.0.0rc4", kind: module, module_path: ".", tests: "//ut:unit_tests", flags: "--cxxopt=-std=c++17 --test_filter=-Socketcase.connecttimeout" }
-          - { user: librdkafka, version: "2.15.0.bcr.1", bazel: "10.0.0rc4", kind: module, module_path: "test", targets: "@librdkafka//:librdkafka @librdkafka//:librdkafka_cpp", tests: "@librdkafka//:all", flags: "--@curl//:ssl_lib=openssl", expect: own, expect_re: "undefined (symbol|reference to)[^A-Za-z0-9_]*XXH32", control_dep_version: "1.10.0.bcr.2" }
-          - { user: rocksdb, version: "11.14.0", bazel: "10.0.0rc4", kind: dep, targets: "@rocksdb//:rocksdb", tests: "@rocksdb//:util_compression_test" }
-          - { user: riegeli, version: "0.0.0-20261117-64d553d", bazel: "10.0.0rc4", kind: dep, targets: "@riegeli//riegeli/lz4/... @riegeli//riegeli/records:all @riegeli//riegeli/chunk_encoding/...", flags: "--cxxopt=-std=c++17 --host_cxxopt=-std=c++17" }
-          - { user: aos, version: "1.0.0", bazel: "10.0.0rc4", kind: dep, root_patch: "protobuf 35.1 modules/aos/1.0.0/overlay/test/protobuf_crate_dev_dependency.patch", targets: "@aos//aos/util:mcap_logger @aos//aos/util:log_to_mcap_lib", tests: "@aos//aos/util:mcap_logger_test", flags: "--cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
-          - { user: com_github_mvukov_rules_ros2, version: "0.0.0-20260718-352a8e3", bazel: "10.0.0rc4", kind: dep, targets: "@@com_github_mvukov_rules_ros2++non_module_deps+mcap//:mcap @@com_github_mvukov_rules_ros2++non_module_deps+ros2_rosbag2//:rosbag2_storage_mcap_plugin", flags: "--cxxopt=-std=c++17" }
-          - { user: folly, version: "2026.08.31.00", bazel: "10.0.0rc4", kind: dep, targets: "@folly//folly/compression:compression", flags: "--incompatible_autoload_externally=+@rules_cc --cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
-          - { user: linux.bzl, version: "0.0.5", bazel: "10.0.0rc4", kind: module, module_path: "examples", targets: "//:example_initramfs //:x86_64_kernel" }
-          - { user: apache_arrow, version: "25.0.1", bazel: "10.0.0rc4", kind: dep, targets: "@apache_arrow//:apache_arrow @apache_arrow//:acero @apache_arrow//:parquet @apache_arrow//:dataset" }
-          - { user: apache_arrow, version: "25.0.1", bazel: "10.0.0rc4", kind: module, module_path: "test", tests: "//:smoke_test" }
     defaults:
       run:
         shell: bash
