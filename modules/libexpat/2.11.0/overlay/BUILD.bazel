@@ -7,6 +7,7 @@ load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
 load("@rules_cc_autoconf//autoconf:autoconf_package_info.bzl", "autoconf_package_info")
 load("@rules_cc_autoconf//autoconf:autoconf_srcs.bzl", "autoconf_srcs")
 load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
+load("//autoconf:autoconf_copts.bzl", "autoconf_copts")
 
 license(
     name = "license",
@@ -59,8 +60,8 @@ autoconf_package_info(
 
 # configure.ac's checks from AC_C_BIGENDIAN on, in its order, with the defaults of its switches:
 # each entropy source as probed, no /dev/urandom, 1024 bytes of context. Left out: AC_C_CONST, as
-# Expat requires C99, and the checks whose macros no source reads (the header checks, Libtool's,
-# the C++11 check and AC_FUNC_MMAP).
+# Expat requires C99, and the checks whose macros no source reads (the header checks, Libtool's
+# and the C++11 check). The compile flags' checks are :flag_checks, below.
 autoconf(
     name = "configure",
     checks = [
@@ -169,6 +170,22 @@ autoconf(
             "long int",
             requires = ["!ac_cv_type_off_t"],
         ),
+        # AC_FUNC_MMAP picks xmlwf's file reader. Its program runs, which a build that may cross-
+        # compile cannot do, and tests MAP_FIXED, which xmlwf never uses, so this links the calls
+        # xmlwf/unixfilemap.c makes instead. Where it fails, as under MinGW and MSVC, xmlwf reads
+        # the file whole, as configure and CMake build it there.
+        checks.AC_TRY_LINK(
+            name = "expat_cv_func_mmap",
+            code = "\n".join([
+                "#include <sys/types.h>",
+                "#include <sys/mman.h>",
+                "#include <stddef.h>",
+                "int main(void) {",
+                "  void *p = mmap(NULL, 1, PROT_READ, MAP_FILE | MAP_PRIVATE, 0, (off_t)0);",
+                "  return munmap(p, 1);",
+                "}",
+            ]),
+        ),
         checks.AC_DEFINE("XML_NS"),
         checks.AC_DEFINE("XML_GE"),
         checks.AC_DEFINE("XML_DTD"),
@@ -177,6 +194,7 @@ autoconf(
             "1024",
         ),
     ],
+    visibility = ["//xmlwf:__pkg__"],
     deps = [":package_info"],
 )
 
@@ -224,17 +242,46 @@ _LIBEXPAT_HDRS = [
     ":expat_config_h",
 ]
 
-_LIBEXPAT_COPTS = select({
-    "@rules_cc//cc/compiler:clang-cl": [],
-    "@rules_cc//cc/compiler:msvc-cl": [],
-    # configure's AM_CFLAGS for GCC and Clang that change the code: unwind tables, so a C++
-    # exception thrown by a handler can pass through Expat, and no type-based alias analysis, which
-    # 2.11.0's Changes call a risk of miscompilation at -O2, -O3 and -Os.
-    "//conditions:default": [
-        "-fexceptions",
-        "-fno-strict-aliasing",
+# configure's AM_CFLAGS that change the code, each added where the compiler takes it, as
+# AX_APPEND_COMPILE_FLAGS adds it: unwind tables, so a C++ exception thrown by a handler can pass
+# through Expat, and no type-based alias analysis, which 2.11.0's Changes call a risk of
+# miscompilation at -O2, -O3 and -Os. configure tests them for GCC-style compilers alone; CMake
+# tests -fno-strict-aliasing alone, and finds that cl.exe and clang-cl skip it. So Microsoft's
+# compilers get neither, and run no check.
+_COPTS_CHECKS = {
+    "-fexceptions": "HAVE_FLAG__FEXCEPTIONS",
+    "-fno-strict-aliasing": "HAVE_FLAG__FNO_STRICT_ALIASING",
+}
+
+autoconf(
+    name = "flag_checks",
+    checks = select({
+        "@rules_cc//cc/compiler:clang-cl": [],
+        "@rules_cc//cc/compiler:msvc-cl": [],
+        "//conditions:default": [checks.AC_CHECK_C_COMPILER_FLAG(flag) for flag in _COPTS_CHECKS],
+    }),
+)
+
+# Every C target of the module reads them through $(AUTOCONF_COPTS): automake applies AM_CFLAGS to
+# the library, xmlwf, the tests, the examples and the benchmark alike. The two libraries list the
+# flags file in additional_compiler_inputs, where Bazel keeps it in each compile's cache key. The
+# programs and tests take it through deps, as a header, because Bazel 7.4.0's cc_binary and cc_test
+# lack that attribute: Bazel drops such a header from the key after a first build, since the
+# compiler's dependency list never names a response file.
+autoconf_copts(
+    name = "copts",
+    copts = select({
+        "@rules_cc//cc/compiler:clang-cl": {},
+        "@rules_cc//cc/compiler:msvc-cl": {},
+        "//conditions:default": _COPTS_CHECKS,
+    }),
+    visibility = [
+        "//examples:__pkg__",
+        "//tests:__pkg__",
+        "//xmlwf:__pkg__",
     ],
-})
+    deps = [":flag_checks"],
+)
 
 # On Windows a dependent links the static library, so under MSVC and clang-cl expat_external.h must
 # not declare the API __declspec(dllimport), or the link fails. CMake publishes the same define for
@@ -248,9 +295,11 @@ cc_library(
     name = "libexpat",
     srcs = _LIBEXPAT_SRCS,
     hdrs = _LIBEXPAT_HDRS,
-    copts = _LIBEXPAT_COPTS,
+    additional_compiler_inputs = [":copts"],
+    copts = ["$(AUTOCONF_COPTS)"],
     defines = _LIBEXPAT_DEFINES,
     strip_include_prefix = "lib",
+    toolchains = [":copts"],
     visibility = ["//visibility:public"],
     implementation_deps = [":internal_hdrs"],
 )
@@ -260,11 +309,13 @@ cc_library(
     testonly = True,
     srcs = _LIBEXPAT_SRCS,
     hdrs = _LIBEXPAT_HDRS,
-    copts = _LIBEXPAT_COPTS,
+    additional_compiler_inputs = [":copts"],
+    copts = ["$(AUTOCONF_COPTS)"],
     # XML_TESTING also changes expat.h and internal.h, which the tests include, so it reaches their
     # compiles too.
     defines = _LIBEXPAT_DEFINES + ["XML_TESTING"],
     strip_include_prefix = "lib",
+    toolchains = [":copts"],
     visibility = ["//tests:__pkg__"],
     implementation_deps = [":internal_hdrs"],
 )
