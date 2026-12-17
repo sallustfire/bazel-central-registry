@@ -11,6 +11,7 @@ bazel_dep(name = "package_metadata", version = "0.0.15")
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_cc", version = "0.2.22")
 bazel_dep(name = "rules_cc_autoconf", version = "0.38.0")
+bazel_dep(name = "rules_shell", version = "0.6.1")
 
 # CC libraries
 bazel_dep(name = "boringssl", version = "0.20260616.0")
