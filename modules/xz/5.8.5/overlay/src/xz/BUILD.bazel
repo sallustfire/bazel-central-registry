@@ -45,16 +45,9 @@ cc_binary(
     deps = [
         "//:config",
         "//:lzma",
+        "//lib:gnu",
         "//src:common",
     ] + select({
-        "//:windows_clang_cl": [
-            "//lib:gnu",
-            "//src:w32_application_manifest",
-        ],
-        "//:windows_msvc_cl": [
-            "//lib:gnu",
-            "//src:w32_application_manifest",
-        ],
         "@platforms//os:windows": ["//src:w32_application_manifest"],
         "//conditions:default": [],
     }),

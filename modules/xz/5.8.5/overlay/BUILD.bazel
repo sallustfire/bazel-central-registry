@@ -4,6 +4,7 @@ load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
 load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
+load("@rules_cc_autoconf//autoconf:autoconf_linkopts.bzl", "autoconf_linkopts")
 load("@rules_cc_autoconf//autoconf:autoconf_package_info.bzl", "autoconf_package_info")
 load("@rules_cc_autoconf//autoconf:checks.bzl", "checks", "macros", "utils")
 
@@ -34,7 +35,8 @@ config_setting(
     visibility = ["//visibility:private"],
 )
 
-# Microsoft's compilers, which get the programs' manifest from the linker and getopt_long from lib/.
+# Microsoft's compilers, which get the programs' manifest from the linker, and under which liblzma
+# links no //:linkopts.
 config_setting(
     name = "windows_clang_cl",
     constraint_values = ["@platforms//os:windows"],
@@ -155,11 +157,31 @@ autoconf(
         "@platforms//os:windows": [checks.AC_DEFINE("MYTHREAD_VISTA")],
         "//conditions:default": [
             checks.AC_DEFINE("MYTHREAD_POSIX"),
+            # AX_PTHREAD, as far as it reaches LIBS: the C library where it has the threads, as
+            # glibc 2.34 and later, musl and macOS do, else libpthread. //:linkopts links the result.
+            checks.AC_SEARCH_LIBS(
+                "pthread_create",
+                ["pthread"],
+                subst = "PTHREAD_LIBS",
+            ),
+            # AC_CHECK_FUNCS([pthread_condattr_setclock]), with AX_PTHREAD's library in LIBS: tried
+            # alone, and with libpthread where the search above needed it.
             checks.AC_CHECK_FUNC(
                 "pthread_condattr_setclock",
-                define = "HAVE_PTHREAD_CONDATTR_SETCLOCK",
-                # AX_PTHREAD's flags; glibc before 2.34 keeps the function in libpthread.
+                name = "xz_cv_func_pthread_condattr_setclock",
+            ),
+            checks.AC_CHECK_FUNC(
+                "pthread_condattr_setclock",
+                name = "xz_cv_func_pthread_condattr_setclock_libpthread",
                 linkopts = ["-lpthread"],
+                requires = [
+                    "!xz_cv_func_pthread_condattr_setclock",
+                    "PTHREAD_LIBS==-lpthread",
+                ],
+            ),
+            checks.AC_DEFINE(
+                "HAVE_PTHREAD_CONDATTR_SETCLOCK",
+                requires = ["xz_cv_func_pthread_condattr_setclock || xz_cv_func_pthread_condattr_setclock_libpthread"],
             ),
         ],
     }) + [
@@ -356,24 +378,19 @@ autoconf(
             "WORDS_BIGENDIAN",
             requires = ["ac_cv_c_bigendian"],
         ),
-    ] + select({
-        # configure adds -Werror, as some compilers only warn on an unknown attribute. cl.exe has
-        # no such attribute; clang-cl has, and upstream's CMake defines the macro there.
-        "@rules_cc//cc/compiler:msvc-cl": [],
-        "//conditions:default": [
-            checks.AC_TRY_COMPILE(
-                name = "xz_cv_func_attribute_constructor",
-                code = "\n".join([
-                    "__attribute__((__constructor__))",
-                    "static void my_constructor_func(void) { return; }",
-                ]),
-                copts = ["-Werror"],
-                define = "HAVE_FUNC_ATTRIBUTE_CONSTRUCTOR",
-            ),
-        ],
-    }) + [
+        # configure and upstream's CMake add -Werror, as some compilers only warn on an unknown
+        # attribute. They try it on every compiler; cl.exe ignores the option and rejects the code.
+        checks.AC_TRY_COMPILE(
+            name = "xz_cv_func_attribute_constructor",
+            code = "\n".join([
+                "__attribute__((__constructor__))",
+                "static void my_constructor_func(void) { return; }",
+            ]),
+            copts = ["-Werror"],
+            define = "HAVE_FUNC_ATTRIBUTE_CONSTRUCTOR",
+        ),
         # gl_GETOPT: lib/'s getopt_long replaces a missing <getopt.h> or getopt_long, under the
-        # rpl_ prefix.
+        # rpl_ prefix. //lib:getopt_srcs compiles it by ac_cv_func_getopt_long.
         checks.AC_CHECK_HEADER(
             "getopt.h",
             compile_defines = _SYSTEM_EXTENSIONS,
@@ -1081,48 +1098,59 @@ autoconf(
                 "!HAVE_PLEDGE",
             ],
         ),
-    ] + select({
-        # gl_VISIBILITY tries GCC-compatible compilers only, under -Werror, and defines 0 or 1.
-        "@rules_cc//cc/compiler:clang-cl": [checks.AC_DEFINE("HAVE_VISIBILITY", 0)],
-        "@rules_cc//cc/compiler:msvc-cl": [checks.AC_DEFINE("HAVE_VISIBILITY", 0)],
-        "//conditions:default": [
-            checks.AC_TRY_COMPILE(
-                # HAZARD: not gnulib's gl_cv_cc_visibility. rules_cc_autoconf's default toolchain
-                # answers that name from its own probe, which lacks these flags and passes on MinGW.
-                name = "xz_cv_cc_visibility",
-                code = utils.AC_LANG_PROGRAM(
-                    [
-                        "extern __attribute__((__visibility__(\"hidden\"))) int hiddenvar;",
-                        "extern __attribute__((__visibility__(\"default\"))) int exportedvar;",
-                        "extern __attribute__((__visibility__(\"hidden\"))) int hiddenfunc (void);",
-                        "extern __attribute__((__visibility__(\"default\"))) int exportedfunc (void);",
-                        "void dummyfunc (void);",
-                        "int hiddenvar;",
-                        "int exportedvar;",
-                        "int hiddenfunc (void) { return 51; }",
-                        "int exportedfunc (void) { return 1225736919; }",
-                        "void dummyfunc (void) {}",
-                    ],
-                    "",
-                ),
-                compile_defines = _SYSTEM_EXTENSIONS,
-                copts = [
-                    "-fvisibility=hidden",
-                    "-Werror",
+        # gl_VISIBILITY, which configure runs on GCC-compatible compilers only, under -Werror, and
+        # which defines 0 or 1. Tried on every compiler here: Microsoft's reject the code or the
+        # flag, and liblzma reads the value only outside Windows.
+        checks.AC_TRY_COMPILE(
+            # HAZARD: not gnulib's gl_cv_cc_visibility. rules_cc_autoconf's default toolchain
+            # answers that name from its own probe, which lacks these flags and passes on MinGW.
+            name = "xz_cv_cc_visibility",
+            code = utils.AC_LANG_PROGRAM(
+                [
+                    "extern __attribute__((__visibility__(\"hidden\"))) int hiddenvar;",
+                    "extern __attribute__((__visibility__(\"default\"))) int exportedvar;",
+                    "extern __attribute__((__visibility__(\"hidden\"))) int hiddenfunc (void);",
+                    "extern __attribute__((__visibility__(\"default\"))) int exportedfunc (void);",
+                    "void dummyfunc (void);",
+                    "int hiddenvar;",
+                    "int exportedvar;",
+                    "int hiddenfunc (void) { return 51; }",
+                    "int exportedfunc (void) { return 1225736919; }",
+                    "void dummyfunc (void) {}",
                 ],
+                "",
             ),
-            checks.AC_DEFINE(
-                "HAVE_VISIBILITY",
-                condition = "xz_cv_cc_visibility",
-                if_false = 0,
-                if_true = 1,
-            ),
-        ],
-    }),
+            compile_defines = _SYSTEM_EXTENSIONS,
+            copts = [
+                "-fvisibility=hidden",
+                "-Werror",
+            ],
+        ),
+        checks.AC_DEFINE(
+            "HAVE_VISIBILITY",
+            condition = "xz_cv_cc_visibility",
+            if_false = 0,
+            if_true = 1,
+        ),
+    ],
+    visibility = ["//lib:__pkg__"],
     deps = [
         ":package_info",
         "@rules_cc_autoconf//autoconf/macros/AC_USE_SYSTEM_EXTENSIONS",
     ],
+)
+
+# configure's LIBS: AX_PTHREAD's library and AC_SEARCH_LIBS([clock_gettime], [rt])'s, each empty
+# where the C library has the functions. liblzma links them, and through it every program, on every
+# toolchain but Microsoft's (see //src/liblzma).
+autoconf_linkopts(
+    name = "linkopts",
+    vars = [
+        "PTHREAD_LIBS",
+        "CLOCK_GETTIME_LIBS",
+    ],
+    visibility = ["//src/liblzma:__pkg__"],
+    deps = [":configure"],
 )
 
 autoconf_hdr(

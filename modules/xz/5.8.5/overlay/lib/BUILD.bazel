@@ -1,7 +1,7 @@
-load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@package_metadata//licenses/rules:license.bzl", "license")
 load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc_autoconf//autoconf:autoconf_srcs.bzl", "autoconf_srcs")
 
 package(default_package_metadata = [":package_metadata"])
 
@@ -17,32 +17,36 @@ package_metadata(
     purl = "pkg:generic/gnulib",
 )
 
-# Makefile.am's getopt.h, a copy of the template.
-copy_file(
-    name = "getopt_h",
-    src = "getopt.in.h",
-    out = "getopt.h",
-    allow_symlink = True,
+# gl_GETOPT's AC_LIBOBJs: the replacement is compiled only where config.h's probes find no
+# getopt_long, under Microsoft's compilers for one. Elsewhere each copy is an empty translation unit.
+autoconf_srcs(
+    name = "getopt_srcs",
+    srcs = {
+        "getopt.c": "!ac_cv_func_getopt_long",
+        "getopt1.c": "!ac_cv_func_getopt_long",
+    },
+    naming = "ac_suffix",
+    deps = ["//:configure"],
 )
 
-# GNU getopt_long, which the programs link where the C library lacks it: under Microsoft's
-# compilers, as upstream's CMake finds it there. The prefix is the one m4/getopt.m4 sets.
+# GNU getopt_long, under the rpl_ prefix that config.h sets when it replaces the C library's. Every
+# program links it, and its <getopt.h> steps aside for the C library's where nothing is replaced.
 cc_library(
     name = "gnu",
     srcs = [
-        "getopt.c",
-        "getopt1.c",
         "getopt_int.h",
+        ":getopt_srcs",
     ],
     hdrs = [
+        "getopt.h",
         "getopt-cdefs.h",
         "getopt-core.h",
         "getopt-ext.h",
         "getopt-pfx-core.h",
         "getopt-pfx-ext.h",
-        ":getopt_h",
     ],
-    defines = ["__GETOPT_PREFIX=rpl_"],
     includes = ["."],
+    textual_hdrs = ["getopt.in.h"],
     visibility = ["//src:__subpackages__"],
+    implementation_deps = ["//:config"],
 )
