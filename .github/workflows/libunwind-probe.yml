@@ -1,0 +1,754 @@
+# This branch, ci-probe/libunwind-1.8.3.bcr.1-r12, is one commit on the fork's
+# libunwind-1.8.3.bcr.1-r12 head (3764a6dc): the r11 head (43317b9b) plus one commit that renders
+# libunwind's config.h from upstream's config.h.in by build-time checks (rules_cc_autoconf 0.26.0),
+# drops HAVE_TTRACE from the ptrace library, links the tests with the -ldl and -lpthread that
+# configure's searches find, turns CONFIG_DEBUG_FRAME on for every library on Arm, and raises the
+# floor to Bazel 7.4.0. It carries the probe of ci-probe/libunwind-1.8.3.bcr.1-r11 (328f3a59) with
+# these changes, and the text further down is otherwise as at r11:
+# - The pin, the module branch, this branch's name and the lines that name them.
+# - Every 7.2.1 row is now 7.4.0, the new floor (x86_64, Arm, ubuntu2204, debian11, ubuntu2004).
+#   debian11 and ubuntu2004 (glibc 2.31) are where the tests need -ldl and -lpthread, which now
+#   come from the module's own searches; on glibc 2.34 and later those searches find nothing to add.
+# - A "floor" row on Bazel 7.3.2: it must refuse the module by its bazel_compatibility, and with
+#   that check off it must fail to load rules_cc_autoconf, whose rules use
+#   attr.string_keyed_label_dict (added in Bazel 7.4.0). It runs no tests.
+# - Every "pass" row also builds and runs the ptrace reproducer from the commit's message: a child
+#   stops under PTRACE_TRACEME and _UPT_access_mem must read its marker word. At r11, built with
+#   HAVE_TTRACE, it returned 0 and read nothing.
+# - Every "pass" row names perf_simple_test's time in its summary. On Arm, CONFIG_DEBUG_FRAME made
+#   uncached unwinding slower under emulation; r11's run 49980225709 timed it on real Arm at
+#   4.8 s to 6.5 s.
+# - The rows with xz 5.8.5 read it from the fork's newest xz draft, xz-5.8.5-r7 (6c2173f8), which
+#   uses rules_cc_autoconf too (0.28.0), so the graph holds two modules that render config.h by
+#   checks. The fault row keeps xz-5.8.5-r4 (d4405647), whose fault it was written for.
+#
+# This branch, ci-probe/libunwind-1.8.3.bcr.1-r11, is one commit on the fork's
+# libunwind-1.8.3.bcr.1-r11 head (43317b9b): ten commits on the registry's main at 5fa67024, the
+# r9 head's nine (its first eight unchanged; the ninth, 155ee34a, formats the overlay's BUILD.bazel
+# with buildifier 10.3.0) and one that adds a clang layering_check task to the presubmit and gives
+# async_sig_test the :config_h it includes. That task is not run as such here: every "pass" row
+# already compiles a consumer with clang and layering_check, as below. The test count is unchanged.
+# It carries the probe of ci-probe/libunwind-1.8.3.bcr.1-r9 (18ccb867) whole, so ten commits where
+# the text below counts seven: only the libunwind pin, its module branch, this branch's name and
+# the lines that name them change. The xz rows still read xz 5.8.5 from the fork's xz-5.8.5-r4
+# (d4405647), as at r9: its library is the one the fork's xz-5.8.5-r6 has (bar buildifier's order
+# of implementation_deps). Every row, check and expectation is as below.
+#
+# This branch, ci-probe/libunwind-1.8.3.bcr.1-r9, is one commit on the fork's
+# libunwind-1.8.3.bcr.1-r9 head (96418af4): the r7 head (5114b926) plus two commits, Bazel 9 in
+# the presubmit's list (r8, a290e528) and buildifier's formatting of the overlay's BUILD.bazel with
+# its hash in source.json. It carries the probe of ci-probe/libunwind-1.8.3.bcr.1-r7 (33211470)
+# whole, so nine commits where the text below counts seven: only the pins, the module branches,
+# this branch's name and the lines that name them change, the xz rows' to the fork's xz-5.8.5-r4
+# (d4405647), xz-5.8.5-r3 plus its buildifier commit. Every row, check and expectation is as below.
+#
+# A CI probe, not a module draft. It checks libunwind 1.8.3.bcr.1 as the fork's
+# libunwind-1.8.3.bcr.1-r12 branch has it (the commit pinned below: libunwind@1.8.3.bcr.1 on the
+# registry's main at 50bdde90, in seven commits: libunwind's own config.h; then that config.h moved
+# to the overlay's root, with a patch so that every source includes it as "config.h", and
+# HAVE_SYS_PTRACE_H defined for the ptrace library; then plt_test built on aarch64 and two aarch64
+# tests left manual; then libunwind's own _Unwind_* functions left out, as configure does on
+# aarch64, arm and x86; then mem_validate_test built without UNW_LOCAL_ONLY, as upstream builds
+# it; then the headers' version set to 1.8.3, as upstream's configure.ac defines it; then
+# libunwind's default unw_is_plt_entry built on arm alone, as upstream's master does since 16836f74)
+# on GitHub's runners. It holds every row of the r2 probe (037aae0a) and of
+# its Bazel 8 rows (86c8e56f) but one, cpptrace's 9.3.3 user row (see "users" below). Those runs
+# found the two faults that the second commit fixes: clang's layering_check finding xz's config.h
+# on the default graph, and PTRACE_GETREGSET undeclared on Arm. Only Linux has rows:
+# libunwind's overlay supports aarch64, arm and x86_64 on Linux alone, and its presubmit lists only
+# Linux platforms (debian11, ubuntu2004, ubuntu2204, ubuntu2404), so the aim's macOS, Windows and
+# MinGW-w64 rows don't apply.
+#
+# - "probe", one row per CPU, Bazel and xz: a fresh consumer that reads the pinned registry over
+#   HTTPS ahead of the public one asks for libunwind 1.8.3.bcr.1 (and, on the xz rows, for xz 5.8.5
+#   from the fork's xz-5.8.5-r4 draft); its graph is checked; then the presubmit's task: build its
+#   four targets and test @libunwind//..., whose summary must be the one for this commit: on x86_64
+#   "Executed 24 out of 25 tests: 24 tests pass and 1 was skipped." (the one skipped is plt_test,
+#   which is aarch64-only), and on Arm "Executed 23 out of 25 tests: 23 tests pass and 2 were
+#   skipped." (the two skipped are x86_64-only; every other test must pass, mem_validate_test
+#   included, which crashed on every Arm row of the r4 probe and which the fifth commit builds as
+#   upstream does). Each test's own log (test.log and test.xml) goes into the row's artifact,
+#   whether the step passes or fails. Then a check that libunwind's (and xz's) registry files came
+#   from the pinned commits, and the consumer's own test, which unwinds its own stack through
+#   @libunwind and prints the version that libunwind's headers name, which must be 1.8.3 (the
+#   sixth commit; before it they said 1.8.1), with GCC and then with clang and layering_check.
+#   Rows: x86_64 and Arm on the floor 7.2.1, 9.3.3 and Bazel 10's newest release candidate
+#   10.0.0rc4; with xz 5.8.5 on its floor 7.4.0, 9.3.3 and 10.0.0rc4 on x86_64 and 9.3.3 on Arm.
+#   The rows without xz 5.8.5 resolve xz 5.4.5.bcr.8, which exports a config.h of its own: their
+#   layering_check step is the check that libunwind compiles against its own.
+# - More "probe" rows back the presubmit's own claims, which are 7.x, 8.x and rolling on debian11,
+#   ubuntu2004, ubuntu2204 and ubuntu2404: 8.x as 8.9.0, the newest Bazel 8 release on 2026-12-13,
+#   on x86_64 (ubuntu2404) and Arm; 7.x and rolling as the registry's CI resolves them on that day,
+#   7.7.3 and 11.0.0-pre.20261206.2, on x86_64 (ubuntu2404); and the older platforms, each on 7.2.1,
+#   8.9.0 and 9.3.3: ubuntu2204 on GitHub's ubuntu-22.04 image, and debian11 and ubuntu2004, which
+#   GitHub has no image of, in the release's official image (debian:11 and ubuntu:20.04, pinned by
+#   digest) as the job's container on ubuntu-24.04, so with that release's C library, GCC, clang and
+#   binutils but the host's kernel. There a first step installs what GitHub's images bring and these
+#   steps use (git, curl, Python, GCC, clang, binutils), as root, since a container has no sudo. On
+#   debian11 it reads Debian's archive server, where Debian 11 now lives. All these rows are x86_64
+#   but the one Arm row, so each must print the x86_64 test summary.
+# - The 9.3.3 x86_64 row without xz 5.8.5 also links the tests with GNU ld from static archives
+#   and checks from each binary that GNU ld linked it. Its summary must
+#   be the x86_64 one: cxx_exceptions_test, which crashed there before the fourth commit, passes.
+#   That run's test logs go into the artifact too.
+# - The 9.3.3 Arm row without xz 5.8.5 also links the tests from static archives (--dynamic_mode=off;
+#   cc_binary links that way by default), and reads plt_test's unw_is_plt_entry back from its binary:
+#   it must be aarch64's own, "T _Uaarch64_is_plt_entry". Before the seventh commit the archive held
+#   libunwind's weak default, which always says no, ahead of it; plt_test calls only unw_is_plt_entry,
+#   got the default ("W"), and failed (Exit 255). Its summary must be the Arm one; its test logs go
+#   into the artifact too.
+# - One "fault" row shows what the first commit is for: the registry's libunwind 1.8.3 with xz 5.8.5
+#   must fail to compile src/mi/init.c at PACKAGE_STRING, and the same consumer without xz 5.8.5
+#   must build.
+# - "users": each registry module that depends on libunwind, at its newest version, built against
+#   libunwind 1.8.3.bcr.1 (a root module that adds bazel_dep on it) on Linux x86_64, at a Bazel that
+#   its own presubmit names and that can build its own graph, with the targets of its presubmit that
+#   reach libunwind and its presubmit's flags: cpptrace 1.0.4.bcr.1 (asks for 1.8.1) on 8.9.0,
+#   folly 2026.08.31.00 and jemalloc 5.4.0 (both ask for 1.8.3; jemalloc reaches libunwind only
+#   with its profiler set to libunwind) on 9.3.3 and 8.9.0. A row that fails runs again with the
+#   user's own libunwind, and stays red either way.
+#
+# Every job fetches both branches from the fork by name: this one (its head must be this run's
+# commit) and libunwind-1.8.3.bcr.1-r12, whose head must be the pinned commit; the xz rows also fetch
+# their xz branch (xz-5.8.5-r7, or xz-5.8.5-r4 on the fault row), whose head must be its pinned commit. This branch must sit on the libunwind pin and
+# change nothing since it but this workflow. It runs only on a push to a branch named
+# ci-probe/libunwind-1.8.3.bcr.1-r12*, uses no secret, and its token can only read. Its one action
+# from outside is GitHub's own upload-artifact, pinned by commit.
+name: libunwind 1.8.3.bcr.1 probe at libunwind-1.8.3.bcr.1-r12 (Linux x86_64 and Arm, ubuntu2204, ubuntu2004, debian11; Bazel 7.3.2 floor, 7.4.0, 7.7.3, 8.9.0, 9.3.3, 10.0.0rc4, rolling; xz 5.8.5; ptrace; users)
+
+on:
+  push:
+    branches:
+      - "ci-probe/libunwind-1.8.3.bcr.1-r12*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libunwind-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The registry tree under test: the fork's libunwind-1.8.3.bcr.1-r12 branch head, pinned.
+  LIBUNWIND_MODULE_BRANCH: libunwind-1.8.3.bcr.1-r12
+  LIBUNWIND_REGISTRY_COMMIT: 3764a6dc66a001cdbbdefb05d22fe7db172bc4ef
+  # The xz draft each xz row reads xz 5.8.5 from is the row's own (xz_branch, xz_commit): the
+  # fork's xz-5.8.5-r7 head on the "pass" rows, xz-5.8.5-r4 on the fault row.
+  # The presubmit's build targets and test targets.
+  LIBUNWIND_TARGETS: "@libunwind//:libunwind @libunwind//:libunwind_coredump @libunwind//:libunwind_ptrace @libunwind//:libunwind_setjmp"
+  LIBUNWIND_TESTS: "@libunwind//..."
+  # Bazelisk for the Linux Arm rows, whose image brings none: always this release, checked by SHA-256.
+  BAZELISK_VERSION: v1.28.1
+  BAZELISK_SHA256_LINUX_ARM64: 8ded44b58a0d9425a4178af26cf17693feac3b87bdcfef0a2a0898fcd1afc9f2
+  BAZELISK_SHA256_LINUX_AMD64: 22e7d3a188699982f661cf4687137ee52d1f24fec1ec893d91a6c4d791a75de8
+
+jobs:
+  probe:
+    name: ${{ matrix.os }}, Bazel ${{ matrix.bazel }}, libunwind ${{ matrix.libunwind }}${{ matrix.xz && format(', xz {0}', matrix.xz) || '' }}${{ matrix.gnu_ld && ', GNU ld' || '' }}${{ matrix.static && ', static' || '' }}${{ matrix.expect == 'fault' && ' (fault)' || '' }}${{ matrix.expect == 'floor' && ' (below the floor)' || '' }}
+    runs-on: ${{ matrix.runner }}
+    # Only the debian11 and ubuntu2004 rows have a container; an empty one runs on the runner.
+    container: ${{ matrix.container || '' }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # Bazel 10's newest release candidate when this was written: 10.0.0rc4 (bazelbuild/bazel's
+        # tags stopped there on 2026-12-13). want: the test summary the row must print. On x86_64 it
+        # was measured for this commit at 7.2.1, 7.4.0 and 9.3.3 on Ubuntu 24.04. On Arm the count is
+        # what the same tests gave for this commit cross-built for aarch64 and run under qemu-aarch64
+        # at 7.2.1 and 9.3.3: 25 tests, the two x86_64-only ones skipped, every other one passing,
+        # mem_validate_test included (on the r4 commit it crashed on all five Arm rows of run
+        # 49191837697). A test that fails here leaves the row red, names itself in the summary, and
+        # leaves its own log in the artifact. static: the Arm row that also links the tests from static
+        # archives (see the header).
+        include:
+          - { os: linux_x86_64, runner: ubuntu-24.04, bazel: "7.4.0", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, static: false, want: "Executed 24 out of 25 tests: 24 tests pass and 1 was skipped." }
+          - { os: linux_x86_64, runner: ubuntu-24.04, bazel: "9.3.3", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: true, static: false, want: "Executed 24 out of 25 tests: 24 tests pass and 1 was skipped." }
+          - { os: linux_x86_64, runner: ubuntu-24.04, bazel: "10.0.0rc4", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, static: false, want: "Executed 24 out of 25 tests: 24 tests pass and 1 was skipped." }
+          - { os: linux_arm64, runner: ubuntu-24.04-arm, bazel: "7.4.0", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, static: false, want: "Executed 23 out of 25 tests: 23 tests pass and 2 were skipped." }
+          - { os: linux_arm64, runner: ubuntu-24.04-arm, bazel: "9.3.3", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, static: true, want: "Executed 23 out of 25 tests: 23 tests pass and 2 were skipped." }
+          - { os: linux_arm64, runner: ubuntu-24.04-arm, bazel: "10.0.0rc4", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, static: false, want: "Executed 23 out of 25 tests: 23 tests pass and 2 were skipped." }
+          # With xz 5.8.5, whose floor is 7.4.0.
+          - { os: linux_x86_64, runner: ubuntu-24.04, bazel: "7.4.0", libunwind: "1.8.3.bcr.1", xz: "5.8.5", xz_branch: xz-5.8.5-r7, xz_commit: 6c2173f8a6a3621957c63aef8948498b41771ada, expect: pass, gnu_ld: false, static: false, want: "Executed 24 out of 25 tests: 24 tests pass and 1 was skipped." }
+          - { os: linux_x86_64, runner: ubuntu-24.04, bazel: "9.3.3", libunwind: "1.8.3.bcr.1", xz: "5.8.5", xz_branch: xz-5.8.5-r7, xz_commit: 6c2173f8a6a3621957c63aef8948498b41771ada, expect: pass, gnu_ld: false, static: false, want: "Executed 24 out of 25 tests: 24 tests pass and 1 was skipped." }
+          - { os: linux_x86_64, runner: ubuntu-24.04, bazel: "10.0.0rc4", libunwind: "1.8.3.bcr.1", xz: "5.8.5", xz_branch: xz-5.8.5-r7, xz_commit: 6c2173f8a6a3621957c63aef8948498b41771ada, expect: pass, gnu_ld: false, static: false, want: "Executed 24 out of 25 tests: 24 tests pass and 1 was skipped." }
+          - { os: linux_arm64, runner: ubuntu-24.04-arm, bazel: "9.3.3", libunwind: "1.8.3.bcr.1", xz: "5.8.5", xz_branch: xz-5.8.5-r7, xz_commit: 6c2173f8a6a3621957c63aef8948498b41771ada, expect: pass, gnu_ld: false, static: false, want: "Executed 23 out of 25 tests: 23 tests pass and 2 were skipped." }
+          # Below the floor: Bazel 7.3.2, the newest 7.3, must refuse the module, and with the check
+          # off must fail to load rules_cc_autoconf (attr.string_keyed_label_dict, Bazel 7.4.0).
+          - { os: linux_x86_64, runner: ubuntu-24.04, bazel: "7.3.2", libunwind: "1.8.3.bcr.1", xz: "", expect: floor, gnu_ld: false, static: false, want: "" }
+          # The fault the fix is for: the registry's libunwind 1.8.3 with xz 5.8.5.
+          - { os: linux_x86_64, runner: ubuntu-24.04, bazel: "9.3.3", libunwind: "1.8.3", xz: "5.8.5", xz_branch: xz-5.8.5-r4, xz_commit: d44056477043d86c12289b43b1f82b86783003c6, expect: fault, gnu_ld: false, static: false, want: "" }
+          # The presubmit's 8.x: 8.9.0, the newest Bazel 8 release on 2026-12-13.
+          - { os: linux_x86_64, runner: ubuntu-24.04, bazel: "8.9.0", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, static: false, want: "Executed 24 out of 25 tests: 24 tests pass and 1 was skipped." }
+          - { os: linux_arm64, runner: ubuntu-24.04-arm, bazel: "8.9.0", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, static: false, want: "Executed 23 out of 25 tests: 23 tests pass and 2 were skipped." }
+          # The presubmit's 7.x and rolling as the registry's CI resolves them on 2026-12-13.
+          - { os: linux_x86_64, runner: ubuntu-24.04, bazel: "7.7.3", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, static: false, want: "Executed 24 out of 25 tests: 24 tests pass and 1 was skipped." }
+          - { os: linux_x86_64, runner: ubuntu-24.04, bazel: "11.0.0-pre.20261206.2", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, static: false, want: "Executed 24 out of 25 tests: 24 tests pass and 1 was skipped." }
+          # The presubmit's older platforms (all x86_64): ubuntu2204 on GitHub's image; debian11 and
+          # ubuntu2004, which GitHub has no image of, in the release's official image.
+          - { os: ubuntu2204, runner: ubuntu-22.04, bazel: "7.4.0", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, static: false, want: "Executed 24 out of 25 tests: 24 tests pass and 1 was skipped." }
+          - { os: ubuntu2204, runner: ubuntu-22.04, bazel: "8.9.0", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, static: false, want: "Executed 24 out of 25 tests: 24 tests pass and 1 was skipped." }
+          - { os: ubuntu2204, runner: ubuntu-22.04, bazel: "9.3.3", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, static: false, want: "Executed 24 out of 25 tests: 24 tests pass and 1 was skipped." }
+          - { os: debian11, runner: ubuntu-24.04, container: "debian:11@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9", bazel: "7.4.0", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, static: false, want: "Executed 24 out of 25 tests: 24 tests pass and 1 was skipped." }
+          - { os: debian11, runner: ubuntu-24.04, container: "debian:11@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9", bazel: "8.9.0", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, static: false, want: "Executed 24 out of 25 tests: 24 tests pass and 1 was skipped." }
+          - { os: debian11, runner: ubuntu-24.04, container: "debian:11@sha256:6f519a81440354a85eb592c5f32109ab80605f6b892455983a6f618bf87fabe9", bazel: "9.3.3", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, static: false, want: "Executed 24 out of 25 tests: 24 tests pass and 1 was skipped." }
+          - { os: ubuntu2004, runner: ubuntu-24.04, container: "ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214", bazel: "7.4.0", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, static: false, want: "Executed 24 out of 25 tests: 24 tests pass and 1 was skipped." }
+          - { os: ubuntu2004, runner: ubuntu-24.04, container: "ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214", bazel: "8.9.0", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, static: false, want: "Executed 24 out of 25 tests: 24 tests pass and 1 was skipped." }
+          - { os: ubuntu2004, runner: ubuntu-24.04, container: "ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214", bazel: "9.3.3", libunwind: "1.8.3.bcr.1", xz: "", expect: pass, gnu_ld: false, static: false, want: "Executed 24 out of 25 tests: 24 tests pass and 1 was skipped." }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      LIBUNWIND: ${{ matrix.libunwind }}
+      XZ: ${{ matrix.xz }}
+      XZ_MODULE_BRANCH: ${{ matrix.xz_branch }}
+      XZ_REGISTRY_COMMIT: ${{ matrix.xz_commit }}
+      EXPECT: ${{ matrix.expect }}
+      WANT: ${{ matrix.want }}
+    steps:
+      - name: Prepare the container (debian11 and ubuntu2004 rows)
+        if: ${{ matrix.container }}
+        run: |
+          # The release's own packages for what GitHub's images bring and these steps use, installed
+          # as root: a container has no sudo.
+          export DEBIAN_FRONTEND=noninteractive
+          if [ "$(. /etc/os-release && echo "${VERSION_CODENAME:-}")" = bullseye ]; then
+            # Debian 11 has left deb.debian.org's package pools for archive.debian.org (on
+            # 2026-12-13 every bullseye-security package there answered 404), so read the archive.
+            # Its Release files are signed by the bullseye keys the image already trusts.
+            for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do
+              [ -f "$f" ] || continue
+              sed -i -e 's#http://deb\.debian\.org/#http://archive.debian.org/#g' \
+                -e 's#http://security\.debian\.org/#http://archive.debian.org/#g' "$f"
+              grep -vE '^[[:space:]]*(#|$)' "$f" || true
+            done
+          fi
+          apt-get update -q
+          apt-get install -y -q --no-install-recommends ca-certificates curl git python3 gcc g++ clang binutils libc6-dev tar gzip xz-utils unzip zip file
+          echo "Container ${{ matrix.container }}: $(. /etc/os-release && echo "$PRETTY_NAME"), Debian base $(cat /etc/debian_version)"
+          echo "- Container: \`${{ matrix.container }}\`, $(. /etc/os-release && echo "$PRETTY_NAME")" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fetch this branch and the module branches by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 12 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBUNWIND_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$LIBUNWIND_MODULE_BRANCH: $MOD (pinned: $LIBUNWIND_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$LIBUNWIND_REGISTRY_COMMIT" ] || { echo "::error::$LIBUNWIND_MODULE_BRANCH is at $MOD, not the pinned $LIBUNWIND_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$LIBUNWIND_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $LIBUNWIND_REGISTRY_COMMIT (within 12 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$LIBUNWIND_REGISTRY_COMMIT" "$THIS" | grep -vE '^\.github/workflows/libunwind-probe\.yml$' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          if [ -n "$XZ" ]; then
+            git -c core.autocrlf=false fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "+refs/heads/$XZ_MODULE_BRANCH:refs/probe/xz"
+            XM="$(git rev-parse refs/probe/xz)"
+            echo "$XZ_MODULE_BRANCH: $XM (pinned: $XZ_REGISTRY_COMMIT)"
+            [ "$XM" = "$XZ_REGISTRY_COMMIT" ] || { echo "::error::$XZ_MODULE_BRANCH is at $XM, not the pinned $XZ_REGISTRY_COMMIT"; exit 1; }
+          fi
+          W="$RUNNER_TEMP/w"
+          mkdir -p "$W/bin" "$W/consumer"
+          {
+            echo "W=$W"
+            echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LIBUNWIND_REGISTRY_COMMIT"
+            echo "XZ_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$XZ_REGISTRY_COMMIT"
+          } >> "$GITHUB_ENV"
+          echo "$W/bin" >> "$GITHUB_PATH"
+
+      - name: Record the toolchain and Bazel
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}; machine $(uname -m)"
+          GCC="$(gcc --version | sed -n 1p)"; LD="$(ld -v 2>&1 | sed -n 1p)"
+          CLANG="$(clang --version 2>/dev/null | sed -n 1p || true)"
+          echo "gcc: $GCC; ld: $LD; clang: ${CLANG:-none}"
+          if ! command -v bazelisk > /dev/null; then
+            # The Arm image brings no Bazelisk: this release, checked.
+            case "$(uname -m)" in
+              aarch64) A=linux-arm64; SUM="$BAZELISK_SHA256_LINUX_ARM64" ;;
+              x86_64) A=linux-amd64; SUM="$BAZELISK_SHA256_LINUX_AMD64" ;;
+              *) echo "::error::unknown machine $(uname -m)"; exit 1 ;;
+            esac
+            curl -fsSL --retry 3 -o "$W/bin/bazelisk" \
+              "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-$A"
+            GOT="$(sha256sum "$W/bin/bazelisk" | cut -d' ' -f1)"
+            [ "$GOT" = "$SUM" ] || { echo "::error::bazelisk-$A has SHA-256 $GOT, expected $SUM"; exit 1; }
+            chmod +x "$W/bin/bazelisk"
+            echo "Installed Bazelisk $BAZELISK_VERSION ($A)"
+          fi
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$RUNNER_TEMP/b" >> "$GITHUB_ENV"
+          {
+            echo "### libunwind $LIBUNWIND${XZ:+ with xz $XZ}, ${{ matrix.os }}, Bazel $BL ($EXPECT)"
+            echo "- Registry: \`$LIBUNWIND_REGISTRY_COMMIT\`${XZ:+, then \`$XZ_REGISTRY_COMMIT\` for xz}, then the public one; runner image ${ImageOS:-?} ${ImageVersion:-?}"
+            echo "- $GCC; $LD; clang: ${CLANG:-none}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: A fresh consumer, and its module graph
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          {
+            echo 'module(name = "libunwind_probe_consumer")'
+            echo
+            echo "bazel_dep(name = \"libunwind\", version = \"$LIBUNWIND\")"
+            if [ -n "$XZ" ]; then echo "bazel_dep(name = \"xz\", version = \"$XZ\")"; fi
+            echo 'bazel_dep(name = "rules_cc", version = "0.1.1")'
+          } > MODULE.bazel
+          # The consumer's own test: it unwinds its own stack through @libunwind, as a user would,
+          # and prints the version libunwind's headers name (the consumer step checks it).
+          cat > BUILD.bazel <<'EOF'
+          load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+          cc_test(
+              name = "unwind_self",
+              srcs = ["unwind_self.c"],
+              deps = ["@libunwind"],
+          )
+
+          cc_test(
+              name = "ptrace_read",
+              srcs = ["ptrace_read.c"],
+              deps = ["@libunwind//:libunwind_ptrace"],
+          )
+          EOF
+          cat > unwind_self.c <<'EOF'
+          #define UNW_LOCAL_ONLY
+          #include <libunwind.h>
+          #include <stdio.h>
+
+          static int depth(void) {
+            unw_context_t context;
+            unw_cursor_t cursor;
+            int frames = 0;
+            if (unw_getcontext(&context) != 0) return -1;
+            if (unw_init_local(&cursor, &context) != 0) return -2;
+            while (unw_step(&cursor) > 0 && frames < 64) frames++;
+            return frames;
+          }
+
+          int main(void) {
+            int frames = depth();
+            printf("libunwind headers say %d.%d.%d; unwound %d frame(s)\n", UNW_VERSION_MAJOR,
+                   UNW_VERSION_MINOR, UNW_VERSION_EXTRA, frames);
+            return frames > 0 ? 0 : 1;
+          }
+          EOF
+          # The ptrace reproducer from the r12 commit's message: _UPT_access_mem must read one word
+          # of a traced, stopped child. Built with HAVE_TTRACE (r11), it returned 0 and read nothing.
+          cat > ptrace_read.c <<'EOF'
+          #include <libunwind-ptrace.h>
+          #include <signal.h>
+          #include <stdio.h>
+          #include <sys/ptrace.h>
+          #include <sys/wait.h>
+          #include <unistd.h>
+
+          static volatile unw_word_t marker = (unw_word_t) 0x1122334455667788ULL;
+
+          int main(void) {
+            pid_t pid = fork();
+            if (pid == 0) {
+              ptrace(PTRACE_TRACEME, 0, 0, 0);
+              raise(SIGSTOP);
+              _exit(0);
+            }
+            int status;
+            waitpid(pid, &status, 0);
+            void *ui = _UPT_create(pid);
+            unw_word_t val = (unw_word_t) 0xdeadbeef;
+            int ret = _UPT_access_mem(NULL, (unw_word_t) &marker, &val, 0, ui);
+            _UPT_destroy(ui);
+            kill(pid, SIGKILL);
+            waitpid(pid, &status, 0);
+            printf("_UPT_access_mem returned %d, read 0x%llx, child's word 0x%llx\n",
+                   ret, (unsigned long long) val, (unsigned long long) marker);
+            return (ret == 0 && val == marker) ? 0 : 1;
+          }
+          EOF
+          {
+            echo "common --registry=$PIN_REGISTRY"
+            if [ -n "$XZ" ]; then echo "common --registry=$XZ_REGISTRY"; fi
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            # Below the floor, the row's second check needs the module past its bazel_compatibility.
+            if [ "$EXPECT" = floor ]; then echo "common --check_bazel_compatibility=off"; fi
+            echo "build --verbose_failures"
+          } > .bazelrc
+          cat MODULE.bazel .bazelrc
+          $BZL mod graph > "$W/graph.txt"
+          G="$(grep -oE '(libunwind|xz|zlib|rules_cc|platforms|bazel_skylib)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' ')"
+          echo "$G"
+          echo "- Graph: $G" >> "$GITHUB_STEP_SUMMARY"
+          WXZ="${XZ:-5.4.5.bcr.8}"
+          for want in "libunwind@$LIBUNWIND" "xz@$WXZ"; do
+            echo " $G" | grep -qF " $want " || { echo "::error::the graph does not resolve $want"; exit 1; }
+          done
+
+      - name: Presubmit verify_targets (build its four targets, test @libunwind//...)
+        if: env.EXPECT == 'pass'
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          # keep_test_logs DIR LOG [FLAGS...]: copy each test's test.log and test.xml into DIR for the
+          # artifact, and name in the summary the log of each test that LOG reports as failed.
+          keep_test_logs() {
+            local d="$1" log="$2" tl f
+            shift 2
+            tl="$($BZL info "$@" bazel-testlogs 2>/dev/null || true)"
+            if [ -z "$tl" ] || [ ! -d "$tl" ]; then echo "- test logs: none found" >> "$GITHUB_STEP_SUMMARY"; return 0; fi
+            mkdir -p "$d"
+            (cd "$tl" && find -L . \( -name test.log -o -name test.xml \) -print0 | xargs -0 -r cp --parents -t "$d") || true
+            echo "- $(find "$d" -name test.log | wc -l) test logs kept in the artifact, under $(basename "$d")/" >> "$GITHUB_STEP_SUMMARY"
+            for f in $({ grep -oE '^(FAIL|TIMEOUT): @*[^ ]+' "$log" || true; } | sed -E 's/^[A-Z]+: @*//' | sort -u); do
+              f="external/${f%%//*}/${f#*//:}/test.log"
+              if [ -f "$d/$f" ]; then echo "  - failed: $(basename "$d")/$f" >> "$GITHUB_STEP_SUMMARY"; fi
+            done
+          }
+          # The targets are words to split.
+          # shellcheck disable=SC2086
+          $BZL build -- $LIBUNWIND_TARGETS
+          rc=0
+          # shellcheck disable=SC2086
+          $BZL test --test_output=errors -- $LIBUNWIND_TESTS 2>&1 | tee "$W/test.txt" || rc=$?
+          GOT="$({ grep -E '^Executed .* tests?' "$W/test.txt" || echo 'no test summary'; } | tail -1 | tr -d '\r')"
+          echo "- @libunwind//...: exit $rc; $GOT" >> "$GITHUB_STEP_SUMMARY"
+          # perf_simple_test's time (r11 on real Arm, run 49980225709: 4.8 s to 6.5 s).
+          PERF="$({ grep -oE 'perf_simple_test +[A-Z ]+ in [0-9.]+s' "$W/test.txt" || echo 'perf_simple_test: no time line'; } | tr -s ' ' | tail -1)"
+          echo "- $PERF" >> "$GITHUB_STEP_SUMMARY"
+          { grep -E ' (FAILED|TIMEOUT|NO STATUS|SKIPPED)( |$)' "$W/test.txt" || true; } | sed -n '1,20s/^/  - /p' >> "$GITHUB_STEP_SUMMARY"
+          keep_test_logs "$W/testlogs" "$W/test.txt"
+          [ "$rc" = 0 ] || exit 1
+          if [ -n "$WANT" ]; then
+            [ "$GOT" = "$WANT" ] || { echo "::error::expected \"$WANT\", got \"$GOT\""; exit 1; }
+          fi
+
+      - name: The fault, libunwind 1.8.3 with xz 5.8.5, and the same without xz 5.8.5
+        if: env.EXPECT == 'fault'
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          # shellcheck disable=SC2086
+          $BZL build --keep_going -- $LIBUNWIND_TARGETS > "$W/fault.txt" 2>&1 || rc=$?
+          tail -40 "$W/fault.txt"
+          HIT="$(grep -E "src/mi/init\.c:[0-9]+(:[0-9]+)?: error: expected .*before [^A-Za-z_ ]*PACKAGE_STRING" "$W/fault.txt" | sed -n 1p || true)"
+          echo "- with xz $XZ: build exit $rc; ${HIT:-the expected error NOT seen}" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" != 0 ] || { echo "::error::libunwind $LIBUNWIND with xz $XZ built: the fault is gone"; exit 1; }
+          [ -n "$HIT" ] || { echo "::error::libunwind $LIBUNWIND with xz $XZ failed, but not at PACKAGE_STRING in src/mi/init.c"; exit 1; }
+          # The control: the same consumer, its xz left to the graph (5.4.5.bcr.8).
+          sed -i '/^bazel_dep(name = "xz"/d' MODULE.bazel
+          rm -f MODULE.bazel.lock
+          crc=0
+          # shellcheck disable=SC2086
+          $BZL build -- $LIBUNWIND_TARGETS > "$W/control.txt" 2>&1 || crc=$?
+          tail -5 "$W/control.txt"
+          echo "- control, xz from the graph: build exit $crc" >> "$GITHUB_STEP_SUMMARY"
+          [ "$crc" = 0 ] || { echo "::error::the control failed too: the fault is not xz 5.8.5's"; exit 1; }
+
+      - name: Below the floor, Bazel 7.3.2 refuses the module, and without that check fails to load
+        if: env.EXPECT == 'floor'
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          # First as a user meets it: the module's bazel_compatibility (>=7.4.0) must refuse 7.3.2.
+          rc=0
+          # shellcheck disable=SC2086
+          $BZL build --check_bazel_compatibility=error -- $LIBUNWIND_TARGETS > "$W/floor-compat.txt" 2>&1 || rc=$?
+          tail -20 "$W/floor-compat.txt"
+          # Bazel may name only the first module it refuses: any refusal passes, and the summary says
+          # whether libunwind's own was among those named.
+          HIT="$(grep -E 'not compatible with module "' "$W/floor-compat.txt" | sed -n 1p || true)"
+          OWN="$(grep -cE 'not compatible with module "libunwind@' "$W/floor-compat.txt" || true)"
+          echo "- bazel_compatibility: build exit $rc; ${HIT:-the expected refusal NOT seen}; libunwind's own named: $OWN" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" != 0 ] || { echo "::error::Bazel $USE_BAZEL_VERSION took libunwind $LIBUNWIND"; exit 1; }
+          [ -n "$HIT" ] || { echo "::error::Bazel $USE_BAZEL_VERSION failed, but not on a bazel_compatibility"; exit 1; }
+          # Then with the check off (the consumer's .bazelrc): loading must fail in rules_cc_autoconf.
+          rc=0
+          # shellcheck disable=SC2086
+          $BZL build -- $LIBUNWIND_TARGETS > "$W/floor-load.txt" 2>&1 || rc=$?
+          tail -20 "$W/floor-load.txt"
+          HIT="$(grep -E "'attr' value has no field or method 'string_keyed_label_dict'" "$W/floor-load.txt" | sed -n 1p || true)"
+          echo "- check off: build exit $rc; ${HIT:-the expected load error NOT seen}" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" != 0 ] || { echo "::error::Bazel $USE_BAZEL_VERSION built libunwind $LIBUNWIND: the floor could be lower"; exit 1; }
+          [ -n "$HIT" ] || { echo "::error::Bazel $USE_BAZEL_VERSION failed, but not on string_keyed_label_dict"; exit 1; }
+
+      - name: Check libunwind's (and xz's) registry files came from the pinned commits
+        if: env.EXPECT == 'pass'
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          # Each pair is a registry URL and an entry: every file of that entry that the lock file
+          # records as found must come from that registry, and its source.json among them (a
+          # registry that lacks the entry records "not found", which counts either way).
+          python3 -I - MODULE.bazel.lock "$PIN_REGISTRY/" "libunwind/$LIBUNWIND" ${XZ:+"$XZ_REGISTRY/" "xz/$XZ"} <<'PY'
+          import json, sys
+          hashes = json.load(open(sys.argv[1])).get("registryFileHashes", {})
+          bad = 0
+          args = sys.argv[2:]
+          for want, entry in zip(args[0::2], args[1::2]):
+              urls = sorted(u for u, v in hashes.items() if v and v != "not found" and "/modules/%s/" % entry in u)
+              wrong = [u for u in urls if not u.startswith(want)]
+              print("%s: %s" % (entry, ", ".join(urls) or "nothing found"))
+              if not any(u.endswith("/source.json") for u in urls) or wrong:
+                  print("FAIL: %s was not read from %s alone: %r" % (entry, want, wrong or "no source.json"))
+                  bad = 1
+              else:
+                  print("OK: %s, %d registry files, all from %s" % (entry, len(urls), want))
+          sys.exit(bad)
+          PY
+
+      - name: The consumer's own test, with GCC, then with clang and layering_check
+        if: env.EXPECT == 'pass'
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          $BZL test --test_output=all //:unwind_self 2>&1 | tee "$W/consumer.txt" || rc=$?
+          SAID="$(tr -d '\r' < "$W/consumer.txt" | grep -oE 'libunwind headers say .*' | sed -n 1p || true)"
+          echo "- consumer (GCC): exit $rc; ${SAID:-no line}" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] || exit 1
+          # The headers must name the version under test, as upstream's configure makes them do.
+          V="${LIBUNWIND%%.bcr.*}"
+          case "$SAID" in
+            "libunwind headers say $V;"*) ;;
+            *) echo "::error::expected the headers to say $V, got: ${SAID:-no line}"; exit 1 ;;
+          esac
+          command -v clang > /dev/null || { echo "::error::no clang on this image for layering_check"; exit 1; }
+          L=(--features=layering_check --repo_env=CC=clang)
+          lrc=0
+          $BZL test "${L[@]}" --test_output=errors //:unwind_self 2>&1 | tee "$W/layering.txt" || lrc=$?
+          $BZL aquery "${L[@]}" --output=text "mnemonic('CppCompile', //:unwind_self)" > "$W/layering-aquery.txt"
+          m=$(grep -c 'fmodules-strict-decluse' "$W/layering-aquery.txt" || true)
+          echo "- consumer with clang and layering_check: exit $lrc; the flag in $m compile(s)" >> "$GITHUB_STEP_SUMMARY"
+          [ "$lrc" = 0 ] || exit 1
+          [ "$m" -gt 0 ] || { echo "::error::layering_check was not applied to the consumer's compile"; exit 1; }
+
+      - name: The ptrace reproducer, _UPT_access_mem on a traced child
+        if: env.EXPECT == 'pass'
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          $BZL test --test_output=all //:ptrace_read 2>&1 | tee "$W/ptrace.txt" || rc=$?
+          SAID="$(tr -d '\r' < "$W/ptrace.txt" | grep -oE '_UPT_access_mem returned .*' | sed -n 1p || true)"
+          echo "- ptrace reproducer: exit $rc; ${SAID:-no line}" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] || exit 1
+          case "$SAID" in
+            "_UPT_access_mem returned 0, read 0x1122334455667788, child's word 0x1122334455667788") ;;
+            *) echo "::error::the traced child's word was not read: ${SAID:-no line}"; exit 1 ;;
+          esac
+
+      # The module's one GNU ld build: the tests linked by GNU ld (bfd),
+      # from static archives, with no start/end library trick; each binary is read back.
+      - name: The tests linked with GNU ld from static archives
+        if: matrix.gnu_ld
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          # keep_test_logs DIR LOG [FLAGS...]: copy each test's test.log and test.xml into DIR for the
+          # artifact, and name in the summary the log of each test that LOG reports as failed.
+          keep_test_logs() {
+            local d="$1" log="$2" tl f
+            shift 2
+            tl="$($BZL info "$@" bazel-testlogs 2>/dev/null || true)"
+            if [ -z "$tl" ] || [ ! -d "$tl" ]; then echo "- test logs: none found" >> "$GITHUB_STEP_SUMMARY"; return 0; fi
+            mkdir -p "$d"
+            (cd "$tl" && find -L . \( -name test.log -o -name test.xml \) -print0 | xargs -0 -r cp --parents -t "$d") || true
+            echo "- $(find "$d" -name test.log | wc -l) test logs kept in the artifact, under $(basename "$d")/" >> "$GITHUB_STEP_SUMMARY"
+            for f in $({ grep -oE '^(FAIL|TIMEOUT): @*[^ ]+' "$log" || true; } | sed -E 's/^[A-Z]+: @*//' | sort -u); do
+              f="external/${f%%//*}/${f#*//:}/test.log"
+              if [ -f "$d/$f" ]; then echo "  - failed: $(basename "$d")/$f" >> "$GITHUB_STEP_SUMMARY"; fi
+            done
+          }
+          F=(--linkopt=-fuse-ld=bfd --features=-supports_start_end_lib --dynamic_mode=off)
+          rc=0
+          # shellcheck disable=SC2086
+          $BZL test "${F[@]}" --test_output=errors -- $LIBUNWIND_TESTS 2>&1 | tee "$W/gnu-ld.txt" || rc=$?
+          GOT="$({ grep -E '^Executed .* tests?' "$W/gnu-ld.txt" || echo 'no test summary'; } | tail -1 | tr -d '\r')"
+          keep_test_logs "$W/testlogs-gnu-ld" "$W/gnu-ld.txt" "${F[@]}"
+          [ "$rc" = 0 ] || { echo "::error::GNU ld: exit $rc"; exit 1; }
+          ER="$($BZL info "${F[@]}" execution_root 2>/dev/null)"
+          $BZL cquery "${F[@]}" --output=files "kind('cc_test', $LIBUNWIND_TESTS)" 2>/dev/null > "$W/gnu-ld-bins.txt"
+          nb=0; bad=0
+          while read -r b; do
+            [ -n "$b" ] || continue
+            f="$ER/$b"
+            [ -f "$f" ] || continue
+            nb=$((nb + 1))
+            c="$(readelf -p .comment "$f" | grep -oE 'Linker: .*' || true)"
+            g="$(readelf -S -W "$f" | grep -c 'gnu.gold-version' || true)"
+            d="$(readelf -d "$f" | grep -E 'NEEDED.*(unwind|lzma|libz\.)' || true)"
+            echo "$b: ${c:-no Linker comment}; gold note: $g; NEEDED of the module's libraries: ${d:-none}" | tee -a "$W/gnu-ld-binaries.txt"
+            if [ -n "$c" ] || [ "$g" != 0 ] || [ -n "$d" ]; then bad=1; fi
+          done < "$W/gnu-ld-bins.txt"
+          echo "- GNU ld, static archives: $GOT; $nb binaries read; $([ $bad = 0 ] && echo 'every one GNU ld, static' || echo 'one NOT linked as asked')" >> "$GITHUB_STEP_SUMMARY"
+          [ "$GOT" = "$WANT" ] || { echo "::error::GNU ld: expected \"$WANT\", got \"$GOT\""; exit 1; }
+          [ "$nb" = 24 ] || { echo "::error::probe: read $nb test binaries, not 24"; exit 2; }
+          [ "$bad" = 0 ] || { echo "::error::a test binary was not linked by GNU ld from static archives"; exit 1; }
+
+      # The tests linked from static archives on Arm (the seventh commit): plt_test calls only
+      # unw_is_plt_entry, so its binary shows which definition a static link takes.
+      - name: The tests linked from static archives (Arm)
+        if: matrix.static
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          # keep_test_logs DIR LOG [FLAGS...]: copy each test's test.log and test.xml into DIR for the
+          # artifact, and name in the summary the log of each test that LOG reports as failed.
+          keep_test_logs() {
+            local d="$1" log="$2" tl f
+            shift 2
+            tl="$($BZL info "$@" bazel-testlogs 2>/dev/null || true)"
+            if [ -z "$tl" ] || [ ! -d "$tl" ]; then echo "- test logs: none found" >> "$GITHUB_STEP_SUMMARY"; return 0; fi
+            mkdir -p "$d"
+            (cd "$tl" && find -L . \( -name test.log -o -name test.xml \) -print0 | xargs -0 -r cp --parents -t "$d") || true
+            echo "- $(find "$d" -name test.log | wc -l) test logs kept in the artifact, under $(basename "$d")/" >> "$GITHUB_STEP_SUMMARY"
+            for f in $({ grep -oE '^(FAIL|TIMEOUT): @*[^ ]+' "$log" || true; } | sed -E 's/^[A-Z]+: @*//' | sort -u); do
+              f="external/${f%%//*}/${f#*//:}/test.log"
+              if [ -f "$d/$f" ]; then echo "  - failed: $(basename "$d")/$f" >> "$GITHUB_STEP_SUMMARY"; fi
+            done
+          }
+          F=(--dynamic_mode=off)
+          rc=0
+          # shellcheck disable=SC2086
+          $BZL test "${F[@]}" --test_output=errors -- $LIBUNWIND_TESTS 2>&1 | tee "$W/static.txt" || rc=$?
+          GOT="$({ grep -E '^Executed .* tests?' "$W/static.txt" || echo 'no test summary'; } | tail -1 | tr -d '\r')"
+          keep_test_logs "$W/testlogs-static" "$W/static.txt" "${F[@]}"
+          BIN="$($BZL info "${F[@]}" bazel-bin 2>/dev/null)"
+          P="$(find "$BIN"/external -maxdepth 2 -type f -path '*/libunwind*/plt_test' 2>/dev/null | sed -n 1p || true)"
+          S="$( { [ -n "$P" ] && nm "$P" | grep -E ' _Uaarch64_is_plt_entry$'; } || true)"
+          echo "- static archives: exit $rc; $GOT; plt_test's unw_is_plt_entry: ${S:-not found}" >> "$GITHUB_STEP_SUMMARY"
+          PERF="$({ grep -oE 'perf_simple_test +[A-Z ]+ in [0-9.]+s' "$W/static.txt" || echo 'perf_simple_test: no time line'; } | tr -s ' ' | tail -1)"
+          echo "  - static, $PERF" >> "$GITHUB_STEP_SUMMARY"
+          echo "${P:-no plt_test binary}: ${S:-no _Uaarch64_is_plt_entry}" | tee "$W/static-plt-symbol.txt"
+          [ "$rc" = 0 ] || { echo "::error::static archives: exit $rc"; exit 1; }
+          [ "$GOT" = "$WANT" ] || { echo "::error::static archives: expected \"$WANT\", got \"$GOT\""; exit 1; }
+          case "$S" in
+            *" T _Uaarch64_is_plt_entry") ;;
+            *) echo "::error::plt_test does not hold aarch64's own unw_is_plt_entry: ${S:-not found}"; exit 1 ;;
+          esac
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libunwind-probe-${{ matrix.os }}-${{ matrix.bazel }}-${{ matrix.libunwind }}${{ matrix.xz && format('-xz-{0}', matrix.xz) || '' }}
+          path: |
+            ${{ env.W }}/*.txt
+            ${{ env.W }}/testlogs/
+            ${{ env.W }}/testlogs-gnu-ld/
+            ${{ env.W }}/testlogs-static/
+          if-no-files-found: warn
+          retention-days: 30
+
+  users:
+    name: user ${{ matrix.user }} ${{ matrix.version }}, Bazel ${{ matrix.bazel }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each registry module whose newest version depends on libunwind, at that version, with the
+        # targets of its presubmit that reach libunwind on Linux and its presubmit's flags. folly's
+        # presubmit builds @folly//folly/...; these are the two of them that hold its libunwind code.
+        # jemalloc reaches libunwind only with its profiler set to libunwind. Each row runs at a Bazel
+        # that the user's presubmit names and that builds the user's own graph. cpptrace has no 9.3.3
+        # row: its presubmit names 8.x and rolling, and at 9.3.3 it fails on its own libunwind too,
+        # as libdwarf 2.2.0's gen_test_targets.bzl calls native.cc_test, which Bazel 9 removed (the
+        # r2 probe's runs 49173806754 and 49181089920). Its row is the 8.9.0 one below.
+        include:
+          - { user: folly, version: "2026.08.31.00", bazel: "9.3.3", targets: "@folly//folly/portability:libunwind @folly//folly/debugging/symbolizer:stack_trace", flags: "--incompatible_autoload_externally=+@rules_cc --cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
+          - { user: jemalloc, version: "5.4.0", bazel: "9.3.3", targets: "@jemalloc", flags: "--@jemalloc//settings/flags:enable_prof=libunwind" }
+          # Each again on 8.9.0, the newest Bazel 8 release on 2026-12-13: all three presubmits name 8.x.
+          - { user: cpptrace, version: "1.0.4.bcr.1", bazel: "8.9.0", targets: "@cpptrace//:cpptrace", flags: "" }
+          - { user: folly, version: "2026.08.31.00", bazel: "8.9.0", targets: "@folly//folly/portability:libunwind @folly//folly/debugging/symbolizer:stack_trace", flags: "--incompatible_autoload_externally=+@rules_cc --cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
+          - { user: jemalloc, version: "5.4.0", bazel: "8.9.0", targets: "@jemalloc", flags: "--@jemalloc//settings/flags:enable_prof=libunwind" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      USER_MODULE: ${{ matrix.user }}
+      USER_VERSION: ${{ matrix.version }}
+      USER_TARGETS: ${{ matrix.targets }}
+      USER_FLAGS: ${{ matrix.flags }}
+      LIBUNWIND: "1.8.3.bcr.1"
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 12 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBUNWIND_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$LIBUNWIND_REGISTRY_COMMIT" ] || { echo "::error::$LIBUNWIND_MODULE_BRANCH is at $MOD, not the pinned $LIBUNWIND_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$LIBUNWIND_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $LIBUNWIND_REGISTRY_COMMIT (within 12 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$LIBUNWIND_REGISTRY_COMMIT" "$THIS" | grep -vE '^\.github/workflows/libunwind-probe\.yml$' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          # The user's entry must still ask for a libunwind older than the draft, and its presubmit
+          # must still name the row's targets or their package.
+          E="modules/$USER_MODULE/$USER_VERSION"
+          grep -E 'bazel_dep\(name = "libunwind", version = "1\.8\.(1|3)"\)' "$E/MODULE.bazel" || { echo "::error::probe: $USER_MODULE $USER_VERSION no longer asks for libunwind 1.8.1 or 1.8.3"; exit 2; }
+          for t in $USER_TARGETS; do
+            # The package's first folder, if any: folly/portability:libunwind gives folly.
+            top="${t#@"$USER_MODULE"}"; top="${top#//}"; top="${top%%[:/]*}"
+            if grep -F -- "$t" "$E/presubmit.yml" > /dev/null; then echo "$t: one of the presubmit's targets"
+            elif [ -n "$top" ] && grep -F -- "@$USER_MODULE//$top/..." "$E/presubmit.yml" > /dev/null; then echo "$t: under the presubmit's @$USER_MODULE//$top/..."
+            else echo "::error::probe: $t is not under $E/presubmit.yml's targets"; exit 2; fi
+          done
+          W="$RUNNER_TEMP/w"
+          mkdir -p "$W/root"
+          {
+            echo "W=$W"
+            echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$LIBUNWIND_REGISTRY_COMMIT"
+          } >> "$GITHUB_ENV"
+
+      - name: Build the user against libunwind 1.8.3.bcr.1 (and, if that fails, on its own libunwind)
+        working-directory: ${{ env.W }}/root
+        run: |
+          command -v bazelisk > /dev/null || { echo "::error::bazelisk is not on this image"; exit 1; }
+          BZL="bazelisk --nosystem_rc --nohome_rc --output_user_root=$RUNNER_TEMP/b"
+          BL="$($BZL version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          {
+            echo "common --registry=$PIN_REGISTRY"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "build --verbose_failures"
+          } > .bazelrc
+          echo "### user $USER_MODULE $USER_VERSION against libunwind $LIBUNWIND, Bazel $BL" >> "$GITHUB_STEP_SUMMARY"
+          # attempt LABEL [libunwind version]: a root module asking for the user (and, if given, that
+          # libunwind), then the build of the row's targets with its flags.
+          attempt() {
+            {
+              echo 'module(name = "libunwind_probe_user")'
+              echo "bazel_dep(name = \"$USER_MODULE\", version = \"$USER_VERSION\")"
+              if [ -n "${2:-}" ]; then echo "bazel_dep(name = \"libunwind\", version = \"$2\")"; fi
+            } > MODULE.bazel
+            rm -f MODULE.bazel.lock
+            local rc=0
+            # The flags and targets are words to split.
+            # shellcheck disable=SC2086
+            $BZL build $USER_FLAGS -- $USER_TARGETS 2>&1 | tee "$W/user-$1.txt" || rc=$?
+            FETCHED="$(grep -oE 'modules/libunwind/[^/"]+/source\.json' MODULE.bazel.lock 2>/dev/null | sort -u | sed -E 's|^modules/([^/]+)/([^/]+)/.*$|\1@\2|' | tr '\n' ' ')"
+            echo "- $1: build exit $rc; libunwind fetched: ${FETCHED:-none read}" >> "$GITHUB_STEP_SUMMARY"
+            return "$rc"
+          }
+          rc=0
+          attempt "with libunwind $LIBUNWIND" "$LIBUNWIND" || rc=$?
+          if [ "$rc" = 0 ]; then
+            [ "$FETCHED" = "libunwind@$LIBUNWIND " ] || { echo "::error::libunwind fetched: '$FETCHED', not $LIBUNWIND alone"; exit 1; }
+            grep -qF "\"$PIN_REGISTRY/modules/libunwind/$LIBUNWIND/source.json\"" MODULE.bazel.lock || { echo "::error::libunwind $LIBUNWIND did not come from the pinned registry"; exit 1; }
+            exit 0
+          fi
+          echo "::error::$USER_MODULE $USER_VERSION failed against libunwind $LIBUNWIND (exit $rc); building it on its own libunwind"
+          crc=0
+          attempt "control, the user's own libunwind" || crc=$?
+          echo "- control: exit $crc (the row stays red)" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libunwind-probe-user-${{ matrix.user }}-${{ matrix.bazel }}
+          path: ${{ env.W }}/*.txt
+          if-no-files-found: warn
+          retention-days: 30
