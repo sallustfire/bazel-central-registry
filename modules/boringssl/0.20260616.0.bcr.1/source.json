@@ -6,6 +6,7 @@
     "patches": {
         "cxx17.patch": "sha256-vW982xbhPSAYZf9YLbKq5BMMQhjcneLMBe3UUkvwHVg=",
         "module_dot_bazel.patch": "sha256-AVN17YdHjtiL8+kP7RqZR3f/veKt9iW7n0YGdEe5+K0=",
-        "mingw_threads.patch": "sha256-BisX6JblsJmQd9LAqtlh7iKWIFhnOMkEUYsDi7mXf88="
+        "mingw_threads.patch": "sha256-BisX6JblsJmQd9LAqtlh7iKWIFhnOMkEUYsDi7mXf88=",
+        "mingw_c11.patch": "sha256-USJ18Q1eI8+llkGkoVcX3WUHq6Jyu2nDpAgzK6lX39I="
     }
 }
