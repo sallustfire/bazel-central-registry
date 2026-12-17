@@ -1,3 +1,8 @@
+# This branch, ci-probe/users-snappy-1.3.1-r3-rc4-mend, is one commit on
+# ci-probe/users-snappy-1.3.1-r3 (19763c86) that runs one row again: riegeli's registry pin on
+# Bazel 10.0.0rc4. There GCC wrote the explicit-constructor error with typographic quotes
+# (‘snappy::CompressionOptions’), which the pattern didn't take; it now takes either kind.
+#
 # This branch, ci-probe/users-snappy-1.3.1-r3, is one commit on ci-probe/snappy-1.3.1-r3-head
 # (4d7884cf) that changes only this file: it runs the source job and the registry users of snappy
 # 1.3.1 at the fork's snappy-1.3.1-r3 head (ca82c880), on Linux x86_64 alone, on 8.9.0, 9.3.3 and
@@ -78,12 +83,12 @@
 # commit and change nothing since it but the probe's own files (probe/snappy/ and this workflow).
 # It runs only on a push to a branch named ci-probe/snappy-1.3.1-r3-head*, uses no secret, and its token can
 # only read. Its one action from outside is GitHub's own upload-artifact, pinned by commit.
-name: snappy 1.3.1 users at snappy-1.3.1-r3 (Linux x86_64; Bazel 8.9.0, 9.3.3, 10.0.0rc4)
+name: "snappy 1.3.1 users at snappy-1.3.1-r3, rc4 mend (Linux x86_64, Bazel 10.0.0rc4)"
 
 on:
   push:
     branches:
-      - "ci-probe/users-snappy-1.3.1-r3*"
+      - "ci-probe/users-snappy-1.3.1-r3-rc4-mend*"
 
 permissions:
   contents: read
@@ -1230,30 +1235,7 @@ jobs:
         # roots do what that test module does, with that very file from the pinned registry.
         include:
           # Rows: see the header.
-          - { name: aos, user: aos, version: "1.0.0", bazel: "8.9.0", expect: pass, root_patch: "protobuf 35.1 modules/aos/1.0.0/overlay/test/protobuf_crate_dev_dependency.patch", targets: "@aos//aos/events/logging:snappy_encoder", tests: "@aos//aos/events/logging:snappy_encoder_test", flags: "--cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
-          - { name: apache_arrow, user: apache_arrow, version: "25.0.1", bazel: "8.9.0", expect: pass, targets: "@apache_arrow//:apache_arrow @apache_arrow//:parquet", tests: "", flags: "" }
-          - { name: folly, user: folly, version: "2026.08.31.00", bazel: "8.9.0", expect: pass, targets: "@folly//folly/compression:compression", tests: "", flags: "--incompatible_autoload_externally=+@rules_cc --cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
-          - { name: rocksdb, user: rocksdb, version: "11.14.0", bazel: "8.9.0", expect: pass, targets: "@rocksdb//:rocksdb", tests: "@rocksdb//:util_compression_test", flags: "" }
-          - { name: ffmpeg, user: ffmpeg, version: "9.0.1.beta.bcr.6", bazel: "8.9.0", expect: pass, targets: "@ffmpeg//:with_defaults/ffmpeg", tests: "", flags: "" }
-          - { name: ffmpeg HAP encoder (probe patch), user: ffmpeg, version: "9.0.1.beta.bcr.6", bazel: "8.9.0", expect: pass, hap: true, patch: ffmpeg-hap-snappy-c.patch, targets: "@ffmpeg//:with_defaults/ffmpeg", tests: "", flags: "--@ffmpeg//:enable_hap_encoder=True" }
-          - { name: riegeli registry pin, user: riegeli, version: "0.0.0-20261117-64d553d", bazel: "8.9.0", expect: explicit, targets: "@riegeli//riegeli/snappy/...", tests: "", flags: "--cxxopt=-std=c++17 --host_cxxopt=-std=c++17" }
-          - { name: riegeli upstream 0e157f7, user: riegeli, version: "", commit: 0e157f7ca34dc06902ff9f9dc2749437f7d18db3, presubmit_of: "0.0.0-20261117-64d553d", bazel: "8.9.0", expect: pass, targets: "@riegeli//riegeli/snappy/...", tests: "", flags: "--cxxopt=-std=c++17 --host_cxxopt=-std=c++17" }
-          - { name: aos, user: aos, version: "1.0.0", bazel: "9.3.3", expect: pass, root_patch: "protobuf 35.1 modules/aos/1.0.0/overlay/test/protobuf_crate_dev_dependency.patch", targets: "@aos//aos/events/logging:snappy_encoder", tests: "@aos//aos/events/logging:snappy_encoder_test", flags: "--cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
-          - { name: apache_arrow, user: apache_arrow, version: "25.0.1", bazel: "9.3.3", expect: pass, targets: "@apache_arrow//:apache_arrow @apache_arrow//:parquet", tests: "", flags: "" }
-          - { name: folly, user: folly, version: "2026.08.31.00", bazel: "9.3.3", expect: pass, targets: "@folly//folly/compression:compression", tests: "", flags: "--incompatible_autoload_externally=+@rules_cc --cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
-          - { name: rocksdb, user: rocksdb, version: "11.14.0", bazel: "9.3.3", expect: pass, targets: "@rocksdb//:rocksdb", tests: "@rocksdb//:util_compression_test", flags: "" }
-          - { name: ffmpeg, user: ffmpeg, version: "9.0.1.beta.bcr.6", bazel: "9.3.3", expect: pass, targets: "@ffmpeg//:with_defaults/ffmpeg", tests: "", flags: "" }
-          - { name: ffmpeg HAP encoder (probe patch), user: ffmpeg, version: "9.0.1.beta.bcr.6", bazel: "9.3.3", expect: pass, hap: true, patch: ffmpeg-hap-snappy-c.patch, targets: "@ffmpeg//:with_defaults/ffmpeg", tests: "", flags: "--@ffmpeg//:enable_hap_encoder=True" }
-          - { name: riegeli registry pin, user: riegeli, version: "0.0.0-20261117-64d553d", bazel: "9.3.3", expect: explicit, targets: "@riegeli//riegeli/snappy/...", tests: "", flags: "--cxxopt=-std=c++17 --host_cxxopt=-std=c++17" }
-          - { name: riegeli upstream 0e157f7, user: riegeli, version: "", commit: 0e157f7ca34dc06902ff9f9dc2749437f7d18db3, presubmit_of: "0.0.0-20261117-64d553d", bazel: "9.3.3", expect: pass, targets: "@riegeli//riegeli/snappy/...", tests: "", flags: "--cxxopt=-std=c++17 --host_cxxopt=-std=c++17" }
-          - { name: aos, user: aos, version: "1.0.0", bazel: "10.0.0rc4", expect: pass, root_patch: "protobuf 35.1 modules/aos/1.0.0/overlay/test/protobuf_crate_dev_dependency.patch", targets: "@aos//aos/events/logging:snappy_encoder", tests: "@aos//aos/events/logging:snappy_encoder_test", flags: "--cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
-          - { name: apache_arrow, user: apache_arrow, version: "25.0.1", bazel: "10.0.0rc4", expect: pass, targets: "@apache_arrow//:apache_arrow @apache_arrow//:parquet", tests: "", flags: "" }
-          - { name: folly, user: folly, version: "2026.08.31.00", bazel: "10.0.0rc4", expect: pass, targets: "@folly//folly/compression:compression", tests: "", flags: "--incompatible_autoload_externally=+@rules_cc --cxxopt=-std=c++20 --host_cxxopt=-std=c++20" }
-          - { name: rocksdb, user: rocksdb, version: "11.14.0", bazel: "10.0.0rc4", expect: pass, targets: "@rocksdb//:rocksdb", tests: "@rocksdb//:util_compression_test", flags: "" }
-          - { name: ffmpeg, user: ffmpeg, version: "9.0.1.beta.bcr.6", bazel: "10.0.0rc4", expect: pass, targets: "@ffmpeg//:with_defaults/ffmpeg", tests: "", flags: "" }
-          - { name: ffmpeg HAP encoder (probe patch), user: ffmpeg, version: "9.0.1.beta.bcr.6", bazel: "10.0.0rc4", expect: pass, hap: true, patch: ffmpeg-hap-snappy-c.patch, targets: "@ffmpeg//:with_defaults/ffmpeg", tests: "", flags: "--@ffmpeg//:enable_hap_encoder=True" }
           - { name: riegeli registry pin, user: riegeli, version: "0.0.0-20261117-64d553d", bazel: "10.0.0rc4", expect: explicit, targets: "@riegeli//riegeli/snappy/...", tests: "", flags: "--cxxopt=-std=c++17 --host_cxxopt=-std=c++17" }
-          - { name: riegeli upstream 0e157f7, user: riegeli, version: "", commit: 0e157f7ca34dc06902ff9f9dc2749437f7d18db3, presubmit_of: "0.0.0-20261117-64d553d", bazel: "10.0.0rc4", expect: pass, targets: "@riegeli//riegeli/snappy/...", tests: "", flags: "--cxxopt=-std=c++17 --host_cxxopt=-std=c++17" }
     defaults:
       run:
         shell: bash
@@ -1464,7 +1446,7 @@ jobs:
             $BZL test ${F[@]+"${F[@]}"} --test_output=errors --test_timeout=3600 "${X[@]}" 2>&1 | tee "$W/test.txt" || trc=$?
             echo "- tests ${X[*]}: exit $trc; $(tr -d '\r' < "$W/test.txt" | grep -oE 'Executed [0-9]+ out of [0-9]+ tests?: .*' | sed -n 1p)" >> "$GITHUB_STEP_SUMMARY"
           fi
-          EXPL_RE="(error: converting to '(const )?snappy::CompressionOptions' from initializer list would use explicit constructor|note: candidate function not viable: cannot convert initializer list argument to '(const )?(snappy::)?CompressionOptions')"
+          EXPL_RE="(error: converting to ['‘](const )?snappy::CompressionOptions['’] from initializer list would use explicit constructor|note: candidate function not viable: cannot convert initializer list argument to ['‘](const )?(snappy::)?CompressionOptions['’])"
           EXPL="$(tr -d '\r' < "$W/build.txt" | grep -oE "$EXPL_RE" | sort -u | sed -n 1,2p | cut -c1-200 | tr '\n' ';' | sed 's/;$//' || true)"
           if [ "$rc" = 0 ] && [ "$trc" = 0 ]; then
             # The draft's library is in what was built.
