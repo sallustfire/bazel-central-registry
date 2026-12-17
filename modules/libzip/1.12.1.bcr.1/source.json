@@ -12,7 +12,7 @@
         "verify_generated_code/BUILD.bazel": "sha256-4PK9QAT1bvGDe5ANPl8bH3HOs6V3cqxED1zwbxAkiXE=",
         "verify_generated_code/MODULE.bazel": "sha256-OsJJ7hNxAP6h/Y3UfBpnEn1Uvah/R6/4icNO5V+QAxI=",
         "verify_generated_code/cmake.bzl": "sha256-sK85VufXFhG0rDLwZ9a3Wlo0vRTPcQcXAg/uLYnwbvM=",
-        "verify_generated_code/regress/BUILD.bazel": "sha256-IG8YpMqPaEIu/Ccp41EB2Q71qqD1VXWU7W1cOsBjgnA=",
+        "verify_generated_code/regress/BUILD.bazel": "sha256-o0RHMLr/FazhAFz9irXou9dkQwdLGYHK19SqBeq+SeY=",
         "verify_generated_code/regress/case_list_test.py": "sha256-8xUOEOiqmSZEoORqcVwMVceGBbD8STnJo5VolG8Q1Vs=",
         "verify_generated_code/regress/cases.bzl": "sha256-FanTqGl4Mg+elC9Rr2UB8DayELUh3UPzB+oOeQEjw6g=",
         "verify_generated_code/regress/run_nihtest.py": "sha256-nmuYC/GwGqC0x7ePUhrJ5ml0C7E3FzTdRdqtPLuvK/g="
