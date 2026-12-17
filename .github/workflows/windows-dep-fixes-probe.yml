@@ -121,7 +121,7 @@ jobs:
         run: |
           git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
           cd "$RUNNER_TEMP/src"
-          git -c core.autocrlf=false fetch -q --depth 8 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+          git -c core.autocrlf=false fetch -q --depth 20 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBZIP_BRANCH:refs/probe/libzip" \
             "+refs/heads/$LIBXML2_BRANCH:refs/probe/libxml2" "+refs/heads/$BORINGSSL_BRANCH:refs/probe/boringssl"
           git -c core.autocrlf=false checkout -q refs/probe/this
