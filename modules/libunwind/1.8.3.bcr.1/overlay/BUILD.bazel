@@ -723,10 +723,13 @@ cc_test(
     ],
 )
 
+# It includes "config.h" when HAVE_CONFIG_H is defined, as upstream always
+# defines it for its tests, so it depends on libunwind's config.h.
 cc_test(
     name = "async_sig_test",
     srcs = ["tests/test-async-sig.c"],
     deps = [
+        ":config_h",
         ":unwind",
         ":unwind_test_helpers",
     ],

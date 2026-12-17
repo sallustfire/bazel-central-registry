@@ -16,3 +16,21 @@ tasks:
       - "@libunwind//:libunwind_setjmp"
     test_targets:
       - "@libunwind//..."
+  # A fresh clang with layering_check: every target here, the tests too, must
+  # depend on the target that declares each header it includes.
+  verify_targets_layering_check:
+    platform: ubuntu2404
+    bazel: ${{ bazel }}
+    environment:
+      CC: clang
+    build_flags:
+      - "--features=layering_check"
+    build_targets:
+      - "@libunwind//:libunwind"
+      - "@libunwind//:libunwind_coredump"
+      - "@libunwind//:libunwind_ptrace"
+      - "@libunwind//:libunwind_setjmp"
+    test_flags:
+      - "--features=layering_check"
+    test_targets:
+      - "@libunwind//..."
