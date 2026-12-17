@@ -1,3 +1,8 @@
+# This branch, ci-probe/users-libexpat-2.11.0-r5, is one commit on ci-probe/libexpat-2.11.0-r5
+# (5264adfc) that changes only this file: it runs the registry users of libexpat 2.11.0 at the fork's
+# libexpat-2.11.0-r5 head (25ff61ee), on Linux x86_64 alone, each on the floor 7.4.0, 9.3.3 and
+# 10.0.0rc4. Its probe, mingw and mingw_gcc jobs are off (if: false), so it starts no Windows or Mac job. Every check and expectation is the parent's, as described below.
+#
 # This branch, ci-probe/libexpat-2.11.0-r5, is one commit on the fork's libexpat-2.11.0-r5 head
 # (25ff61ee): libexpat@2.11.0 (e62e89ec) then upstream's xmlwf program, on the registry's main at
 # 5fa67024. Against libexpat-2.11.0-r3 (164f93c4), the last head this probe ran at, the entry brings
@@ -116,12 +121,12 @@
 # The branch runs only on a push to a branch named ci-probe/libexpat-2.11.0-r5*, uses no secret, and
 # its token can only read. Its one action from outside is GitHub's own upload-artifact, pinned by
 # commit, which keeps each row's action listing and the checks' output as a run artifact.
-name: libexpat 2.11.0 probe at libexpat-2.11.0-r5 (every row; Bazel 7.4.0, 8.9.0, 9.3.3, 10.0.0rc4; users)
+name: libexpat 2.11.0 users at libexpat-2.11.0-r5 (Linux x86_64; Bazel 7.4.0, 9.3.3, 10.0.0rc4)
 
 on:
   push:
     branches:
-      - "ci-probe/libexpat-2.11.0-r5*"
+      - "ci-probe/users-libexpat-2.11.0-r5*"
 
 permissions:
   contents: read
@@ -155,6 +160,7 @@ env:
 
 jobs:
   probe:
+    if: ${{ false }}  # users-only probe: this job is off
     name: ${{ matrix.os }}, Bazel ${{ matrix.bazel }}, ${{ matrix.mode }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -519,6 +525,7 @@ jobs:
           retention-days: 30
 
   mingw:
+    if: ${{ false }}  # users-only probe: this job is off
     name: windows MinGW-w64 (hermetic LLVM), Bazel ${{ matrix.bazel }}
     runs-on: windows-latest
     timeout-minutes: 120
@@ -766,6 +773,7 @@ jobs:
   # for rules_cc's compiler constraint instead. It is not the hermetic toolchain: GCC and GNU ld, not
   # clang and lld, and MSYS2's mingw-w64 headers and C runtime.
   mingw_gcc:
+    if: ${{ false }}  # users-only probe: this job is off
     name: windows MinGW-w64 GCC (Bazel's own toolchain), Bazel ${{ matrix.bazel }}
     runs-on: windows-latest
     timeout-minutes: 120
@@ -1022,6 +1030,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Rows: see the header.
+          - { user: exempi, version: "2.6.6", bazel: "7.4.0", kind: module, module_path: ".", targets: "//...", tests: "//...", flags: "", shell: "" }
+          - { user: fontconfig, version: "2.16.0", bazel: "7.4.0", kind: dep, module_path: "", targets: "@fontconfig//:fontconfig", tests: "", flags: "", shell: "" }
+          - { user: fontconfig, version: "2.16.0", bazel: "7.4.0", kind: module, module_path: "tests", targets: "", tests: "//:smoke", flags: "", shell: "" }
+          - { user: teckit, version: "2.5.12.bcr.1", bazel: "7.4.0", kind: dep, module_path: "", targets: "@teckit//...", tests: "", flags: "", shell: "" }
+          - { user: wayland, version: "1.24.0.bcr.1", bazel: "7.4.0", kind: dep, module_path: "", targets: "@wayland//:wayland_client @wayland//:wayland_cursor @wayland//:wayland_egl @wayland//:wayland_server", tests: "", flags: "", shell: "" }
+          - { user: wayland, version: "1.24.0.bcr.1", bazel: "7.4.0", kind: module, module_path: "tests", targets: "//...", tests: "//...", flags: "", shell: "" }
+          - { user: git, version: "2.55.0.bcr.1", bazel: "7.4.0", kind: module, module_path: ".", targets: "", tests: "//...", flags: "--incompatible_strict_action_env --@curl//:ssl_lib=openssl", shell: "chmod +x t/bazel-test-wrapper.sh", image: "gcr.io/bazel-public/ubuntu2204@sha256:fb2ce7e6b5f2f91189ba0a8ad4ab6ef0dae06fdbfb5c68c12a1f9158b52990d9", image_os: "ubuntu 22.04" }
           - { user: exempi, version: "2.6.6", bazel: "9.3.3", kind: module, module_path: ".", targets: "//...", tests: "//...", flags: "", shell: "" }
           - { user: fontconfig, version: "2.16.0", bazel: "9.3.3", kind: dep, module_path: "", targets: "@fontconfig//:fontconfig", tests: "", flags: "", shell: "" }
           - { user: fontconfig, version: "2.16.0", bazel: "9.3.3", kind: module, module_path: "tests", targets: "", tests: "//:smoke", flags: "", shell: "" }
@@ -1029,15 +1045,13 @@ jobs:
           - { user: wayland, version: "1.24.0.bcr.1", bazel: "9.3.3", kind: dep, module_path: "", targets: "@wayland//:wayland_client @wayland//:wayland_cursor @wayland//:wayland_egl @wayland//:wayland_server", tests: "", flags: "", shell: "" }
           - { user: wayland, version: "1.24.0.bcr.1", bazel: "9.3.3", kind: module, module_path: "tests", targets: "//...", tests: "//...", flags: "", shell: "" }
           - { user: git, version: "2.55.0.bcr.1", bazel: "9.3.3", kind: module, module_path: ".", targets: "", tests: "//...", flags: "--incompatible_strict_action_env --@curl//:ssl_lib=openssl", shell: "chmod +x t/bazel-test-wrapper.sh", image: "gcr.io/bazel-public/ubuntu2204@sha256:fb2ce7e6b5f2f91189ba0a8ad4ab6ef0dae06fdbfb5c68c12a1f9158b52990d9", image_os: "ubuntu 22.04" }
-          # The same rows on 8.9.0, the newest Bazel 8 release on 2026-12-14: the module's own presubmit
-          # names 8.x, and so does every one of these users' presubmits.
-          - { user: exempi, version: "2.6.6", bazel: "8.9.0", kind: module, module_path: ".", targets: "//...", tests: "//...", flags: "", shell: "" }
-          - { user: fontconfig, version: "2.16.0", bazel: "8.9.0", kind: dep, module_path: "", targets: "@fontconfig//:fontconfig", tests: "", flags: "", shell: "" }
-          - { user: fontconfig, version: "2.16.0", bazel: "8.9.0", kind: module, module_path: "tests", targets: "", tests: "//:smoke", flags: "", shell: "" }
-          - { user: teckit, version: "2.5.12.bcr.1", bazel: "8.9.0", kind: dep, module_path: "", targets: "@teckit//...", tests: "", flags: "", shell: "" }
-          - { user: wayland, version: "1.24.0.bcr.1", bazel: "8.9.0", kind: dep, module_path: "", targets: "@wayland//:wayland_client @wayland//:wayland_cursor @wayland//:wayland_egl @wayland//:wayland_server", tests: "", flags: "", shell: "" }
-          - { user: wayland, version: "1.24.0.bcr.1", bazel: "8.9.0", kind: module, module_path: "tests", targets: "//...", tests: "//...", flags: "", shell: "" }
-          - { user: git, version: "2.55.0.bcr.1", bazel: "8.9.0", kind: module, module_path: ".", targets: "", tests: "//...", flags: "--incompatible_strict_action_env --@curl//:ssl_lib=openssl", shell: "chmod +x t/bazel-test-wrapper.sh", image: "gcr.io/bazel-public/ubuntu2204@sha256:fb2ce7e6b5f2f91189ba0a8ad4ab6ef0dae06fdbfb5c68c12a1f9158b52990d9", image_os: "ubuntu 22.04" }
+          - { user: exempi, version: "2.6.6", bazel: "10.0.0rc4", kind: module, module_path: ".", targets: "//...", tests: "//...", flags: "", shell: "" }
+          - { user: fontconfig, version: "2.16.0", bazel: "10.0.0rc4", kind: dep, module_path: "", targets: "@fontconfig//:fontconfig", tests: "", flags: "", shell: "" }
+          - { user: fontconfig, version: "2.16.0", bazel: "10.0.0rc4", kind: module, module_path: "tests", targets: "", tests: "//:smoke", flags: "", shell: "" }
+          - { user: teckit, version: "2.5.12.bcr.1", bazel: "10.0.0rc4", kind: dep, module_path: "", targets: "@teckit//...", tests: "", flags: "", shell: "" }
+          - { user: wayland, version: "1.24.0.bcr.1", bazel: "10.0.0rc4", kind: dep, module_path: "", targets: "@wayland//:wayland_client @wayland//:wayland_cursor @wayland//:wayland_egl @wayland//:wayland_server", tests: "", flags: "", shell: "" }
+          - { user: wayland, version: "1.24.0.bcr.1", bazel: "10.0.0rc4", kind: module, module_path: "tests", targets: "//...", tests: "//...", flags: "", shell: "" }
+          - { user: git, version: "2.55.0.bcr.1", bazel: "10.0.0rc4", kind: module, module_path: ".", targets: "", tests: "//...", flags: "--incompatible_strict_action_env --@curl//:ssl_lib=openssl", shell: "chmod +x t/bazel-test-wrapper.sh", image: "gcr.io/bazel-public/ubuntu2204@sha256:fb2ce7e6b5f2f91189ba0a8ad4ab6ef0dae06fdbfb5c68c12a1f9158b52990d9", image_os: "ubuntu 22.04" }
     defaults:
       run:
         shell: bash
