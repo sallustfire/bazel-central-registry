@@ -5,31 +5,54 @@ build_targets: &build_targets
   - "@boringssl//:ssl"
   - "@boringssl//:bssl"
 
+# Upstream's own tests, the five that its BUILD.bazel declares. Their data
+# files come through the Bazel runfiles library, which also works from a
+# runfiles manifest on Windows. googletest 1.17 requires C++17, and Bazel 7's
+# toolchains default to C++14, so the test step passes a C++ version for
+# googletest's sake; the build step above passes none.
+test_targets: &test_targets
+  - "@boringssl//:crypto_test"
+  - "@boringssl//:decrepit_test"
+  - "@boringssl//:pki_test"
+  - "@boringssl//:ssl_test"
+  - "@boringssl//:urandom_test"
+
 matrix: &matrix
   linux_platforms:
     - debian13
     - ubuntu2204
   bazel: [7.x, 8.x, 9.x, rolling]
 tasks:
-  # No C++ version flag: the module sets C++17 for its own sources.
+  # The build step passes no C++ version: the module sets C++17 for its own
+  # sources.
   verify_targets_on_linux:
-    name: Verify build targets on Linux
+    name: Verify build targets and tests on Linux
     platform: ${{ linux_platforms }}
     bazel: ${{ bazel }}
     build_targets: *build_targets
+    test_flags:
+      - '--cxxopt=-std=c++17'
+    test_targets: *test_targets
   verify_targets_on_windows:
-    name: Verify build targets on Windows
+    name: Verify build targets and tests on Windows
     platform: windows
     bazel: ${{ bazel }}
     build_targets: *build_targets
+    test_flags:
+      - '--cxxopt=/std:c++17'
+    test_targets: *test_targets
   # Work around https://github.com/bazelbuild/bazel/issues/10472
   verify_targets_on_macos:
-    name: Verify build targets on macOS
+    name: Verify build targets and tests on macOS
     platform: macos_arm64
     bazel: ${{ bazel }}
     build_targets: *build_targets
     build_flags:
       - '--sandbox_block_path=/usr/local'
+    test_flags:
+      - '--cxxopt=-std=c++17'
+      - '--sandbox_block_path=/usr/local'
+    test_targets: *test_targets
 bcr_test_module:
   module_path: util/bazel-example
   matrix: *matrix
