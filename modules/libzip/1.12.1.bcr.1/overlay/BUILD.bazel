@@ -479,6 +479,9 @@ autoconf_hdr(
     name = "config",
     out = "lib/config.h",
     template = ":autoconf_template",
+    # regress/ hands config.h to upstream's test runner, which reads its
+    # defines to skip the cases whose features are off.
+    visibility = ["//regress:__pkg__"],
     deps = [":config_checks"],
 )
 
@@ -672,7 +675,35 @@ cc_library(
         ":lib/config.h",
     ],
     strip_include_prefix = "lib",
+    # Upstream's tools and test programs include lib/ and config.h.
+    visibility = [
+        "//regress:__pkg__",
+        "//src:__pkg__",
+    ],
 )
+
+_LIBZIP_COPTS = select({
+    ":windows_clang_cl": ["/w"],
+    ":windows_msvc_cl": ["/w"],
+    "//conditions:default": ["-w"],
+})
+
+_LIBZIP_IMPLEMENTATION_DEPS = [
+    ":private_hdrs",
+    "@zlib",
+] + select({
+    ":openssl_enabled": [":openssl_library"],
+    "//conditions:default": [],
+}) + select({
+    ":bzip2_enabled": ["@bzip2//:bz2"],
+    "//conditions:default": [],
+}) + select({
+    ":lzma_enabled": ["@xz//:lzma"],
+    "//conditions:default": [],
+}) + select({
+    ":zstd_enabled": ["@zstd"],
+    "//conditions:default": [],
+})
 
 cc_library(
     name = "libzip",
@@ -681,30 +712,33 @@ cc_library(
         "lib/zip.h",
         ":lib/zipconf.h",
     ],
-    copts = select({
-        ":windows_clang_cl": ["/w"],
-        ":windows_msvc_cl": ["/w"],
-        "//conditions:default": ["-w"],
-    }),
+    copts = _LIBZIP_COPTS,
     linkopts = select(_ADVAPI32_LINKOPTS),
     strip_include_prefix = "lib",
     visibility = ["//visibility:public"],
-    implementation_deps = [
-        ":private_hdrs",
-        "@zlib",
-    ] + select({
-        ":openssl_enabled": [":openssl_library"],
-        "//conditions:default": [],
-    }) + select({
-        ":bzip2_enabled": ["@bzip2//:bz2"],
-        "//conditions:default": [],
-    }) + select({
-        ":lzma_enabled": ["@xz//:lzma"],
-        "//conditions:default": [],
-    }) + select({
-        ":zstd_enabled": ["@zstd"],
-        "//conditions:default": [],
-    }),
+    implementation_deps = _LIBZIP_IMPLEMENTATION_DEPS,
+)
+
+# Upstream's zip_nonrandom (lib/CMakeLists.txt), for the regression tests
+# only: the same library with zip_secure_random() replaced by a function that
+# returns zeros, so that encrypted archives come out byte for byte the same.
+cc_library(
+    name = "zip_nonrandom",
+    testonly = True,
+    srcs = ZIP_SOURCES + ["//regress:programs/zip_nonrandom.c"],
+    hdrs = [
+        "lib/zip.h",
+        ":lib/zipconf.h",
+    ],
+    copts = _LIBZIP_COPTS,
+    linkopts = select(_ADVAPI32_LINKOPTS),
+    local_defines = ["REGRESSION_NO_RANDOM"],
+    strip_include_prefix = "lib",
+    # Kept out of :all, which the presubmit builds; the test programs that
+    # need it build it.
+    tags = ["manual"],
+    visibility = ["//regress:__pkg__"],
+    implementation_deps = _LIBZIP_IMPLEMENTATION_DEPS,
 )
 
 # Users should treat these files as private (don't use these files from downstream projects).

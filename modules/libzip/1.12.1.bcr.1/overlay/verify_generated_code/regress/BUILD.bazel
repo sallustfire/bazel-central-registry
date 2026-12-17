@@ -1,0 +1,58 @@
+load("@rules_python//python:py_test.bzl", "py_test")
+load(":cases.bzl", "UPSTREAM_CASES")
+
+# libzip's upstream regression tests: each case in regress/*.test, run by
+# upstream's runner, nihtest, as regress/CMakeLists.txt registers it with
+# ctest. Linux only for now: not yet run on macOS or Windows.
+
+_PROGRAMS = [
+    "@libzip//regress:" + program
+    for program in [
+        "add_from_filep",
+        "can_clone_file",
+        "crypto_clear",
+        "exact_read_integrity",
+        "files_differ",
+        "filep_error",
+        "fopen_unchanged",
+        "fread",
+        "fseek",
+        "hole",
+        "source_seek",
+        "tryopen",
+        "zipcmp",
+        "ziptool_regress",
+        "ziptool_regress_nonrandom",
+    ]
+]
+
+[py_test(
+    name = case,
+    srcs = ["run_nihtest.py"],
+    args = [
+        "--case=$(rlocationpath @libzip//regress:%s.test)" % case,
+        "--data=$(rlocationpath @libzip//regress:data/zip64.zip)",
+        "--config-h=$(rlocationpath @libzip//regress:config_h)",
+    ] + ["--program=$(rlocationpath %s)" % program for program in _PROGRAMS],
+    data = _PROGRAMS + [
+        "@libzip//regress:%s.test" % case,
+        "@libzip//regress:config_h",
+        "@libzip//regress:data/zip64.zip",
+        "@libzip//regress:test_inputs",
+    ],
+    main = "run_nihtest.py",
+    deps = [
+        "@nihtest",
+        "@rules_python//python/runfiles",
+    ],
+) for case in UPSTREAM_CASES]
+
+py_test(
+    name = "case_list_test",
+    srcs = ["case_list_test.py"],
+    args = [
+        ",".join(UPSTREAM_CASES),
+        "$(rlocationpaths @libzip//regress:test_inputs)",
+    ],
+    data = ["@libzip//regress:test_inputs"],
+)

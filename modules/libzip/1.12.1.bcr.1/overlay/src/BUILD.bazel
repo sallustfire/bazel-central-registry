@@ -1,0 +1,52 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+# Upstream's command-line tools, as far as the regression tests need them:
+# zipcmp, which compares the archives a test writes with the expected ones,
+# and ziptool.c, which regress/programs/ziptool_regress.c includes.
+
+package(
+    default_applicable_licenses = ["//:license"],
+    default_visibility = ["//regress:__pkg__"],
+)
+
+# The tools include "getopt.h" unless HAVE_GETOPT is defined, which upstream's
+# config.h never does. Upstream compiles getopt.c only where the C library
+# has no getopt() (src/CMakeLists.txt): here, on Windows.
+cc_library(
+    name = "getopt",
+    srcs = select({
+        "@platforms//os:windows": ["getopt.c"],
+        "//conditions:default": [],
+    }),
+    hdrs = ["getopt.h"],
+    includes = ["."],
+)
+
+cc_library(
+    name = "ziptool_source",
+    testonly = True,
+    includes = ["."],
+    textual_hdrs = ["ziptool.c"],
+    # The programs that include it link libzip or zip_nonrandom themselves.
+    deps = [
+        ":getopt",
+        "//:private_hdrs",
+    ],
+)
+
+cc_binary(
+    name = "zipcmp",
+    testonly = True,
+    srcs = [
+        "diff_output.c",
+        "diff_output.h",
+        "zipcmp.c",
+    ],
+    deps = [
+        ":getopt",
+        "//:libzip",
+        "//:private_hdrs",
+        "@zlib",
+    ],
+)

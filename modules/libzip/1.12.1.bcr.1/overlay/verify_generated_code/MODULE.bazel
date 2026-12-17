@@ -8,3 +8,26 @@ local_path_override(
 
 bazel_dep(name = "bazel_skylib", version = "1.0.3")
 bazel_dep(name = "rules_foreign_cc", version = "0.15.1")
+bazel_dep(name = "rules_python", version = "1.9.3")
+
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+# Upstream's test runner (https://github.com/nih-at/nihtest, BSD-3-Clause), a
+# pure-Python package with no dependencies, which libzip's CI installs from
+# PyPI. The wheel is a zip of the package.
+http_archive(
+    name = "nihtest",
+    build_file_content = """
+load("@rules_python//python:py_library.bzl", "py_library")
+
+py_library(
+    name = "nihtest",
+    srcs = glob(["nihtest/*.py"]),
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+""",
+    integrity = "sha256-n5xmeN5EDrXyC22f4pRlmfh8gUKp2IBSTXEuePchAGs=",
+    type = "zip",
+    urls = ["https://files.pythonhosted.org/packages/d0/1d/2b039d049543d19509bf88bfb0abe28e5c72956a27b2d34d0ccd7e449333/nihtest-1.12.0-py3-none-any.whl"],
+)

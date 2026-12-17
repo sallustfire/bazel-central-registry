@@ -3,13 +3,18 @@
     "integrity": "sha256-O2b+ksvHaNjU0W4UJ7+3OZ4V2cJ5XC/EguezCmMypCI=",
     "strip_prefix": "libzip-1.12.1",
     "overlay": {
-        "BUILD.bazel": "sha256-I35dDcFw3NCH5AnC+U3jKuvxbUzeAHxq0SRGe7HJBSw=",
+        "BUILD.bazel": "sha256-Hxr7AYPQCzBWbFNUCCeCoRiP4Xqj2BgS/LKXKDt3Zlk=",
         "examples/BUILD.bazel": "sha256-fJeEPvkgNqZosLszQybWcvQxVnEhQ4p60NN9jisrhG0=",
         "gen/zip_err_str.c": "sha256-g/Gxp4U57PEe4aAdg/1Jc3sPjuWTE4PVGoPUwfpbWP0=",
-        "regress/BUILD.bazel": "sha256-K6+LL5MW3hVo5vinCmbIakRh6Mtci51XwUnWO2n+94E=",
+        "regress/BUILD.bazel": "sha256-H1Yp8KDOHPhyDZa1JiwoH0D6sidQ+2Q72oszak075IA=",
         "regress/features_test.c": "sha256-ut9AoAZE/0c0c4czPwU5KLDZSHfgAA2X4LXSNtgK42o=",
+        "src/BUILD.bazel": "sha256-yTLOKJG8TLS4w8DCTnSW6dtFwgR/9nNdI4MURrO8YQ8=",
         "verify_generated_code/BUILD.bazel": "sha256-4PK9QAT1bvGDe5ANPl8bH3HOs6V3cqxED1zwbxAkiXE=",
-        "verify_generated_code/MODULE.bazel": "sha256-+T1AqsZuLppxCQILDiz4CcK9SiafoeA81SkDnGahxDE=",
-        "verify_generated_code/cmake.bzl": "sha256-sK85VufXFhG0rDLwZ9a3Wlo0vRTPcQcXAg/uLYnwbvM="
+        "verify_generated_code/MODULE.bazel": "sha256-OsJJ7hNxAP6h/Y3UfBpnEn1Uvah/R6/4icNO5V+QAxI=",
+        "verify_generated_code/cmake.bzl": "sha256-sK85VufXFhG0rDLwZ9a3Wlo0vRTPcQcXAg/uLYnwbvM=",
+        "verify_generated_code/regress/BUILD.bazel": "sha256-IG8YpMqPaEIu/Ccp41EB2Q71qqD1VXWU7W1cOsBjgnA=",
+        "verify_generated_code/regress/case_list_test.py": "sha256-8xUOEOiqmSZEoORqcVwMVceGBbD8STnJo5VolG8Q1Vs=",
+        "verify_generated_code/regress/cases.bzl": "sha256-FanTqGl4Mg+elC9Rr2UB8DayELUh3UPzB+oOeQEjw6g=",
+        "verify_generated_code/regress/run_nihtest.py": "sha256-nmuYC/GwGqC0x7ePUhrJ5ml0C7E3FzTdRdqtPLuvK/g="
     }
 }
