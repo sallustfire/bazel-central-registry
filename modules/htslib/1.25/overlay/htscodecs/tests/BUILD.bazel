@@ -135,9 +135,10 @@ filegroup(
         # these tests too.
         ("arith", "arith", "arith_dynamic", True),
         ("tok3", "tok3", "tokenise_name3", True),
-        # fqzcomp.test tests "$comp.$o" for each "-s $s", and nothing sets $o, so it skips every
-        # case and runs no program; under make check too. Ported as it is: htscodecs fixed the
-        # script (commit faddc11) after the copy htslib 1.25 bundles.
+        # As htslib 1.25 bundles it, fqzcomp.test tests "$comp.$o" for each "-s $s", and nothing
+        # sets $o, so it skips every case and runs no program, under make check too.
+        # patches/htscodecs_fqzcomp_test.patch carries htscodecs' fix (commit faddc11), which tests
+        # "$comp.$s", so its 16 cases run.
         ("fqzcomp", "fqzcomp", "fqzcomp_qual", False),
     ]
 ]
