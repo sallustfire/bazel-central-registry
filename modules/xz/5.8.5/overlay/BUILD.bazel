@@ -36,7 +36,6 @@ config_setting(
     visibility = ["//visibility:private"],
 )
 
-# Microsoft's compilers, which get the programs' manifest from the linker.
 config_setting(
     name = "windows_clang_cl",
     constraint_values = ["@platforms//os:windows"],
@@ -1192,8 +1191,8 @@ autoconf(
     ],
 )
 
-# configure's LIBS: AX_PTHREAD's library and AC_SEARCH_LIBS([clock_gettime], [rt])'s, each empty
-# where the C library has the functions.
+# configure's LIBS, as far as the thread and clock_gettime searches reach it: each is empty where
+# the C library has the functions.
 autoconf_linkopts(
     name = "linkopts",
     vars = [

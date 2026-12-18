@@ -475,7 +475,8 @@ filegroup(
 # with srcdir set to this directory in the runfiles tree. That tree has no config.h, so the scripts
 # assume that every feature is built, as they do under CMake. tests.cmake runs them on Unix alone.
 #
-# sh_test runs its script directly, and overlay files are not executable under every Bazel version.
+# sh_test runs its script directly, and whether an overlay file is executable depends on the Bazel
+# version.
 copy_file(
     name = "script_test_launcher",
     src = "script_test_launcher.sh",
