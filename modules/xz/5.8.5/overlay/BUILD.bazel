@@ -644,6 +644,7 @@ autoconf(
         ),
     ] + select({
         # --enable-unaligned-access's default, by host_cpu.
+        "@platforms//cpu:i386": [checks.AC_DEFINE("TUKLIB_FAST_UNALIGNED_ACCESS")],
         "@platforms//cpu:x86_32": [checks.AC_DEFINE("TUKLIB_FAST_UNALIGNED_ACCESS")],
         "@platforms//cpu:x86_64": [checks.AC_DEFINE("TUKLIB_FAST_UNALIGNED_ACCESS")],
         "@platforms//cpu:ppc": [checks.AC_DEFINE("TUKLIB_FAST_UNALIGNED_ACCESS")],
@@ -1235,9 +1236,9 @@ cc_library(
         "@platforms//os:windows": ["LZMA_API_STATIC"],
         "//conditions:default": [],
     }),
+    implementation_deps = ["//src/liblzma"],
     includes = ["src/liblzma/api"],
     visibility = ["//visibility:public"],
-    implementation_deps = ["//src/liblzma"],
 )
 
 alias(
