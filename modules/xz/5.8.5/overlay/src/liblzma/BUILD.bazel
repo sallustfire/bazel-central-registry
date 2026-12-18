@@ -119,9 +119,9 @@ cc_library(
         "//src:common/tuklib_physmem.c",
     ],
     # configure's AM_CFLAGS outside Windows, where gl_VISIBILITY finds the flag: a shared object
-    # built from liblzma exports only the API that lzma.h marks. Still keyed by OS, not by the
-    # xz_cv_cc_visibility probe that sets HAVE_VISIBILITY: rules_cc_autoconf can carry a result
-    # into linkopts (autoconf_linkopts) and srcs (autoconf_srcs), but has nothing for copts yet.
+    # built from liblzma exports only the API that lzma.h marks. Keyed by OS, not by the
+    # xz_cv_cc_visibility probe that sets HAVE_VISIBILITY: rules_cc_autoconf carries a result into
+    # linkopts (autoconf_linkopts) and srcs (autoconf_srcs), not into copts.
     copts = select({
         "@platforms//os:windows": [],
         "//conditions:default": ["-fvisibility=hidden"],

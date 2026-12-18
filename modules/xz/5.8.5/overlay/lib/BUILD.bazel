@@ -29,8 +29,7 @@ autoconf_srcs(
     deps = ["//:configure"],
 )
 
-# GNU getopt_long, under the rpl_ prefix that config.h sets when it replaces the C library's. Every
-# program links it, and its <getopt.h> steps aside for the C library's where nothing is replaced.
+# GNU getopt_long, under the rpl_ prefix that config.h sets when it replaces the C library's.
 cc_library(
     name = "gnu",
     srcs = [

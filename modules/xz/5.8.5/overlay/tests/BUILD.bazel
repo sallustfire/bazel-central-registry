@@ -7,7 +7,7 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 # Makefile.am's TESTS: the C programs, with test_microlzma, which it adds for MicroLZMA, and the
 # scripts that run the programs. Each C test that reads files/ runs through srcdir_launcher.c,
 # which points srcdir at this directory in the runfiles tree, as the check target points it at the
-# source tree. Each script runs through script_test_launcher.sh, as described below.
+# source tree. Each script runs through script_test_launcher.sh.
 #
 # Two of Makefile.am's scripts are not here. test_scripts.sh tests the xzdiff and xzgrep scripts,
 # which this module doesn't build (upstream runs it only when they are built: COND_SCRIPTS, or
@@ -475,7 +475,7 @@ filegroup(
 # with srcdir set to this directory in the runfiles tree. That tree has no config.h, so the scripts
 # assume that every feature is built, as they do under CMake. tests.cmake runs them on Unix alone.
 #
-# sh_test runs its script directly, and a registry's overlay files are not executable.
+# sh_test runs its script directly, and overlay files are not executable under every Bazel version.
 copy_file(
     name = "script_test_launcher",
     src = "script_test_launcher.sh",

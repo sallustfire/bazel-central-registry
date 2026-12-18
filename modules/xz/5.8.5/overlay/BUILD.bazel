@@ -210,14 +210,16 @@ autoconf(
         checks.AC_DEFINE("HAVE_CHECK_SHA256"),
         checks.AC_DEFINE("HAVE_LZIP_DECODER"),
     ] + select({
-        # configure's default threading: Windows 95 compatible threads on 32-bit x86 MinGW, Vista's
-        # on other Windows, POSIX threads elsewhere.
+        # The default threading: Windows 95 compatible threads on 32-bit x86 Windows (configure's
+        # choice for MinGW, CMake's for every compiler), Vista's on other Windows, POSIX threads
+        # elsewhere.
         ":windows_x86_32": [checks.AC_DEFINE("MYTHREAD_WIN95")],
         "@platforms//os:windows": [checks.AC_DEFINE("MYTHREAD_VISTA")],
         "//conditions:default": [
             checks.AC_DEFINE("MYTHREAD_POSIX"),
-            # AX_PTHREAD, as far as it reaches LIBS: the C library where it has the threads, as
-            # glibc 2.34 and later, musl and macOS do, else libpthread. //:linkopts links the result.
+            # Under GCC and Clang AX_PTHREAD first tries -pthread with -lpthread. This searches for
+            # the library alone: the C library where it has the threads, as glibc 2.34 and later,
+            # musl and macOS do, else libpthread. -pthread is not passed.
             checks.AC_SEARCH_LIBS(
                 "pthread_create",
                 ["pthread"],
