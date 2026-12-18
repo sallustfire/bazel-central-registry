@@ -38,15 +38,22 @@ cc_library(
         ":getopt_srcs",
     ],
     hdrs = [
-        "getopt.h",
         "getopt-cdefs.h",
         "getopt-core.h",
         "getopt-ext.h",
         "getopt-pfx-core.h",
         "getopt-pfx-ext.h",
+        ":getopt_h",
     ],
     includes = ["."],
     textual_hdrs = ["getopt.in.h"],
     visibility = ["//src:__subpackages__"],
     implementation_deps = ["//:config"],
+)
+
+# The module's own <getopt.h>, under XZ Utils' license, not gnulib's.
+filegroup(
+    name = "getopt_h",
+    srcs = ["getopt.h"],
+    applicable_licenses = ["//:package_metadata"],
 )
