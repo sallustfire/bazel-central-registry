@@ -21,7 +21,7 @@
         "src/lzmainfo/BUILD.bazel": "sha256-wBZ+uRsHFrEhOTSOHUGpU/nQmVGyPkUbAFtZbkV9Tyk=",
         "src/xz/BUILD.bazel": "sha256-T6KwRy8Naa0BgIOUOcPunHcAJMRzLgK9E+vNWnNSG8k=",
         "src/xzdec/BUILD.bazel": "sha256-LTyRsb4ZEUyTlnhbZidZJqAR7UH/v4cUF8CgpW1nNtk=",
-        "tests/BUILD.bazel": "sha256-M2lPjhJxa7b6bm1+cpT7yphsrh3LHXtVlOheL6Ka+5k=",
+        "tests/BUILD.bazel": "sha256-sj5goLEuysa+CDhcLhufQzaCY18hW3i5CWlg/pDHoII=",
         "tests/script_test_launcher.sh": "sha256-UVH3BCFfq0jKprMZUo6psScZEADzyCZEmXrjdXThcps=",
         "tests/srcdir_launcher.c": "sha256-aTN1HEwovQw44hhZpoFUCyxH5+cuBFjTyHuZXjtygu0="
     }

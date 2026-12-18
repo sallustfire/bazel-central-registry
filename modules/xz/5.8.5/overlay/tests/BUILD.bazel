@@ -474,18 +474,17 @@ filegroup(
 # programs in tests/) and runs the script, with no arguments, from that tree's tests directory,
 # with srcdir set to this directory in the runfiles tree. That tree has no config.h, so the scripts
 # assume that every feature is built, as they do under CMake. tests.cmake runs them on Unix alone.
-_UNIX_ONLY = select({
-    "@platforms//os:windows": ["@platforms//:incompatible"],
-    "//conditions:default": [],
-})
-
+#
 # sh_test runs its script directly, and a registry's overlay files are not executable.
 copy_file(
     name = "script_test_launcher",
     src = "script_test_launcher.sh",
     out = "script_test_launcher_executable.sh",
     is_executable = True,
-    target_compatible_with = _UNIX_ONLY,
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
 )
 
 # Decodes .xz, .lzma and .lz files one byte at a time, for test_files.sh.
@@ -493,7 +492,10 @@ cc_binary(
     name = "decode_byte_by_byte",
     testonly = True,
     srcs = ["decode_byte_by_byte.c"],
-    target_compatible_with = _UNIX_ONLY,
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
     deps = [
         "//:config",
         "//:lzma",
@@ -506,7 +508,10 @@ cc_binary(
     name = "create_compress_files",
     testonly = True,
     srcs = ["create_compress_files.c"],
-    target_compatible_with = _UNIX_ONLY,
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
     deps = [
         "//:config",
         "//src:common",
@@ -532,7 +537,10 @@ sh_test(
         "//:xz",
         "//:xzdec",
     ],
-    target_compatible_with = _UNIX_ONLY,
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
 )
 
 # xz's --suffix with the raw and .xz formats, with --files and --files0, and from standard input.
@@ -548,7 +556,10 @@ sh_test(
         "test_suffix.sh",
         "//:xz",
     ],
-    target_compatible_with = _UNIX_ONLY,
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
 )
 
 # Makefile.am's test_compress_generated_abc, _random and _text, named here apart from the scripts
@@ -571,7 +582,10 @@ sh_test(
         "//:xz",
         "//:xzdec",
     ],
-    target_compatible_with = _UNIX_ONLY,
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
 )
 
 sh_test(
@@ -591,7 +605,10 @@ sh_test(
         "//:xz",
         "//:xzdec",
     ],
-    target_compatible_with = _UNIX_ONLY,
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
 )
 
 sh_test(
@@ -611,5 +628,8 @@ sh_test(
         "//:xz",
         "//:xzdec",
     ],
-    target_compatible_with = _UNIX_ONLY,
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
 )
