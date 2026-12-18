@@ -1,5 +1,6 @@
 load("@package_metadata//licenses/rules:license.bzl", "license")
 load("@package_metadata//purl:purl.bzl", "purl")
+load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
@@ -47,6 +48,45 @@ config_setting(
     name = "windows_msvc_cl",
     constraint_values = ["@platforms//os:windows"],
     flag_values = {"@rules_cc//cc/compiler:compiler": "msvc-cl"},
+    visibility = ["//src:__subpackages__"],
+)
+
+selects.config_setting_group(
+    name = "windows_gnu",
+    match_any = [
+        ":windows_clang",
+        ":windows_gcc",
+        ":windows_mingw_gcc",
+        ":windows_msys_gcc",
+    ],
+    visibility = ["//src:__subpackages__"],
+)
+
+config_setting(
+    name = "windows_clang",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {"@rules_cc//cc/compiler:compiler": "clang"},
+    visibility = ["//src:__subpackages__"],
+)
+
+config_setting(
+    name = "windows_gcc",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {"@rules_cc//cc/compiler:compiler": "gcc"},
+    visibility = ["//src:__subpackages__"],
+)
+
+config_setting(
+    name = "windows_mingw_gcc",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {"@rules_cc//cc/compiler:compiler": "mingw-gcc"},
+    visibility = ["//src:__subpackages__"],
+)
+
+config_setting(
+    name = "windows_msys_gcc",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {"@rules_cc//cc/compiler:compiler": "msys-gcc"},
     visibility = ["//src:__subpackages__"],
 )
 
