@@ -423,9 +423,10 @@ autoconf(
             ["rt"],
             subst = "CLOCK_GETTIME_LIBS",
         ),
-        checks.AC_CHECK_FUNC(
-            "clock_gettime",
-            define = "HAVE_CLOCK_GETTIME",
+        # AC_CHECK_FUNCS([clock_gettime]), with the search's library in LIBS.
+        checks.AC_DEFINE(
+            "HAVE_CLOCK_GETTIME",
+            requires = ["ac_cv_search_clock_gettime"],
         ),
         checks.AC_CHECK_DECL(
             "CLOCK_MONOTONIC",
