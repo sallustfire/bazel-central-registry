@@ -90,6 +90,26 @@ config_setting(
     visibility = ["//src:__subpackages__"],
 )
 
+# host_cpu's arm* and riscv* in tuklib_integer.m4, where configure runs one check for fast unaligned
+# access.
+selects.config_setting_group(
+    name = "arm32_or_riscv",
+    match_any = [
+        "@platforms//cpu:aarch32",
+        "@platforms//cpu:armv6-m",
+        "@platforms//cpu:armv7",
+        "@platforms//cpu:armv7-m",
+        "@platforms//cpu:armv7e-m",
+        "@platforms//cpu:armv7e-mf",
+        "@platforms//cpu:armv7k",
+        "@platforms//cpu:armv8-m",
+        "@platforms//cpu:cortex-r52",
+        "@platforms//cpu:riscv32",
+        "@platforms//cpu:riscv64",
+    ],
+    visibility = ["//visibility:private"],
+)
+
 config_setting(
     name = "windows_x86_32",
     constraint_values = [
@@ -625,6 +645,7 @@ autoconf(
         "@platforms//cpu:x86_32": [checks.AC_DEFINE("TUKLIB_FAST_UNALIGNED_ACCESS")],
         "@platforms//cpu:x86_64": [checks.AC_DEFINE("TUKLIB_FAST_UNALIGNED_ACCESS")],
         "@platforms//cpu:ppc": [checks.AC_DEFINE("TUKLIB_FAST_UNALIGNED_ACCESS")],
+        "@platforms//cpu:ppc32": [checks.AC_DEFINE("TUKLIB_FAST_UNALIGNED_ACCESS")],
         "@platforms//cpu:ppc64le": [checks.AC_DEFINE("TUKLIB_FAST_UNALIGNED_ACCESS")],
         # On ARM64 configure trusts the macro from Clang and MSVC, and with GCC, which defines it
         # even under -mstrict-align, disassembles a compiled memcpy() to look for byte loads. This
@@ -641,19 +662,7 @@ autoconf(
                 define = "TUKLIB_FAST_UNALIGNED_ACCESS",
             ),
         ],
-        "@platforms//cpu:armv7": [
-            checks.AC_TRY_COMPILE(
-                name = "tuklib_cv_unaligned_access",
-                code = "\n".join([
-                    "#if !defined(__ARM_FEATURE_UNALIGNED) && !defined(__riscv_misaligned_fast) && !defined(_MSC_VER)",
-                    "compile error",
-                    "#endif",
-                    "int main(void) { return 0; }",
-                ]),
-                define = "TUKLIB_FAST_UNALIGNED_ACCESS",
-            ),
-        ],
-        "@platforms//cpu:riscv64": [
+        ":arm32_or_riscv": [
             checks.AC_TRY_COMPILE(
                 name = "tuklib_cv_unaligned_access",
                 code = "\n".join([
