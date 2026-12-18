@@ -4,7 +4,7 @@
     "strip_prefix": "xz-5.8.5",
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
-        "BUILD.bazel": "sha256-FaR+e5m4mYzbkxwWEKF8wW4Q2ZI4lLkwu8karLMrAkg=",
+        "BUILD.bazel": "sha256-mox7XKOS3q/tAE6UckGNVjf23DS8HwiQq4dRHZX6Twk=",
         "MODULE.bazel": "sha256-NHe8QvixAob2fK5GJa3EYJVrTK8JvsdTZTkFnrUZpQo=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
         "bcr_test/BUILD.bazel": "sha256-V2U3L9V08J93J67GLe/kenfOvJNRlkLCGdYaOADnNsc=",
