@@ -138,16 +138,9 @@ cc_library(
     implementation_deps = [
         ":internal_hdrs",
         "//:config",
+        "//:linkopts",
         "//src:common",
-    ] + select({
-        # Under Microsoft's compilers rules_cc_autoconf 0.28.0 links the result as an object that
-        # defines a plain global, so a binary with a second autoconf_linkopts would define it twice
-        # (0.33.0 made it selectany). There the search can't find the threads, which use Windows'
-        # own API, nor clock_gettime in a librt that Windows lacks, so the list would be empty.
-        "//:windows_clang_cl": [],
-        "//:windows_msvc_cl": [],
-        "//conditions:default": ["//:linkopts"],
-    }),
+    ],
 )
 
 # liblzma_la_CPPFLAGS' directories in this package, in its order.

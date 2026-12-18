@@ -35,8 +35,7 @@ config_setting(
     visibility = ["//visibility:private"],
 )
 
-# Microsoft's compilers, which get the programs' manifest from the linker, and under which liblzma
-# links no //:linkopts.
+# Microsoft's compilers, which get the programs' manifest from the linker.
 config_setting(
     name = "windows_clang_cl",
     constraint_values = ["@platforms//os:windows"],
@@ -1141,8 +1140,7 @@ autoconf(
 )
 
 # configure's LIBS: AX_PTHREAD's library and AC_SEARCH_LIBS([clock_gettime], [rt])'s, each empty
-# where the C library has the functions. liblzma links them, and through it every program, on every
-# toolchain but Microsoft's (see //src/liblzma).
+# where the C library has the functions.
 autoconf_linkopts(
     name = "linkopts",
     vars = [
