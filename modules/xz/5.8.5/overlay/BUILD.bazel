@@ -1235,9 +1235,9 @@ cc_library(
         "@platforms//os:windows": ["LZMA_API_STATIC"],
         "//conditions:default": [],
     }),
-    implementation_deps = ["//src/liblzma"],
     includes = ["src/liblzma/api"],
     visibility = ["//visibility:public"],
+    implementation_deps = ["//src/liblzma"],
 )
 
 alias(
