@@ -31,11 +31,11 @@ filegroup(
 )
 
 # liblzma_la_SOURCES' C files, as Makefile.am and the Makefile.inc files it includes add them for a
-# stock configure: threads, every filter, encoder and decoder, MicroLZMA, the lzip decoder, the
-# fast CRCs without the 32-bit x86 assembler, and the internal SHA-256. Their headers are in
-# :internal_hdrs.
+# stock configure: threads, every filter, encoder and decoder, MicroLZMA, the
+# lzip decoder, the fast CRCs without the 32-bit x86 assembler, and the internal SHA-256. Their
+# headers are in :internal_hdrs.
 cc_library(
-    name = "liblzma",
+    name = "lzma",
     srcs = [
         "check/check.c",
         "check/crc32_fast.c",
@@ -118,6 +118,8 @@ cc_library(
         "//src:common/tuklib_cpucores.c",
         "//src:common/tuklib_physmem.c",
     ],
+    # What api/Makefile.am installs, served as <lzma.h> and <lzma/NAME.h>.
+    hdrs = ["//src/liblzma/api:headers"],
     # configure's AM_CFLAGS outside Windows, where gl_VISIBILITY finds the flag: a shared object
     # built from liblzma exports only the API that lzma.h marks. Keyed by OS, not by the
     # xz_cv_cc_visibility probe that sets HAVE_VISIBILITY: rules_cc_autoconf carries a result into
@@ -126,8 +128,15 @@ cc_library(
         "@platforms//os:windows": [],
         "//conditions:default": ["-fvisibility=hidden"],
     }),
-    # Static on Windows, for every program, test and consumer that links it, so that it matches
-    # the LZMA_API_STATIC that //:lzma gives them: built without DLL_EXPORT, a DLL of liblzma would
+    # Every consumer on Windows links the static library, so lzma.h must not declare the API
+    # __declspec(dllimport), as it does under Microsoft's compilers without this. CMake publishes
+    # the same define for its static library.
+    defines = select({
+        "@platforms//os:windows": ["LZMA_API_STATIC"],
+        "//conditions:default": [],
+    }),
+    includes = ["api"],
+    # Static on Windows, to match LZMA_API_STATIC: built without DLL_EXPORT, a DLL of liblzma would
     # export nothing.
     linkstatic = select({
         "@platforms//os:windows": True,

@@ -1223,21 +1223,10 @@ cc_library(
     ],
 )
 
-# liblzma. Its code is //src/liblzma, a static archive on Windows. The headers are what
-# src/liblzma/api's Makefile.am installs, served as <lzma.h> and <lzma/NAME.h>.
-cc_library(
+alias(
     name = "lzma",
-    hdrs = ["//src/liblzma/api:headers"],
-    # Every consumer on Windows links the static library, so lzma.h must not declare the API
-    # __declspec(dllimport), as it does under Microsoft's compilers without this. CMake publishes
-    # the same define for its static library.
-    defines = select({
-        "@platforms//os:windows": ["LZMA_API_STATIC"],
-        "//conditions:default": [],
-    }),
-    includes = ["src/liblzma/api"],
+    actual = "//src/liblzma:lzma",
     visibility = ["//visibility:public"],
-    implementation_deps = ["//src/liblzma"],
 )
 
 alias(

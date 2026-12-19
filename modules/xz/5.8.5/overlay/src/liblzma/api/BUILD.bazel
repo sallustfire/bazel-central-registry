@@ -18,8 +18,5 @@ filegroup(
         "lzma/version.h",
         "lzma/vli.h",
     ],
-    visibility = [
-        "//:__pkg__",
-        "//src/liblzma:__pkg__",
-    ],
+    visibility = ["//src/liblzma:__pkg__"],
 )
