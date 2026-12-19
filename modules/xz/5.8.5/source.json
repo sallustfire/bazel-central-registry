@@ -4,7 +4,7 @@
     "strip_prefix": "xz-5.8.5",
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
-        "BUILD.bazel": "sha256-WyAPZXK+1X/1kNEqVZivG/OFu7CKOrCNhnULnmLsZe8=",
+        "BUILD.bazel": "sha256-l/lTUjG3EXR7FaEY6LNeDaXdi8Ef787aCa8m3UzCVjs=",
         "MODULE.bazel": "sha256-NHe8QvixAob2fK5GJa3EYJVrTK8JvsdTZTkFnrUZpQo=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
         "bcr_test/BUILD.bazel": "sha256-V2U3L9V08J93J67GLe/kenfOvJNRlkLCGdYaOADnNsc=",
@@ -15,7 +15,7 @@
         "lib/getopt.h": "sha256-2Sk7TqWG8C07kpzoJOmFSNpzQCrG5OGeqMj3QLwdaI8=",
         "src/BUILD.bazel": "sha256-ICp5dGwddEoJSo3AVCq90DUhpBeGcePZrQx/1t5ECmQ=",
         "src/common/w32_application_manifest.S": "sha256-BESQfQwhGBnwlK8c4tz0FSeGbn0D2LUmytq8u+hYnj8=",
-        "src/liblzma/BUILD.bazel": "sha256-jUGr9AVjXlgJu3vL2O+1VbKCAtTKU8OLHdLRfx+WFtk=",
+        "src/liblzma/BUILD.bazel": "sha256-93Xzw4HWAOgEMrKI1Yr5rZ9sjFIJWEUSZjnrbW/yHDg=",
         "src/liblzma/LICENSE.cryptopp-sha256": "sha256-nYHDsE3XFNIJi0KUxXbZMyIZW/qlvtugXbgOxQMjdTA=",
         "src/liblzma/api/BUILD.bazel": "sha256-N0gaLMfU4wNeQ3s5gIG9xdZG9xyNLEH5QVHI7rMrV6s=",
         "src/lzmainfo/BUILD.bazel": "sha256-wBZ+uRsHFrEhOTSOHUGpU/nQmVGyPkUbAFtZbkV9Tyk=",

@@ -109,6 +109,18 @@ selects.config_setting_group(
     visibility = ["//visibility:private"],
 )
 
+# Where threads can't be assumed, the module builds what --disable-threads does. WebAssembly has them
+# only where the toolchain opts in to shared memory.
+selects.config_setting_group(
+    name = "threadless",
+    match_any = [
+        "@platforms//cpu:wasm32",
+        "@platforms//cpu:wasm64",
+        "@platforms//os:none",
+    ],
+    visibility = ["//src/liblzma:__pkg__"],
+)
+
 config_setting(
     name = "windows_x86_32",
     constraint_values = [
@@ -210,8 +222,9 @@ autoconf(
         checks.AC_DEFINE("HAVE_LZIP_DECODER"),
     ] + select({
         # The default threading: Windows 95 compatible threads on 32-bit x86 Windows (configure's
-        # choice for MinGW, CMake's for every compiler), Vista's on other Windows, POSIX threads
-        # elsewhere.
+        # choice for MinGW, CMake's for every compiler), Vista's on other Windows, none on
+        # :threadless, POSIX threads elsewhere.
+        ":threadless": [],
         ":windows_x86_32": [checks.AC_DEFINE("MYTHREAD_WIN95")],
         "@platforms//os:windows": [checks.AC_DEFINE("MYTHREAD_VISTA")],
         "//conditions:default": [
