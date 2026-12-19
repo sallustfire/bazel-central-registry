@@ -31,7 +31,7 @@ filegroup(
 )
 
 # liblzma_la_SOURCES' C files, as Makefile.am and the Makefile.inc files it includes add them for a
-# stock configure: threads, every filter, encoder and decoder, MicroLZMA, the
+# stock configure: threads (but on //:threadless), every filter, encoder and decoder, MicroLZMA, the
 # lzip decoder, the fast CRCs without the 32-bit x86 assembler, and the internal SHA-256. Their
 # headers are in :internal_hdrs.
 cc_library(
@@ -64,7 +64,6 @@ cc_library(
         "common/filter_encoder.c",
         "common/filter_flags_decoder.c",
         "common/filter_flags_encoder.c",
-        "common/hardware_cputhreads.c",
         "common/hardware_physmem.c",
         "common/index.c",
         "common/index_decoder.c",
@@ -73,13 +72,10 @@ cc_library(
         "common/lzip_decoder.c",
         "common/microlzma_decoder.c",
         "common/microlzma_encoder.c",
-        "common/outqueue.c",
         "common/stream_buffer_decoder.c",
         "common/stream_buffer_encoder.c",
         "common/stream_decoder.c",
-        "common/stream_decoder_mt.c",
         "common/stream_encoder.c",
-        "common/stream_encoder_mt.c",
         "common/stream_flags_common.c",
         "common/stream_flags_decoder.c",
         "common/stream_flags_encoder.c",
@@ -115,9 +111,18 @@ cc_library(
         "simple/x86.c",
         ":cryptopp_sha256_srcs",
         "//src:common/tuklib_cgroup.c",
-        "//src:common/tuklib_cpucores.c",
         "//src:common/tuklib_physmem.c",
-    ],
+    ] + select({
+        "//:threadless": [],
+        # COND_THREADS
+        "//conditions:default": [
+            "common/hardware_cputhreads.c",
+            "common/outqueue.c",
+            "common/stream_decoder_mt.c",
+            "common/stream_encoder_mt.c",
+            "//src:common/tuklib_cpucores.c",
+        ],
+    }),
     # What api/Makefile.am installs, served as <lzma.h> and <lzma/NAME.h>.
     hdrs = ["//src/liblzma/api:headers"],
     # configure's AM_CFLAGS outside Windows, where gl_VISIBILITY finds the flag: a shared object
