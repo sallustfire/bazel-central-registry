@@ -51,6 +51,7 @@ cc_library(
     ],
     includes = ["common"],
     visibility = [
+        "//:__pkg__",
         "//src:__subpackages__",
         "//tests:__pkg__",
     ],

@@ -1199,7 +1199,7 @@ autoconf_linkopts(
         "PTHREAD_LIBS",
         "CLOCK_GETTIME_LIBS",
     ],
-    visibility = ["//src/liblzma:__pkg__"],
+    visibility = ["//visibility:private"],
     deps = [":configure"],
 )
 
@@ -1223,11 +1223,22 @@ cc_library(
     ],
 )
 
-# liblzma. Its code is //src/liblzma, a static archive on Windows. The headers are what
-# src/liblzma/api's Makefile.am installs, served as <lzma.h> and <lzma/NAME.h>.
+# liblzma, from the sources in //src/liblzma. HAZARD: not an alias of a library there: a
+# cc_shared_library's exports_filter matches the library's own label, which is //:lzma in every
+# earlier version of this module.
 cc_library(
     name = "lzma",
+    srcs = ["//src/liblzma:srcs"],
+    # What src/liblzma/api's Makefile.am installs, served as <lzma.h> and <lzma/NAME.h>.
     hdrs = ["//src/liblzma/api:headers"],
+    # configure's AM_CFLAGS outside Windows, where gl_VISIBILITY finds the flag: a shared object
+    # built from liblzma exports only the API that lzma.h marks. Keyed by OS, not by the
+    # xz_cv_cc_visibility probe that sets HAVE_VISIBILITY: rules_cc_autoconf carries a result into
+    # linkopts (autoconf_linkopts) and srcs (autoconf_srcs), not into copts.
+    copts = select({
+        "@platforms//os:windows": [],
+        "//conditions:default": ["-fvisibility=hidden"],
+    }),
     # Every consumer on Windows links the static library, so lzma.h must not declare the API
     # __declspec(dllimport), as it does under Microsoft's compilers without this. CMake publishes
     # the same define for its static library.
@@ -1236,8 +1247,20 @@ cc_library(
         "//conditions:default": [],
     }),
     includes = ["src/liblzma/api"],
+    # Static on Windows, to match LZMA_API_STATIC: built without DLL_EXPORT, a DLL of liblzma would
+    # export nothing.
+    linkstatic = select({
+        "@platforms//os:windows": True,
+        "//conditions:default": False,
+    }),
+    local_defines = ["TUKLIB_SYMBOL_PREFIX=lzma_"],
     visibility = ["//visibility:public"],
-    implementation_deps = ["//src/liblzma"],
+    implementation_deps = [
+        ":config",
+        ":linkopts",
+        "//src:common",
+        "//src/liblzma:internal_hdrs",
+    ],
 )
 
 alias(

@@ -34,8 +34,8 @@ filegroup(
 # stock configure: threads, every filter, encoder and decoder, MicroLZMA, the lzip decoder, the
 # fast CRCs without the 32-bit x86 assembler, and the internal SHA-256. Their headers are in
 # :internal_hdrs.
-cc_library(
-    name = "liblzma",
+filegroup(
+    name = "srcs",
     srcs = [
         "check/check.c",
         "check/crc32_fast.c",
@@ -118,29 +118,7 @@ cc_library(
         "//src:common/tuklib_cpucores.c",
         "//src:common/tuklib_physmem.c",
     ],
-    # configure's AM_CFLAGS outside Windows, where gl_VISIBILITY finds the flag: a shared object
-    # built from liblzma exports only the API that lzma.h marks. Keyed by OS, not by the
-    # xz_cv_cc_visibility probe that sets HAVE_VISIBILITY: rules_cc_autoconf carries a result into
-    # linkopts (autoconf_linkopts) and srcs (autoconf_srcs), not into copts.
-    copts = select({
-        "@platforms//os:windows": [],
-        "//conditions:default": ["-fvisibility=hidden"],
-    }),
-    # Static on Windows, for every program, test and consumer that links it, so that it matches
-    # the LZMA_API_STATIC that //:lzma gives them: built without DLL_EXPORT, a DLL of liblzma would
-    # export nothing.
-    linkstatic = select({
-        "@platforms//os:windows": True,
-        "//conditions:default": False,
-    }),
-    local_defines = ["TUKLIB_SYMBOL_PREFIX=lzma_"],
     visibility = ["//:__pkg__"],
-    implementation_deps = [
-        ":internal_hdrs",
-        "//:config",
-        "//:linkopts",
-        "//src:common",
-    ],
 )
 
 # liblzma_la_CPPFLAGS' directories in this package, in its order.
@@ -160,7 +138,7 @@ cc_library(
         "rangecoder",
         "simple",
     ],
-    visibility = ["//visibility:private"],
+    visibility = ["//:__pkg__"],
 )
 
 # tests/Makefile.am's -I$(top_srcdir)/src/liblzma, for its #include "common/index.h".
