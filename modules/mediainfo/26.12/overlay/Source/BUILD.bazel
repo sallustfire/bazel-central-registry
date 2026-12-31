@@ -24,7 +24,7 @@ filegroup(
     applicable_licenses = [":timecode_metadata"],
 )
 
-# Mirrors Project/GNU/Library/Makefile.am, not Project/CMake.
+# Mirrors Project/GNU/Library/Makefile.am, not Project/CMake. Requires C++11 or later.
 cc_library(
     name = "mediainfo",
     srcs = [
@@ -573,12 +573,6 @@ cc_library(
         "MediaInfo/MediaInfo_Events.h",
         "MediaInfoDLL/MediaInfoDLL_Static.h",
     ],
-    # Not copts: the ThirdParty C sources compile here too and reject a C++ -std.
-    cxxopts = select({
-        "@rules_cc//cc/compiler:msvc-cl": [],
-        "@rules_cc//cc/compiler:clang-cl": [],
-        "//conditions:default": ["-std=c++11"],  # AM_CXXFLAGS
-    }),
     # brotli and zlib are private: no installed header includes theirs.
     implementation_deps = [
         "//Source/ThirdParty:aes",
