@@ -1,0 +1,9 @@
+load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
+
+# A user's own shared library with libexpat linked in whole: what it exports is what the module's
+# hidden symbols decide. Manual, so that `//...` leaves it out where the probe doesn't read it.
+cc_shared_library(
+    name = "expat_shared",
+    tags = ["manual"],
+    deps = ["@libexpat"],
+)
