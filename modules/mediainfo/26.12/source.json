@@ -5,9 +5,9 @@
     "overlay": {
         ".bazelignore": "sha256-8sobtsfpB9Btr+Roflefznazfk6Tt2BQItpS5szCb9I=",
         "BUILD.bazel": "sha256-kVR3LYvBqHeYaPxVTIfUZFvBjRcBko+1EB0b5ia1mqA=",
-        "MODULE.bazel": "sha256-JUaYQd0XWT/QKigzXxcX6sKj5p7ka0p6j7D6KHo0EnA=",
+        "MODULE.bazel": "sha256-KnHCQeRPZm0Cfn+pY/ZFjlBo5b/KOieMIJ+kfOP90O4=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
-        "Source/BUILD.bazel": "sha256-jqnLELvyR7uUV+l/omdXiWon3lXcKkk98p3tIugsf5Y=",
+        "Source/BUILD.bazel": "sha256-wO5zuUoCF4EFuoAmWBGHZYIedgh+gvE/zjOANqicpF8=",
         "Source/ThirdParty/BUILD.bazel": "sha256-9BQk9tWprz95njmbFZhvZmixf2y9SjWZA9Da9vTp1mE=",
         "Source/ThirdParty/LICENSE.aes-gladman": "sha256-L+1vJSykp+gTgR3jzTzQgYPt1BOL3ukJQQ727uOU6Cw=",
         "Source/ThirdParty/LICENSE.fmt": "sha256-glyTJOcPjIOci6kQVD3Up9ruJDuG75YFlMETgaGZgLg=",
@@ -19,7 +19,7 @@
         "Source/ThirdParty/LICENSE.tfsxml": "sha256-k0KBU9gDxCeHtDRULpVSI5BqzwoydThgWl2xItPPXTw=",
         "Source/ThirdParty/LICENSE.tinyxml2": "sha256-IX3y4rk7qcvTzEpLKj4J8o96nsZ78qdHWr0cMnNn+pE=",
         "test/BUILD.bazel": "sha256-+m90Q8HEHZJynuPnj2Thj+uSyZEaWKP8hG7tbiMF7ic=",
-        "test/MODULE.bazel": "sha256-JDyNGmM2tco1rI/Q24JWTlnhz9vJKeBUUZTRlOp39T8=",
+        "test/MODULE.bazel": "sha256-8U8Q7lOnjaevVXJrkJJ2bZXtNE9TpesZNbBO8W+3bLs=",
         "test/smoke_test.cc": "sha256-grPAnc7RqUO2uqs5d/OsXMR13UZHWqzp9zuFbOk+WBI="
     }
 }

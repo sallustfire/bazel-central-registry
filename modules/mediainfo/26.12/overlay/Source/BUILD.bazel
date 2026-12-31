@@ -556,7 +556,7 @@ cc_library(
         "@rules_cc//cc/compiler:clang-cl": [],
         "//conditions:default": ["-std=c++11"],  # AM_CXXFLAGS
     }),
-    # zlib is private: no installed header includes zlib.h.
+    # brotli and zlib are private: no installed header includes theirs.
     implementation_deps = [
         "//Source/ThirdParty:aes",
         "//Source/ThirdParty:base64",
@@ -569,11 +569,13 @@ cc_library(
         "//Source/ThirdParty:sha2",
         "//Source/ThirdParty:tfsxml",
         "//Source/ThirdParty:tinyxml2",
+        "@brotli//:brotlidec",
         "@zlib",
     ],
     includes = ["."],
     # configure's defaults (--with-graphviz/libcurl/libmms=no); Setup.h otherwise assumes they're available.
     local_defines = [
+        "MEDIAINFO_BROTLI_YES",  # configure sets it when it finds brotli
         "MEDIAINFO_GRAPHVIZ_NO",
         "MEDIAINFO_LIBCURL_NO",
         "MEDIAINFO_LIBMMS_NO",
