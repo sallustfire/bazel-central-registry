@@ -1,0 +1,19 @@
+{
+    "url": "https://github.com/lz4/lz4/releases/download/v1.12.0/lz4-1.12.0.tar.gz",
+    "integrity": "sha256-kNpQnT8OXUxkV6sQRqMsmGqOB4WriZCG3xz/vMIiCVQ=",
+    "strip_prefix": "lz4-1.12.0",
+    "overlay": {
+        ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
+        "BUILD.bazel": "sha256-un7zzN+DwbVuTQE6jhVnSyMS6s+50yV2p5G0LXc8xQ0=",
+        "MODULE.bazel": "sha256-wm++0ox44i1Qzu7LVOqyO2jODmcBs4+zj0ogERlsawA=",
+        "bcr_test/BUILD.bazel": "sha256-hVV/iLbtG7dQVRuS3S7VeHCbpIfZ6efh7066CnMLwp8=",
+        "bcr_test/MODULE.bazel": "sha256-Xk41SFjPjrqXgJT1tP2T0pGMIvA8BfYwacP5lSrBAao=",
+        "bcr_test/frame_only_test.c": "sha256-y3MLuFruJ8R5JWKyS2Nb0mGsDerU7X5LMt9Vb4Oxf4I=",
+        "bcr_test/header_spellings_test.c": "sha256-o/Usc0Pgu7/odA2eUCU3Mao2fA+8oCr00jWCUCI5E8w=",
+        "bcr_test/round_trip_test.c": "sha256-MeWsT+1UXJllBp5gw5ptU4sA6JmUQylg5hL+eiDZGRg=",
+        "bcr_test/xxhash_clash_test.c": "sha256-DFOEIPwnIgXhAfstNCM9DX8tqD87cqE6dK+K4w4Hjz4=",
+        "programs/BUILD.bazel": "sha256-J3qtDAdUUcsNVRSGprIEWdrDBohvDdS3ptumQthSLPs=",
+        "tests/BUILD.bazel": "sha256-Fadlr5sFNe66wBVDBqPMZvqlyndpolPMmoETiSSLlNU=",
+        "tests/fullbench_copy_input.c": "sha256-63Bt7qgyH20uMgAZ3ngGSk5y9sZXM0T3gt6JKd95jM4="
+    }
+}
