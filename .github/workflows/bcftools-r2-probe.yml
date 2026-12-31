@@ -1,0 +1,370 @@
+# A CI probe, not a module draft. It runs the four Apple Silicon (macos-latest) rows of the fork's
+# ci-probe/bcftools-1.25-on-main-ece87fc8-apple-debug-r2 probe that never ran: in run 50049246414,
+# GitHub gave them no runner ("not acquired by Runner of type hosted even after multiple
+# attempts"), and cancelled them. They are Bazel 9.3.3 with plugins on, 10.0.0rc4 with plugins
+# off, and 8.0.0 with plugins on and off. That run's other 28 rows, and the six MinGW rows of
+# ci-probe/bcftools-1.25-on-main-ece87fc8-apple-debug-r2-mingw, have their results; none is
+# repeated here.
+#
+# It builds and tests bcftools 1.25 at 971557a8, the head of the fork's
+# bcftools-1.25-on-main-ece87fc8-apple-debug-r2 branch, exactly as that probe's macos job did, and
+# reads what 971557a8 changed: -rdynamic now comes from a link check (bcftools_cv_cc_rdynamic, which
+# sets CC_RDYNAMIC_OPT) in :configure's plugins-on arm, written by :dynamic_flags to a flags file
+# that only //:bcftools links with; with plugins off no check runs and the file is empty. After
+# its tests each row runs probe/tools/rdynamic.sh, which checks the check's result, the flags file,
+# bcftools' link action, the program's exported symbols, and the linker's own command line from
+# one verbose relink: with plugins on, ld64 must be asked for -export_dynamic. A Mach-O program
+# exports its global symbols with or without the flag, so the linker line, not a green test, is
+# what shows the flag arrived. rdynamic.sh is the MinGW re-read probe's (3290fa8b) with one change:
+# it finds bcftools' outputs with `bazel cquery --output=files 'config(@bcftools//:bcftools,
+# target)'` under the execution root, so that the exec-configuration copy that the tests build
+# is never read in its place, requires exactly one program path, and prints the commands' error
+# text on a miss.
+#
+# Rows (4), one at a time (max-parallel 1): the account runs at most five macOS jobs at once,
+# shared with every other macOS run on this fork. Each takes a presubmit task's targets and flags
+# (run_tests and the test module), or with plugins off the plugins_off task's flag, given to the
+# test module too, which goes beyond the presubmit. The r2 probe's start deadline (01:00 UTC on
+# 18 December 2026) is gone: it guarded a slot promised for that night only.
+#
+# A first job checks that the module branch is still at the pinned commit and that this probe
+# commit sits on it and adds only its own files. Every other job waits for it. The last job, on
+# Linux, lists every row's result, naming any row that never got a runner.
+#
+# It runs only on a push to its own branch, uses no secret, and its token can only read (the last
+# job also reads this run's list of jobs). Its concurrency group is its own. It uses no action.
+name: bcftools 1.25 r2 Apple Silicon rows (971557a8, -rdynamic from a link check), the four that got no runner
+
+on:
+  push:
+    branches:
+      - ci-probe/bcftools-1.25-on-main-ece87fc8-apple-debug-r2-mac-arm64
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bcftools-r2-mac-arm64-probe-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # bcftools-1.25-on-main-ece87fc8-apple-debug-r2: d13deffa (the registry's main at ece87fc8 with
+  # the htslib 1.25 entry of the fork's htslib-1.25 head, 560ae137, laid in as if its pull request
+  # had merged), then bcftools@1.25's draft commits, a405d9da's DEBUG fix, and 971557a8. Its
+  # registry tree carries d13deffa's htslib entry, so it is read alone.
+  MODULE_BRANCH: bcftools-1.25-on-main-ece87fc8-apple-debug-r2
+  BCFTOOLS_REGISTRY_COMMIT: 971557a8cc2a2b49a40658e71e84b9fbdbbc7ff4
+  # Bazelisk, where the image lacks it: the release binary, checked against these SHA-256 sums.
+  BAZELISK_VERSION: v1.28.1
+  BAZELISK_SHA256_LINUX_ARM64: 8ded44b58a0d9425a4178af26cf17693feac3b87bdcfef0a2a0898fcd1afc9f2
+  BAZELISK_SHA256_LINUX_AMD64: 22e7d3a188699982f661cf4687137ee52d1f24fec1ec893d91a6c4d791a75de8
+  BAZELISK_SHA256_DARWIN_ARM64: dea3f3f5de2dbc5e269e0132cdd369d5efe738f7b973d5d4eb2b4f7055a97b39
+  BAZELISK_SHA256_DARWIN_AMD64: 023225736cea5dc88f2b0807d5b1af4eb0f69a4ed45e3994b2c18c263bc80e48
+
+jobs:
+  # Only a run at the module branch's current head counts: the branch must still be at the pin,
+  # and this commit must be that pin plus the probe's own files and nothing else.
+  head:
+    name: Module branch at the pin, probe adds only its files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check the module branch and this commit (plain git, no token)
+        run: |
+          set -eu
+          URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          AT="$(git ls-remote "$URL" "refs/heads/$MODULE_BRANCH" | cut -f1)"
+          echo "$MODULE_BRANCH is at ${AT:-nothing}; pinned $BCFTOOLS_REGISTRY_COMMIT"
+          [ "$AT" = "$BCFTOOLS_REGISTRY_COMMIT" ] || { echo "::error::$MODULE_BRANCH is at '${AT:-nothing}', not $BCFTOOLS_REGISTRY_COMMIT"; exit 1; }
+          git init -q "$RUNNER_TEMP/src"; cd "$RUNNER_TEMP/src"
+          git fetch -q --depth 2 "$URL" "$GITHUB_SHA"
+          PARENT="$(git rev-parse FETCH_HEAD^)"
+          echo "This commit: $GITHUB_SHA; parent: $PARENT"
+          [ "$PARENT" = "$BCFTOOLS_REGISTRY_COMMIT" ] || { echo "::error::the probe commit's parent is $PARENT, not $BCFTOOLS_REGISTRY_COMMIT"; exit 1; }
+          git diff --name-only "$PARENT" FETCH_HEAD > "$RUNNER_TEMP/changed.txt"
+          cat "$RUNNER_TEMP/changed.txt"
+          if grep -vE '^(\.github/workflows/bcftools-r2-probe\.yml|probe/.*)$' "$RUNNER_TEMP/changed.txt"; then
+            echo "::error::the probe commit changes more than the probe's own files"; exit 1
+          fi
+          echo "- Module branch \`$MODULE_BRANCH\` at \`$AT\`; probe commit \`$GITHUB_SHA\` on it, $(grep -c . "$RUNNER_TEMP/changed.txt") probe files" >> "$GITHUB_STEP_SUMMARY"
+
+  macos:
+    name: bcftools ${{ matrix.runner }}, Bazel ${{ matrix.bazel }}, plugins ${{ matrix.plugins }}
+    needs: head
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      # One at a time: the account's five macOS slots are shared with every macOS run on this fork.
+      max-parallel: 1
+      matrix:
+        include:
+          - { runner: macos-latest, bazel: "9.3.3", plugins: "on" }
+          - { runner: macos-latest, bazel: "10.0.0rc4", plugins: "off" }
+          - { runner: macos-latest, bazel: "8.0.0", plugins: "on" }
+          - { runner: macos-latest, bazel: "8.0.0", plugins: "off" }
+    defaults:
+      run:
+        # macOS's /bin/bash is 3.2: every script here keeps to it and to the BSD tools.
+        shell: bash
+    env:
+      RUNS_ON: ${{ matrix.runner }}
+      PLUGINS: ${{ matrix.plugins }}
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+    steps:
+      - name: Fetch this commit's checks (plain git, no token)
+        run: |
+          git init -q "$RUNNER_TEMP/src"; cd "$RUNNER_TEMP/src"
+          git fetch -q --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          W="$RUNNER_TEMP/w"
+          mkdir -p "$W/consumer" "$W/bin"
+          cp -R probe/tools "$W/tools"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "$W/bin" >> "$GITHUB_PATH"
+
+      - name: Choose the presubmit row (registry, flags, tests)
+        run: |
+          case "$PLUGINS" in
+            on) FLAGS=""; TM_FLAGS=""
+                WANT="Executed 14 out of 14 tests: 14 tests pass."
+                TM_WANT="Executed 4 out of 4 tests: 4 tests pass." ;;
+            off) FLAGS="--@bcftools//:bcftools-plugins=false"; TM_FLAGS="$FLAGS"
+                WANT="Executed 8 out of 14 tests: 8 tests pass and 6 were skipped."
+                TM_WANT="Executed 1 out of 4 tests: 1 test passes and 3 were skipped." ;;
+            *) echo "::error::unknown plugins value $PLUGINS"; exit 1 ;;
+          esac
+          # On Intel the presubmit runs run_tests_macos_intel, which adds one flag to run_tests and
+          # to the test module: Apple clang searches /usr/local/include, where Intel Macs keep
+          # Homebrew, ahead of the paths Bazel 8 gives with -isystem.
+          if [ "$RUNS_ON" = macos-15-intel ]; then
+            FLAGS="${FLAGS:+$FLAGS }--sandbox_block_path=/usr/local/include"
+            TM_FLAGS="${TM_FLAGS:+$TM_FLAGS }--sandbox_block_path=/usr/local/include"
+          fi
+          {
+            echo "FLAGS=$FLAGS"
+            echo "TM_FLAGS=$TM_FLAGS"
+            echo "WANT=$WANT"
+            echo "TM_WANT=$TM_WANT"
+            echo "BZL_STARTUP=--nosystem_rc --nohome_rc --output_user_root=$RUNNER_TEMP/b"
+          } | tee -a "$GITHUB_ENV"
+
+      - name: Record the toolchain (macOS, Xcode, clang, linker, Bazel)
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}; machine $(uname -m)"
+          sw_vers || true
+          xcodebuild -version 2>/dev/null | tr '\n' ' ' || true; echo
+          echo "SDK: $(xcrun --show-sdk-version 2>/dev/null || echo ?)"
+          CLANG="$(clang --version 2>/dev/null | head -1 || true)"; echo "clang: $CLANG"
+          LD="$(ld -v 2>&1 | head -1 || true)"; echo "ld: $LD"
+          if ! command -v bazelisk > /dev/null; then
+            case "$(uname -m)" in
+              arm64) A=darwin-arm64; SUM="$BAZELISK_SHA256_DARWIN_ARM64" ;;
+              x86_64) A=darwin-amd64; SUM="$BAZELISK_SHA256_DARWIN_AMD64" ;;
+              *) echo "::error::unknown machine $(uname -m)"; exit 1 ;;
+            esac
+            curl -fsSL --retry 3 -o "$W/bin/bazelisk" \
+              "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-$A"
+            GOT="$(shasum -a 256 "$W/bin/bazelisk" | cut -d' ' -f1)"
+            [ "$GOT" = "$SUM" ] || { echo "::error::bazelisk-$A has SHA-256 $GOT, expected $SUM"; exit 1; }
+            chmod +x "$W/bin/bazelisk"
+          fi
+          echo "bazelisk: $(command -v bazelisk)"
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p')"
+          echo "Bazel: $BL"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel $BL, expected $USE_BAZEL_VERSION"; exit 1; }
+          {
+            echo "### bcftools 1.25, plugins $PLUGINS, Bazel $USE_BAZEL_VERSION, macOS $(uname -m)"
+            echo "- Bazel: $BL; runner image ${ImageOS:-?} ${ImageVersion:-?}; macOS $(sw_vers -productVersion 2>/dev/null || echo ?)"
+            echo "- $CLANG; linker: $LD"
+            echo "- Registry commit: \`$BCFTOOLS_REGISTRY_COMMIT\`; flags: \`${FLAGS:-none}\`; test module flags: \`${TM_FLAGS:-none}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Write a fresh consumer of the module
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          printf 'bazel_dep(name = "bcftools", version = "1.25")\n' > MODULE.bazel
+          : > BUILD.bazel
+          {
+            echo "common --registry=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$BCFTOOLS_REGISTRY_COMMIT"
+            echo "common --registry=https://bcr.bazel.build"
+            echo "common --lockfile_mode=update"
+            echo "build --verbose_failures"
+          } > .bazelrc
+          cat MODULE.bazel .bazelrc
+
+      - name: Resolve the module graph
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          # shellcheck disable=SC2086 # the startup options are a word list.
+          bazelisk $BZL_STARTUP mod graph > "$W/graph.txt"
+          grep -oE '[a-z_0-9]+@[0-9][^ ]*' "$W/graph.txt" | sort -u | tr '\n' ' '; echo
+          if grep -qE 'htscodecs@' "$W/graph.txt"; then echo "::error::an htscodecs module is in the graph"; exit 1; fi
+
+      - name: Build (presubmit run_tests flags and targets, every failure in one pass)
+        id: build
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          # shellcheck disable=SC2086 # the startup options and flags are word lists.
+          bazelisk $BZL_STARTUP build --keep_going $FLAGS -- "@bcftools//..." 2>&1 | tee "$W/build.txt" || rc=$?
+          { grep -E '^ERROR: ' "$W/build.txt" || true; } > "$W/build-errors.txt"
+          { grep -E '^ld: |^Undefined symbols|duplicate symbol|clang: error' "$W/build.txt" || true; } | sort -u > "$W/link.txt"
+          echo "Build exit $rc"
+          cat "$W/build-errors.txt" "$W/link.txt"
+          {
+            echo "- Build: exit $rc, $(grep -c . "$W/build-errors.txt" || true) ERROR lines"
+            head -40 "$W/build-errors.txt" | sed 's/^/  - /'
+            head -20 "$W/link.txt" | sed 's/^/  - /'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      - name: Test (presubmit run_tests flags and targets)
+        id: test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rc=0
+          # shellcheck disable=SC2086 # the startup options and flags are word lists.
+          bazelisk $BZL_STARTUP test --keep_going $FLAGS --test_output=errors -- "@bcftools//..." 2>&1 | tee "$W/test.txt" || rc=$?
+          { grep -E '^Executed .* tests?' "$W/test.txt" || true; } | tail -1 | tr -d '\r' > "$W/test-count.txt"
+          echo "- Module tests: exit $rc; $(grep . "$W/test-count.txt" || echo 'no test summary')" >> "$GITHUB_STEP_SUMMARY"
+          { grep -E ' (FAILED|TIMEOUT|NO STATUS)( |$)' "$W/test.txt" || true; } | head -40 | sed 's/^/  - /' >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] || exit $rc
+          grep -qxF "$WANT" "$W/test-count.txt" \
+            || { echo "::error::expected \"$WANT\", got \"$(cat "$W/test-count.txt")\""; exit 1; }
+
+      # Apple's linker searches /usr/local/lib by default, where Homebrew lives on Intel: every
+      # Mach-O file of bcftools, in every build configuration, must load only system libraries and
+      # the build's own, and search only relative or system paths.
+      - name: Check what the built programs and libraries link at run time
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          # shellcheck disable=SC2086 # the startup options and flags are word lists.
+          B="$(bazelisk $BZL_STARTUP info $FLAGS bazel-bin 2>/dev/null)"
+          OUT="$(dirname "$(dirname "$B")")"
+          { ls -d "$OUT"/*/bin/external/bcftools+ "$OUT"/*/bin/external/bcftools~ 2>/dev/null || true; } > "$W/macho-dirs.txt"
+          : > "$W/macho.txt"
+          while IFS= read -r D; do
+            find "$D" -type f \( -perm -u+x -o -name '*.dylib' -o -name '*.so' \) ! -name '*.sh' ! -name '*.py' \
+              | while IFS= read -r f; do
+                  case "$(file -b "$f")" in Mach-O*) echo "$f" >> "$W/macho.txt" ;; esac
+                done
+          done < "$W/macho-dirs.txt"
+          : > "$W/linked.txt"; : > "$W/rpaths.txt"
+          while IFS= read -r f; do
+            id="$(otool -D "$f" | sed -n '2p')"
+            otool -L "$f" | sed -n '2,$p' | sed -E 's/^[[:space:]]+//; s/ \(compatibility.*$//' \
+              | { if [ -n "$id" ]; then grep -vxF -- "$id" || true; else cat; fi; } >> "$W/linked.txt"
+            otool -l "$f" | awk '$1 == "cmd" { r = ($2 == "LC_RPATH") } r && $1 == "path" { print $2 }' >> "$W/rpaths.txt"
+          done < "$W/macho.txt"
+          sort "$W/linked.txt" | uniq -c | sort -rn | tee "$W/linked-counts.txt"
+          { grep -vE '^(/usr/lib/|/System/Library/|@rpath/|@loader_path/|@executable_path/)' "$W/linked.txt" || true; } | sort -u > "$W/foreign.txt"
+          { grep -vE '^(/usr/lib(/|$)|/System/Library/|@loader_path(/|$)|@executable_path(/|$))' "$W/rpaths.txt" || true; } | sort -u > "$W/foreign-rpaths.txt"
+          echo "- Mach-O files of bcftools checked, in $(grep -c . "$W/macho-dirs.txt" || true) build configurations: $(grep -c . "$W/macho.txt" || true)" >> "$GITHUB_STEP_SUMMARY"
+          [ -s "$W/macho.txt" ] || { echo "::error::no Mach-O file found in:"; cat "$W/macho-dirs.txt"; exit 1; }
+          rc=0
+          if [ -s "$W/foreign.txt" ]; then echo "::error::loads a library from outside the system and the build:"; cat "$W/foreign.txt"; rc=1; fi
+          if [ -s "$W/foreign-rpaths.txt" ]; then echo "::error::searches for @rpath libraries outside the system and the build:"; cat "$W/foreign-rpaths.txt"; rc=1; fi
+          exit $rc
+
+      - name: Check the registry files came from the pinned commit
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python3 - MODULE.bazel.lock "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$BCFTOOLS_REGISTRY_COMMIT/" <<'PY'
+          import json, sys
+          hashes = json.load(open(sys.argv[1])).get("registryFileHashes", {})
+          read = [u for u, v in hashes.items() if v and v != "not found"]
+          bad = ["htscodecs read: %s" % u for u in read if "/modules/htscodecs/" in u]
+          for entry in ("bcftools/1.25", "htslib/1.25"):
+              urls = [u for u in read if "/modules/%s/" % entry in u]
+              wrong = [u for u in urls if not u.startswith(sys.argv[2])]
+              if not urls or wrong:
+                  bad.append("%s not read from the pin: %r" % (entry, wrong or "no entries"))
+              else:
+                  print("%s: %d registry files, all from the pin" % (entry, len(urls)))
+          if bad: sys.exit("; ".join(bad))
+          PY
+
+      - name: Test module (presubmit bcr_test_module task)
+        id: test_module
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          # shellcheck disable=SC2086 # the startup options are a word list.
+          OB="$(bazelisk $BZL_STARTUP info output_base 2>/dev/null)"
+          # shellcheck disable=SC2012 # ls -d of two fixed names, of which one exists.
+          SRC="$(ls -d "$OB/external/bcftools+" "$OB/external/bcftools~" 2>/dev/null | head -1 || true)"
+          test -n "$SRC" || { echo "::error::fetched bcftools tree not found under $OB/external"; exit 1; }
+          rm -rf "$W/src"; mkdir -p "$W/src"; cp -RL "$SRC/." "$W/src/"; rm -f "$W/src/MODULE.bazel.lock"
+          cp .bazelrc "$W/src/bcr_test/.bazelrc"
+          cd "$W/src/bcr_test"
+          rc=0
+          # shellcheck disable=SC2086 # the startup options and flags are word lists.
+          bazelisk $BZL_STARTUP test --keep_going $TM_FLAGS --test_output=errors -- //... 2>&1 | tee "$W/testmodule.txt" || rc=$?
+          { grep -E '^Executed .* tests?' "$W/testmodule.txt" || true; } | tail -1 > "$W/testmodule-count.txt"
+          echo "- Test module: exit $rc; $(grep . "$W/testmodule-count.txt" || echo 'no test summary')" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] || exit $rc
+          grep -qxF "$TM_WANT" "$W/testmodule-count.txt" \
+            || { echo "::error::expected \"$TM_WANT\", got \"$(cat "$W/testmodule-count.txt")\""; exit 1; }
+
+      - name: Read the -rdynamic check, the flags file and bcftools' link
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: bash "$W/tools/rdynamic.sh" "$PLUGINS" mac
+
+  # Every row's result in one table, on Linux. A row that GitHub never gave a runner has no steps
+  # and no runner; it is named as such, apart from rows that ran and failed.
+  report:
+    name: Result of every row
+    needs: [head, macos]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: List each row's result
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          python3 - "$RUNNER_TEMP/jobs.json" <<'PY'
+          import json, os, sys
+          jobs = json.load(open(sys.argv[1]))["jobs"]
+          rows = []
+          for j in jobs:
+              if j["name"] == "Result of every row":
+                  continue
+              steps = j.get("steps") or []
+              c = j.get("conclusion")
+              if j.get("status") != "completed":
+                  verdict = "not finished (%s)" % j.get("status")
+              elif c == "success":
+                  verdict = "passed"
+              elif c == "failure":
+                  failed = [s["name"] for s in steps if s.get("conclusion") == "failure"]
+                  verdict = "failed at: %s" % (failed[0] if failed else "no step recorded")
+              elif c == "cancelled" and not j.get("runner_name") and not steps:
+                  verdict = "never ran: GitHub gave it no runner"
+              elif c == "cancelled":
+                  verdict = "cancelled while running"
+              else:
+                  verdict = c or "unknown"
+              rows.append((j["name"], verdict, j.get("runner_name") or "none"))
+          rows.sort()
+          unplaced = [r[0] for r in rows if r[1].startswith("never ran")]
+          table = ["### Every row of this run", "", "| Row | Result | Runner |", "|---|---|---|"]
+          table += ["| %s | %s | %s |" % r for r in rows]
+          table += ["", "%d rows; %d passed; %d never got a runner." % (
+              len(rows), sum(1 for r in rows if r[1] == "passed"), len(unplaced))]
+          print("\n".join(table))
+          if os.environ.get("GITHUB_STEP_SUMMARY"):
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+                  f.write("\n".join(table) + "\n")
+          for name in unplaced:
+              print("::warning::%s never got a runner: GitHub dropped it unrun." % name)
+          PY
