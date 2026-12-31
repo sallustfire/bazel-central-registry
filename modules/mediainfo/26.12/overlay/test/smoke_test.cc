@@ -7,8 +7,8 @@
 int main() {
     MediaInfoLib::MediaInfo mi;
     const MediaInfoLib::String version = mi.Option(__T("Info_Version"));
-    if (version.find(__T("26.10")) == MediaInfoLib::String::npos) {
-        std::fputs("FAIL: expected a version containing 26.10, got: ", stdout);
+    if (version.find(__T("26.12")) == MediaInfoLib::String::npos) {
+        std::fputs("FAIL: expected a version containing 26.12, got: ", stdout);
         // String may be wide or narrow; narrow it without a locale.
         for (MediaInfoLib::String::size_type i = 0; i < version.size(); ++i) {
             const long c = static_cast<long>(version[i]);

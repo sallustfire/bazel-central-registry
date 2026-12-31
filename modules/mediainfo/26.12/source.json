@@ -1,14 +1,14 @@
 {
-    "integrity": "sha256-mC+PHGBq/5P7AXF3ZvfQkAjDVE2jbG4/4TZgAwH12zQ=",
+    "integrity": "sha256-BSQDcO+atMHeFWxr1H4eCXDcEYbgyV+jQ2ypL+V7BJ4=",
     "strip_prefix": "MediaInfoLib",
-    "url": "https://mediaarea.net/download/source/libmediainfo/26.10/libmediainfo_26.10.tar.gz",
+    "url": "https://mediaarea.net/download/source/libmediainfo/26.12/libmediainfo_26.12.tar.gz",
     "overlay": {
         ".bazelignore": "sha256-8sobtsfpB9Btr+Roflefznazfk6Tt2BQItpS5szCb9I=",
         "BUILD.bazel": "sha256-kVR3LYvBqHeYaPxVTIfUZFvBjRcBko+1EB0b5ia1mqA=",
-        "MODULE.bazel": "sha256-iI9XhEEtRhVGmgC7LLcog+VghFdY+JixQDHV+vIYJqo=",
+        "MODULE.bazel": "sha256-JUaYQd0XWT/QKigzXxcX6sKj5p7ka0p6j7D6KHo0EnA=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
-        "Source/BUILD.bazel": "sha256-d+WLeHrl7O9iJqiw3hTeYwjaFst1DW50xZ1Lw8mP90o=",
-        "Source/ThirdParty/BUILD.bazel": "sha256-eCMrtD6aCXmGainvJNMjmKGn/H1i2FlUZxeI/oPLvcg=",
+        "Source/BUILD.bazel": "sha256-jqnLELvyR7uUV+l/omdXiWon3lXcKkk98p3tIugsf5Y=",
+        "Source/ThirdParty/BUILD.bazel": "sha256-9BQk9tWprz95njmbFZhvZmixf2y9SjWZA9Da9vTp1mE=",
         "Source/ThirdParty/LICENSE.aes-gladman": "sha256-L+1vJSykp+gTgR3jzTzQgYPt1BOL3ukJQQ727uOU6Cw=",
         "Source/ThirdParty/LICENSE.fmt": "sha256-glyTJOcPjIOci6kQVD3Up9ruJDuG75YFlMETgaGZgLg=",
         "Source/ThirdParty/LICENSE.hmac-gladman": "sha256-TDh5Jllr/qzFty6+uWqzbCmaB1aOGFkscnpsEd1RLCA=",
@@ -20,6 +20,6 @@
         "Source/ThirdParty/LICENSE.tinyxml2": "sha256-IX3y4rk7qcvTzEpLKj4J8o96nsZ78qdHWr0cMnNn+pE=",
         "test/BUILD.bazel": "sha256-+m90Q8HEHZJynuPnj2Thj+uSyZEaWKP8hG7tbiMF7ic=",
         "test/MODULE.bazel": "sha256-JDyNGmM2tco1rI/Q24JWTlnhz9vJKeBUUZTRlOp39T8=",
-        "test/smoke_test.cc": "sha256-kL/uvNFfxaTJhXzz+7CTddBVii15KFI2tWbmYFwsRko="
+        "test/smoke_test.cc": "sha256-grPAnc7RqUO2uqs5d/OsXMR13UZHWqzp9zuFbOk+WBI="
     }
 }
