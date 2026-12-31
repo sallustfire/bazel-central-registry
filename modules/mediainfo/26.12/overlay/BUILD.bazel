@@ -1,7 +1,7 @@
 load("@package_metadata//licenses/rules:license.bzl", "license")
 load("@package_metadata//purl:purl.bzl", "purl")
 load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
-load("@rules_cc//cc:defs.bzl", "cc_test")
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
 alias(
     name = "mediainfo",
@@ -21,6 +21,22 @@ cc_test(
     deps = [
         ":mediainfo",
         "@zenlib//:zen",  # analyze.cpp includes ZenLib/ directly
+    ],
+)
+
+cc_library(
+    name = "longpath",
+    testonly = True,
+    textual_hdrs = ["Project/GNU/Library/test/Source/longpath.cpp"],
+)
+
+cc_test(
+    name = "longpath_test",
+    size = "small",
+    srcs = ["Project/GNU/Library/test/longpath_test.cc"],
+    deps = [
+        ":longpath",
+        ":mediainfo",
     ],
 )
 

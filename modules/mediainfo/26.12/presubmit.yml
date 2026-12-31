@@ -26,6 +26,8 @@ tasks:
     build_targets:
       - "@mediainfo//:mediainfo"
       - "@mediainfo//:analyze_test"
+    test_targets:
+      - "@mediainfo//:longpath_test"
   run_tests:
     # Not Windows: analyze_test opens its runfile by relative path.
     name: Run test targets

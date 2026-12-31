@@ -4,8 +4,9 @@
     "url": "https://mediaarea.net/download/source/libmediainfo/26.12/libmediainfo_26.12.tar.gz",
     "overlay": {
         ".bazelignore": "sha256-8sobtsfpB9Btr+Roflefznazfk6Tt2BQItpS5szCb9I=",
-        "BUILD.bazel": "sha256-1fdTdDnpOfmKVI22KzvCT1mWEtv3b1DDyxghzaBXSHw=",
+        "BUILD.bazel": "sha256-9xSrL+AiFPLhkRWeZKuJJxDovqXfDqoONpvaD+LR7v0=",
         "MODULE.bazel": "sha256-KnHCQeRPZm0Cfn+pY/ZFjlBo5b/KOieMIJ+kfOP90O4=",
+        "Project/GNU/Library/test/longpath_test.cc": "sha256-FNYHWr2mEQvjHMHb4Lvbn63ayH4M9/EiIWyrvoUkFX0=",
         "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
         "Source/BUILD.bazel": "sha256-UYwskHN1oX9mltdU6xP8j2to9z/OCNKwbOqbkvhBgdk=",
         "Source/LICENSE.timecode": "sha256-QUo1o3959mTW7wbGPSpP23QkVE76TKdBe9rys2s4b8M=",
