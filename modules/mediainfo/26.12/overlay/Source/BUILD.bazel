@@ -1,4 +1,28 @@
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
 load("@rules_cc//cc:defs.bzl", "cc_library")
+
+# MediaArea's own files, but under MIT and not the project's BSD-2-Clause.
+license(
+    name = "timecode_license",
+    kind = "@package_metadata//licenses/spdx:MIT",
+    text = "LICENSE.timecode",
+)
+
+package_metadata(
+    name = "timecode_metadata",
+    attributes = [":timecode_license"],
+    purl = "pkg:generic/TimeCode",
+)
+
+filegroup(
+    name = "timecode_srcs",
+    srcs = [
+        "MediaInfo/TimeCode.cpp",
+        "MediaInfo/TimeCode.h",
+    ],
+    applicable_licenses = [":timecode_metadata"],
+)
 
 # Mirrors Project/GNU/Library/Makefile.am, not Project/CMake.
 cc_library(
@@ -461,8 +485,6 @@ cc_library(
         "MediaInfo/Text/File_TimedText.h",
         "MediaInfo/Text/File_Ttml.cpp",
         "MediaInfo/Text/File_Ttml.h",
-        "MediaInfo/TimeCode.cpp",
-        "MediaInfo/TimeCode.h",
         "MediaInfo/Video/File_AfdBarData.cpp",
         "MediaInfo/Video/File_AfdBarData.h",
         "MediaInfo/Video/File_Aic.cpp",
@@ -532,6 +554,7 @@ cc_library(
         "MediaInfo/XmlUtils.h",
         "MediaInfoDLL/MediaInfoDLL.cpp",
         "MediaInfoDLL/MediaInfoJNI.cpp",
+        ":timecode_srcs",
         # Compiled here, as Makefile.am does, so they share this library's flags.
         "//Source/ThirdParty:aes_gladman_srcs",
         "//Source/ThirdParty:fmt_srcs",
