@@ -1,0 +1,20 @@
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -5,8 +5,8 @@
+     compatibility_level = 1,
+ )
+ 
+-bazel_dep(name = "rules_cc", version = "0.2.4")
+-bazel_dep(name = "bazel_skylib", version = "1.8.2")
++bazel_dep(name = "rules_cc", version = "0.0.10")
++bazel_dep(name = "bazel_skylib", version = "1.6.0")
+ bazel_dep(name = "package_metadata", version = "0.0.5")
+ 
+ bazel_dep(
+@@ -24,5 +24,5 @@
+ 
+ bazel_dep(
+     name = "platforms",
+-    version = "1.0.0",
++    version = "0.0.9",
+ )

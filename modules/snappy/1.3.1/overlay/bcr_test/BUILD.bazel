@@ -1,0 +1,15 @@
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+cc_test(
+    name = "snappy_test",
+    size = "small",
+    srcs = ["snappy_test.cc"],
+    deps = ["@snappy"],
+)
+
+cc_test(
+    name = "snappy_c_test",
+    size = "small",
+    srcs = ["snappy_c_test.c"],
+    deps = ["@snappy//:snappy-c"],
+)

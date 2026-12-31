@@ -1,0 +1,73 @@
+diff --git a/BUILD.bazel b/BUILD.bazel
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -26,6 +26,7 @@
+ # (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ 
++load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+ load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+ load("@bazel_skylib//rules:write_file.bzl", "write_file")
+ load("@rules_cc//cc:cc_library.bzl", "cc_library")
+@@ -55,7 +56,11 @@
+ 
+ cc_library(
+     name = "snappy-stubs-public",
+-    hdrs = [":snappy-stubs-public.h"],
++    hdrs = [
++        ":include/snappy-stubs-public.h",
++        ":snappy-stubs-public.h",
++    ],
++    includes = ["include"],
+ )
+ 
+ cc_library(
+@@ -78,6 +83,8 @@
+         "snappy-sinksource.cc",
+     ],
+     hdrs = [
++        "include/snappy.h",
++        "include/snappy-sinksource.h",
+         "snappy.h",
+         "snappy-sinksource.h",
+     ],
+@@ -99,7 +106,10 @@
+ cc_library(
+     name = "snappy-c",
+     srcs = ["snappy-c.cc"],
+-    hdrs = ["snappy-c.h"],
++    hdrs = [
++        "include/snappy-c.h",
++        "snappy-c.h",
++    ],
+     deps = [":snappy"],
+ )
+ 
+@@ -236,3 +246,27 @@
+     },
+     template = "snappy-stubs-public.h.in",
+ )
++
++copy_file(
++    name = "include_snappy_h",
++    src = "snappy.h",
++    out = "include/snappy.h",
++)
++
++copy_file(
++    name = "include_snappy_c_h",
++    src = "snappy-c.h",
++    out = "include/snappy-c.h",
++)
++
++copy_file(
++    name = "include_snappy_sinksource_h",
++    src = "snappy-sinksource.h",
++    out = "include/snappy-sinksource.h",
++)
++
++copy_file(
++    name = "include_snappy_stubs_public_h",
++    src = ":snappy-stubs-public.h",
++    out = "include/snappy-stubs-public.h",
++)
