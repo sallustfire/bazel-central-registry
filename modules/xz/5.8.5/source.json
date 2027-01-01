@@ -15,13 +15,13 @@
         "lib/getopt.h": "sha256-2Sk7TqWG8C07kpzoJOmFSNpzQCrG5OGeqMj3QLwdaI8=",
         "src/BUILD.bazel": "sha256-aYaubI253nZVS3Z6jB/rmXy9pLZpbWKuCkkXfjD+4ZY=",
         "src/common/w32_application_manifest.S": "sha256-BESQfQwhGBnwlK8c4tz0FSeGbn0D2LUmytq8u+hYnj8=",
-        "src/liblzma/BUILD.bazel": "sha256-2jWeM++e0jmBd1LnOT/vi0g1NnxuO6oLeJKRhfSFWe0=",
+        "src/liblzma/BUILD.bazel": "sha256-bSnYQdwM/wMTAB4rWUIVVq6ChQAF/ZbBJtCBvuBCMJQ=",
         "src/liblzma/LICENSE.cryptopp-sha256": "sha256-nYHDsE3XFNIJi0KUxXbZMyIZW/qlvtugXbgOxQMjdTA=",
         "src/liblzma/api/BUILD.bazel": "sha256-viXnBq419FfS73DjR+rgcFyAh6ABd1CCsDR0DVftSxE=",
         "src/lzmainfo/BUILD.bazel": "sha256-wBZ+uRsHFrEhOTSOHUGpU/nQmVGyPkUbAFtZbkV9Tyk=",
         "src/xz/BUILD.bazel": "sha256-T6KwRy8Naa0BgIOUOcPunHcAJMRzLgK9E+vNWnNSG8k=",
         "src/xzdec/BUILD.bazel": "sha256-LTyRsb4ZEUyTlnhbZidZJqAR7UH/v4cUF8CgpW1nNtk=",
-        "tests/BUILD.bazel": "sha256-E6WCDKXydyVOvr18zWuvoignzdhA+k6EzcPPsQRju7E=",
+        "tests/BUILD.bazel": "sha256-A4fjzhpdnuqYpYaYUQ4LLmyqDHWmJjggXkFVKXoDmRc=",
         "tests/script_test_launcher.sh": "sha256-UVH3BCFfq0jKprMZUo6psScZEADzyCZEmXrjdXThcps=",
         "tests/srcdir_launcher.c": "sha256-aTN1HEwovQw44hhZpoFUCyxH5+cuBFjTyHuZXjtygu0="
     }
