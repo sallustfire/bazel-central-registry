@@ -30,6 +30,7 @@ bcr_test_module:
         - "--@curl//:ssl_lib=openssl"
       test_targets:
         - "@librdkafka//:all"
+        - "//:lz4_round_trip_test"
     verify_targets_no_features_unix:
       platform: ${{ unix_platform }}
       bazel: ${{ bazel }}
@@ -48,3 +49,4 @@ bcr_test_module:
         - "--@librdkafka//:with_zstd=false"
       test_targets:
         - "@librdkafka//:all"
+        - "//:lz4_round_trip_test"

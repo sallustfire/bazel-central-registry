@@ -1,0 +1,15 @@
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# librdkafka's own tests that run here need no Kafka cluster, and none of them
+# compresses with lz4. This one sends lz4-compressed messages through
+# librdkafka's in-process mock cluster and reads them back, and round-trips a
+# frame through @lz4's own API in the same binary.
+cc_test(
+    name = "lz4_round_trip_test",
+    srcs = ["lz4_round_trip_test.c"],
+    deps = [
+        "@librdkafka",
+        "@lz4",
+        "@lz4//:lz4_frame",
+    ],
+)

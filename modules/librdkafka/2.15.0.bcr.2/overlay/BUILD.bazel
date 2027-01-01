@@ -195,10 +195,13 @@ cc_library(
             "src/rdkafka_sasl_scram.c",
             "src/rdkafka_sasl_oauthbearer.c",
             "src/rdkafka_sasl_oauthbearer_oidc.c",
-            # Exclude lz4 sources to avoid duplicate symbols
+            # WITH_LZ4_EXT: lz4 comes from @lz4, so its bundled copy stays
+            # out, as in upstream's CMake and Makefile builds. rdxxhash.c
+            # stays in: librdkafka calls XXH32 itself, and @lz4 keeps its own
+            # xxhash under the LZ4_ prefix.
             "src/lz4.c",
+            "src/lz4frame.c",
             "src/lz4hc.c",
-            "src/rdxxhash.c",
         ],
     ) + select({
         "@platforms//os:windows": [],
@@ -223,7 +226,16 @@ cc_library(
         ":with_zstd_setting": ["src/rdkafka_zstd.c"],
         "//conditions:default": [],
     }),
-    hdrs = glob(["src/**/*.h"]),
+    hdrs = glob(
+        ["src/**/*.h"],
+        exclude = [
+            # The bundled lz4 headers; @lz4 provides lz4frame.h.
+            "src/lz4.h",
+            "src/lz4frame.h",
+            "src/lz4frame_static.h",
+            "src/lz4hc.h",
+        ],
+    ),
     include_prefix = "librdkafka",
     includes = ["src"],
     linkopts = [
@@ -234,7 +246,7 @@ cc_library(
     linkstatic = True,
     strip_include_prefix = "src",
     deps = [
-        "@lz4//:lz4_hc",
+        "@lz4//:lz4_frame",
     ] + select({
         ":with_curl_setting": ["@curl"],
         "//conditions:default": [],
