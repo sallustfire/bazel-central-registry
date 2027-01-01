@@ -17,16 +17,23 @@ bcr_test_module:
     verify_targets_unix:
       platform: ${{ unix_platform }}
       bazel: ${{ bazel }}
+      build_targets:
+        - "@librdkafka//:librdkafka"
+        - "@librdkafka//:librdkafka_cpp"
+      test_targets:
+        - "@librdkafka//:all"
+        - "//:lz4_round_trip_test"
+    verify_targets_curl_unix:
+      platform: ${{ unix_platform }}
+      bazel: ${{ bazel }}
       build_flags:
-        # So we don't have any boringssl/openssl conflicts (BCR curl defaults to
-        # boringssl).
+        # librdkafka uses curl only when curl is on OpenSSL too.
         - "--@curl//:ssl_lib=openssl"
       build_targets:
         - "@librdkafka//:librdkafka"
         - "@librdkafka//:librdkafka_cpp"
       test_flags:
-        # So we don't have any boringssl/openssl conflicts (BCR curl defaults to
-        # boringssl).
+        # librdkafka uses curl only when curl is on OpenSSL too.
         - "--@curl//:ssl_lib=openssl"
       test_targets:
         - "@librdkafka//:all"
