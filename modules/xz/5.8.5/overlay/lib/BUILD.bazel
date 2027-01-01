@@ -46,7 +46,10 @@ cc_library(
     ],
     includes = ["."],
     textual_hdrs = ["getopt.in.h"],
-    visibility = ["//src:__subpackages__"],
+    visibility = [
+        "//:__pkg__",
+        "//src:__subpackages__",
+    ],
     implementation_deps = ["//:config"],
 )
 

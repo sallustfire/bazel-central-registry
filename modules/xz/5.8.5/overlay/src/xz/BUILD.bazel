@@ -1,7 +1,5 @@
-load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
-
-cc_binary(
-    name = "xz",
+filegroup(
+    name = "srcs",
     srcs = [
         # xz_SOURCES (Makefile.am), in its order, with list.c for the decoders.
         "args.c",
@@ -39,16 +37,5 @@ cc_binary(
         "list.c",
         "list.h",
     ],
-    # configure's default localedir, under the default prefix /usr/local.
-    local_defines = ['LOCALEDIR=\\"/usr/local/share/locale\\"'],
     visibility = ["//:__pkg__"],
-    deps = [
-        "//:config",
-        "//:lzma",
-        "//lib:gnu",
-        "//src:common",
-    ] + select({
-        "@platforms//os:windows": ["//src:w32_application_manifest"],
-        "//conditions:default": [],
-    }),
 )

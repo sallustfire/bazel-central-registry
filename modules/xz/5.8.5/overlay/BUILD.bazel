@@ -2,6 +2,7 @@ load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@package_metadata//licenses/rules:license.bzl", "license")
 load("@package_metadata//purl:purl.bzl", "purl")
 load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
 load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
@@ -1285,22 +1286,59 @@ cc_library(
     ],
 )
 
-alias(
+# xz, xzdec and lzmadec, from the sources in //src/xz and //src/xzdec. HAZARD: not aliases of
+# programs there: a user that finds one in its runfiles by path, as xz/xz, needs it in this package,
+# where every earlier version of this module has it.
+cc_binary(
     name = "xz",
-    actual = "//src/xz",
+    srcs = ["//src/xz:srcs"],
+    # configure's default localedir, under the default prefix /usr/local.
+    local_defines = ['LOCALEDIR=\\"/usr/local/share/locale\\"'],
     visibility = ["//visibility:public"],
+    deps = [
+        ":config",
+        ":lzma",
+        "//lib:gnu",
+        "//src:common",
+    ] + select({
+        "@platforms//os:windows": ["//src:w32_application_manifest"],
+        "//conditions:default": [],
+    }),
 )
 
-alias(
+cc_binary(
     name = "xzdec",
-    actual = "//src/xzdec",
+    srcs = ["//src/xzdec:srcs"],
+    local_defines = ["TUKLIB_GETTEXT=0"],
     visibility = ["//visibility:public"],
+    deps = [
+        ":config",
+        ":lzma",
+        "//lib:gnu",
+        "//src:common",
+    ] + select({
+        "@platforms//os:windows": ["//src:w32_application_manifest"],
+        "//conditions:default": [],
+    }),
 )
 
-alias(
+cc_binary(
     name = "lzmadec",
-    actual = "//src/xzdec:lzmadec",
+    srcs = ["//src/xzdec:srcs"],
+    local_defines = [
+        "TUKLIB_GETTEXT=0",
+        "LZMADEC",
+    ],
     visibility = ["//visibility:public"],
+    deps = [
+        ":config",
+        ":lzma",
+        "//lib:gnu",
+        "//src:common",
+    ] + select({
+        "@platforms//os:windows": ["//src:w32_application_manifest"],
+        "//conditions:default": [],
+    }),
 )
 
 alias(

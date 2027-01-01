@@ -7,8 +7,8 @@
 #   script_test_launcher.sh SCRIPT PROGRAM...
 #
 # SCRIPT and each PROGRAM are $(rlocationpath)s under TEST_SRCDIR. Each PROGRAM is linked into
-# $TEST_TMPDIR/build at its path in the repository (src/xz/xz, tests/decode_byte_by_byte, ...),
-# and the script runs in $TEST_TMPDIR/build/tests, where it also writes its temporary files.
+# $TEST_TMPDIR/build where Automake puts it (src/xz/xz, tests/decode_byte_by_byte, ...), and the
+# script runs in $TEST_TMPDIR/build/tests, where it also writes its temporary files.
 #
 # Exit status 77 is a skip for Automake. Under Bazel it fails: every feature these scripts look
 # for is built here, so a skip means that the test did not run.
@@ -26,8 +26,13 @@ rm -rf "$build"
 mkdir -p "$build/tests"
 
 for program in "$@"; do
-	# Drop the repository's own directory: xz+/src/xz/xz is src/xz/xz.
+	# Drop the repository's own directory: xz+/tests/NAME is tests/NAME. A program of the root
+	# package, xz+/NAME, is src/NAME/NAME.
 	path=${program#*/}
+	case $path in
+	*/*) ;;
+	*) path=src/$path/$path ;;
+	esac
 	mkdir -p "$build/${path%/*}"
 	ln -s "$TEST_SRCDIR/$program" "$build/$path"
 done
