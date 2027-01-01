@@ -1,0 +1,89 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# The library under each of its names (names.sh). Everything here is manual, so that `//...` leaves it
+# out: :by_expat must be refused, and Bazel 7.4.0 can't analyse :b_shared.
+package(default_testonly = True)
+
+cc_test(
+    name = "by_libexpat",
+    srcs = ["version.c"],
+    tags = ["manual"],
+    deps = ["@libexpat//:libexpat"],
+)
+
+# :expat is private, as in the registry's earlier versions.
+cc_test(
+    name = "by_expat",
+    srcs = ["version.c"],
+    tags = ["manual"],
+    deps = ["@libexpat//:expat"],
+)
+
+# Two libraries on libexpat and a shared library of each. The first exports libexpat by the label that
+# rules_qt 0.1.1 gives its libgui, so the second must use that copy and not link its own. Microsoft's
+# linker exports only what a .def file names.
+cc_library(
+    name = "a",
+    srcs = ["a.c"],
+    deps = ["@libexpat"],
+)
+
+cc_library(
+    name = "b",
+    srcs = ["b.c"],
+    deps = ["@libexpat"],
+)
+
+cc_shared_library(
+    name = "a_shared",
+    exports_filter = ["@libexpat//:expat"],
+    tags = ["manual"],
+    win_def_file = select({
+        "@rules_cc//cc/compiler:msvc-cl": "a.def",
+        "//conditions:default": None,
+    }),
+    deps = [":a"],
+)
+
+cc_shared_library(
+    name = "b_shared",
+    dynamic_deps = [":a_shared"],
+    tags = ["manual"],
+    win_def_file = select({
+        "@rules_cc//cc/compiler:msvc-cl": "b.def",
+        "//conditions:default": None,
+    }),
+    deps = [":b"],
+)
+
+cc_test(
+    name = "app",
+    srcs = ["app.c"],
+    dynamic_deps = [
+        ":a_shared",
+        ":b_shared",
+    ],
+    tags = ["manual"],
+    deps = [
+        ":a",
+        ":b",
+    ],
+)
+
+# The same pair with the alias in exports_filter, which Bazel doesn't match: it must be refused, or the
+# pair above shows nothing.
+cc_shared_library(
+    name = "a_alias_shared",
+    exports_filter = ["@libexpat//:libexpat"],
+    tags = ["manual"],
+    deps = [":a"],
+)
+
+cc_shared_library(
+    name = "b_alias_shared",
+    dynamic_deps = [":a_alias_shared"],
+    tags = ["manual"],
+    deps = [":b"],
+)
