@@ -1,0 +1,544 @@
+# A CI probe, not a module draft. It builds netcdf-c 4.10.1, as the fork's netcdf-c-4.10.1 branch
+# has it (the commit pinned below, on HDF5 2.3.1's), and runs its tests on Linux x86_64, Linux Arm
+# (aarch64, GitHub's Arm runners) and macOS on Apple Silicon: each on the module's floor Bazel
+# (NETCDF_FLOOR_BAZEL, 7.4.0), 9.4.0 and 10.0.0rc4, and the two Linux machines also on the rolling
+# release (NETCDF_ROLLING_BAZEL). 11 rows, in one run at one commit. Macs are scarce, so they get one
+# machine type and three rows. Of what the module's presubmit.yml names, debian13 (no GitHub runner
+# image), Intel Macs, Bazel 8.x and the newest 7.x are not rows here. 10.0.0rc5 is left out: no
+# released rules_cc_autoconf loads there yet. The Windows rows, and one Linux control row, are
+# netcdf-c-probe.yml's, on this same branch. Its steps, runners, Bazel pinning and scripts come from
+# the probes of the earlier draft (ci-probe/netcdf-c-4.10.1-r5-unix and -windows); test_results.py
+# comes from HDF5's (ci-probe/hdf5-2.3.1-r1).
+#
+# - "source": the release tarball must have the SHA-256 that source.json's integrity names; then the
+#   hash gate (hashgate.py) runs on it. The module job waits on this one.
+# - "module", one row per machine and Bazel. Each row:
+#   1. runs the entry's presubmit tasks the way the registry's CI does (presubmit.py reads
+#      presubmit.yml, so tasks added later run too): every task under tasks: in a fresh consumer
+#      that names only netcdf-c (today run_tests, building and testing @netcdf-c//..., with the
+#      task's own flags). Its platform and bazel fields are applied: a task runs on a row only when
+#      its platform list names the row's platform (the matrix's "platform", in the presubmit's
+#      names) and its bazel list covers the row's release (covers.sh; a rolling row counts as
+#      "rolling"). Those tasks leave Bazel 7 out, as presubmit.yml says why, so the floor rows skip
+#      them and say so; on any other row none running is a failure;
+#   2. checks that netcdf-c's and HDF5's registry files came from the pinned commit;
+#   3. runs every bcr_test_module task (today the test module, on every Bazel here) in a tree laid
+#      out afresh from the checked tarball and the entry, patches applied (layout.sh), under the
+#      same platform and bazel rules;
+#   4. runs upstream's own tests in netcdf-c's own tree as the root module, laid out the same way,
+#      on every row, the floor's too: bazel test //... must execute and pass NETCDF_TESTS tests,
+#      and each of the NETCDF_SCRIPT_RUNNERS script tests must pass under bazel run (scripts.sh);
+#   5. checks that nothing the build made loads a library from outside the build at run time, bar
+#      the system's C and C++ runtime (linked.sh): a system or Homebrew curl, libxml2, zlib or
+#      OpenSSL would show here.
+#   Every test run is held against the module's own list of its tests, by name (by_name.sh): each
+#   must have passed, none may be skipped, and there must be as many as expected.
+#   Every Bazel command runs with --keep_going, so a row shows every failure at once, and with a
+#   disk cache of the row's own, so the four trees share their dependencies' compiles. Where a step
+#   reads what a Bazel command printed, ask.sh keeps its error output and tries once more.
+#   A failure of one step fails the row, and the steps that don't need it still run, so a row shows
+#   all it can; the last step lists every step's outcome, and fails on one that did not run.
+#
+# Every job fetches both branches from the fork by name: this one (its head must be this run's
+# commit) and NETCDF_MODULE_BRANCH, whose head must be the pinned commit. So that branch goes up
+# first. This branch must sit on the pinned commit and change nothing since it but the probe's own
+# files (probe/netcdf-c/ and the two netcdf-c-probe workflows). It runs only on a push to the branch
+# ci-probe/netcdf-c-4.10.1-r6, uses no secret, and its token can only read. Its actions from outside
+# are GitHub's own setup-python and upload-artifact, pinned by commit.
+name: netcdf-c 4.10.1 on Linux x86_64, Linux Arm and macOS (Apple Silicon), build and tests
+
+on:
+  push:
+    branches:
+      - "ci-probe/netcdf-c-4.10.1-r6"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: netcdf-c-probe-unix-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The registry tree under test: the head of the fork's NETCDF_MODULE_BRANCH, pinned. The draft is
+  # one commit, netcdf-c's whole entry, on HDF5 2.3.1's. To re-pin, change the commit, the branch if
+  # the draft goes up under a new name, and this branch's name under on.push, here and in
+  # netcdf-c-probe.yml. Each fetch reaches 5 commits deep: this branch's own, the draft, its base
+  # and two to spare.
+  NETCDF_MODULE_BRANCH: netcdf-c-4.10.1
+  NETCDF_REGISTRY_COMMIT: "bc2a11830450ca36e07936ff638b1d2ed834846d"
+  # The hash gate's scope check: nothing outside modules/netcdf-c/ changed since this commit, the
+  # HDF5 draft (the fork's hdf5-2.3.1) that the netcdf-c draft sits on.
+  NETCDF_BASE_COMMIT: "f92f5f85b993b325c98594f3a5498123abefcb12"
+  NETCDF_TARBALL_URL: https://downloads.unidata.ucar.edu/netcdf-c/4.10.1/netcdf-c-4.10.1.tar.gz
+  # source.json's integrity, sha256-2ztp/0pe4afXmlw2Zk0hKLdSwmbpZjafz3MR7F+SdWQ=, in hex.
+  NETCDF_TARBALL_SHA256: db3b69ff4a5ee1a7d79a5c36664d2128b752c266e966369fcf7311ec5f927564
+  # The module's floor: MODULE.bazel's bazel_compatibility (">=7.4.0"). Rows marked "floor" run it.
+  NETCDF_FLOOR_BAZEL: "7.4.0"
+  # The rolling rows' release: Bazel's newest rolling release when this was written (what Bazelisk's
+  # "rolling" gave on 1 January 2027), pinned so that every step of a row runs the same one. Each
+  # rolling row also prints what "rolling" names on the day it runs. presubmit.yml's "rolling"
+  # covers these rows, and no N.x or N.* entry does.
+  NETCDF_ROLLING_BAZEL: "11.0.0-pre.20261206.2"
+  # What the module's tests come to at the pin: 151 cc_test targets in netcdf-c's own tree, which are
+  # upstream's, 88 script runners (testonly cc_binary on run_test.c), and the test module's two. None
+  # is skipped here. The named ones must be there and have passed (by_name.sh): the test that came
+  # with a patch, and the test module's two programs, one against netcdf-c as a shared library.
+  NETCDF_TESTS: "151"
+  NETCDF_RAN: //nc_test4:nc_test4_tst_h_maxname
+  NETCDF_MODULE_TESTS: "2"
+  NETCDF_MODULE_RAN: //:consumer_test //:consumer_shared_test
+  NETCDF_SCRIPT_RUNNERS: "88"
+  # tools.sh, which netcdf-c-probe.yml uses too, pins these and installs them beside PyYAML; only PyYAML
+  # (for presubmit.py) is used here.
+  CMAKE_VERSION: "3.28.3"
+  NINJA_VERSION: "1.11.1.1"
+  # Bazelisk on every row, ahead of any on the image: always this release, checked by SHA-256.
+  BAZELISK_VERSION: v1.28.1
+  BAZELISK_SHA256_LINUX_AMD64: 22e7d3a188699982f661cf4687137ee52d1f24fec1ec893d91a6c4d791a75de8
+  BAZELISK_SHA256_LINUX_ARM64: 8ded44b58a0d9425a4178af26cf17693feac3b87bdcfef0a2a0898fcd1afc9f2
+  BAZELISK_SHA256_DARWIN_ARM64: dea3f3f5de2dbc5e269e0132cdd369d5efe738f7b973d5d4eb2b4f7055a97b39
+
+jobs:
+  source:
+    name: The release tarball against source.json, then the hash gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 5 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$NETCDF_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$NETCDF_MODULE_BRANCH: $MOD (pinned: $NETCDF_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$NETCDF_REGISTRY_COMMIT" ] || { echo "::error::$NETCDF_MODULE_BRANCH is at $MOD, not the pinned $NETCDF_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$NETCDF_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $NETCDF_REGISTRY_COMMIT (within 5 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$NETCDF_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/netcdf-c/|\.github/workflows/netcdf-c-probe(-unix)?\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          git merge-base --is-ancestor "$NETCDF_BASE_COMMIT" "$NETCDF_REGISTRY_COMMIT" || { echo "::error::the pin does not sit on the base $NETCDF_BASE_COMMIT (within 5 commits)"; exit 1; }
+          W="$RUNNER_TEMP/w"; mkdir -p "$W"
+          git show "$THIS:probe/netcdf-c/hashgate.py" > "$W/hashgate.py"
+          # The hash gate reads the pinned commit itself, from a clean checkout of it.
+          git -c core.autocrlf=false checkout -q "$NETCDF_REGISTRY_COMMIT"
+          echo "W=$W" >> "$GITHUB_ENV"
+
+      - name: Download the release tarball once and compare it to source.json
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o netcdf-c-4.10.1.tar.gz "$NETCDF_TARBALL_URL"
+          GOT="$(sha256sum netcdf-c-4.10.1.tar.gz | cut -d' ' -f1)"
+          J="$RUNNER_TEMP/src/modules/netcdf-c/4.10.1/source.json"
+          URL="$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["url"])' "$J")"
+          SRI="$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["integrity"])' "$J")"
+          WANT="$(python3 -I -c 'import base64, sys; a, _, b = sys.argv[1].partition("-"); assert a == "sha256", a; print(base64.b64decode(b).hex())' "$SRI")"
+          echo "tarball: $(wc -c < netcdf-c-4.10.1.tar.gz) bytes, sha256 $GOT"
+          echo "source.json: $URL, $SRI = $WANT; the workflow's: $NETCDF_TARBALL_SHA256"
+          {
+            echo "### netcdf-c 4.10.1: the release tarball"
+            echo "- Registry commit: \`$NETCDF_REGISTRY_COMMIT\`"
+            echo "- Downloaded sha256 \`$GOT\`; source.json names \`$WANT\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$URL" = "$NETCDF_TARBALL_URL" ] || { echo "::error::source.json's url is not the workflow's"; exit 1; }
+          [ "$WANT" = "$NETCDF_TARBALL_SHA256" ] || { echo "::error::source.json's integrity is not the workflow's"; exit 1; }
+          [ "$GOT" = "$WANT" ] || { echo "::error::the tarball has sha256 $GOT, source.json names $WANT"; exit 1; }
+
+      - name: The hash gate, on the release tarball
+        run: |
+          rc=0
+          python3 -I "$W/hashgate.py" "$RUNNER_TEMP/src" netcdf-c 4.10.1 "$NETCDF_BASE_COMMIT" "$W/netcdf-c-4.10.1.tar.gz" HEAD 2>&1 | tee "$W/hashgate.txt" || rc=$?
+          echo "- Hash gate: $(sed -n '$p' "$W/hashgate.txt")" >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+  module:
+    name: ${{ matrix.system }} (${{ matrix.runner }}), Bazel ${{ matrix.bazel }}, the module built and its tests run
+    needs: source
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        # kind is the toolchain: gnu and apple are Bazel's own C toolchain for the machine (GCC on
+        # the Linux images; Xcode's clang on macOS, through rules_cc or, on Bazel 10, apple_support).
+        # platform is the row's name in presubmit.yml. "floor" is NETCDF_FLOOR_BAZEL, "rolling"
+        # NETCDF_ROLLING_BAZEL. 9.4.0 is the newest Bazel 9 (what Bazelisk's "9.x" gave on 1 January
+        # 2027). Bazel 10's newest release candidate is 10.0.0rc5, which no released rules_cc_autoconf
+        # loads on yet, so these rows run rc4. macos-latest is Apple Silicon.
+        include:
+          - { system: linux_x86_64, platform: ubuntu2404, kind: gnu, runner: ubuntu-24.04, arch: x86_64, bazel: floor }
+          - { system: linux_x86_64, platform: ubuntu2404, kind: gnu, runner: ubuntu-24.04, arch: x86_64, bazel: "9.4.0" }
+          - { system: linux_x86_64, platform: ubuntu2404, kind: gnu, runner: ubuntu-24.04, arch: x86_64, bazel: "10.0.0rc4" }
+          - { system: linux_x86_64, platform: ubuntu2404, kind: gnu, runner: ubuntu-24.04, arch: x86_64, bazel: rolling }
+          - { system: linux_arm64, platform: ubuntu2404_arm64, kind: gnu, runner: ubuntu-24.04-arm, arch: aarch64, bazel: floor }
+          - { system: linux_arm64, platform: ubuntu2404_arm64, kind: gnu, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "9.4.0" }
+          - { system: linux_arm64, platform: ubuntu2404_arm64, kind: gnu, runner: ubuntu-24.04-arm, arch: aarch64, bazel: "10.0.0rc4" }
+          - { system: linux_arm64, platform: ubuntu2404_arm64, kind: gnu, runner: ubuntu-24.04-arm, arch: aarch64, bazel: rolling }
+          - { system: macos_arm64, platform: macos_arm64, kind: apple, runner: macos-latest, arch: arm64, bazel: floor }
+          - { system: macos_arm64, platform: macos_arm64, kind: apple, runner: macos-latest, arch: arm64, bazel: "9.4.0" }
+          - { system: macos_arm64, platform: macos_arm64, kind: apple, runner: macos-latest, arch: arm64, bazel: "10.0.0rc4" }
+    defaults:
+      run:
+        # macOS's /bin/bash is 3.2: every script here keeps to it and to the BSD tools.
+        shell: bash
+    env:
+      KIND: ${{ matrix.kind }}
+      # The row's platform as presubmit.yml names it, for its tasks' platform lists.
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - name: Fetch this branch and the module branch by name (plain git, no token)
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 5 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$NETCDF_MODULE_BRANCH:refs/probe/module"
+          THIS="$(git rev-parse refs/probe/this)"; MOD="$(git rev-parse refs/probe/module)"
+          echo "$GITHUB_REF: $THIS (this run: $GITHUB_SHA)"
+          echo "$NETCDF_MODULE_BRANCH: $MOD (pinned: $NETCDF_REGISTRY_COMMIT)"
+          [ "$THIS" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF moved since this run started: $THIS"; exit 1; }
+          [ "$MOD" = "$NETCDF_REGISTRY_COMMIT" ] || { echo "::error::$NETCDF_MODULE_BRANCH is at $MOD, not the pinned $NETCDF_REGISTRY_COMMIT"; exit 1; }
+          git merge-base --is-ancestor "$NETCDF_REGISTRY_COMMIT" "$THIS" || { echo "::error::this branch does not sit on the pinned $NETCDF_REGISTRY_COMMIT (within 5 commits)"; exit 1; }
+          MORE="$(git diff --no-renames --name-only "$NETCDF_REGISTRY_COMMIT" "$THIS" | grep -vE '^(probe/netcdf-c/|\.github/workflows/netcdf-c-probe(-unix)?\.yml$)' || true)"
+          [ -z "$MORE" ] || { echo "::error::this branch changes more than the probe since the pin: $(echo "$MORE" | tr "\n" " ")"; exit 1; }
+          git -c core.autocrlf=false checkout -q "$THIS"
+          W="$RUNNER_TEMP/w"
+          mkdir -p "$W"
+          cp -R probe/netcdf-c "$W/probe"
+          cp -R modules/netcdf-c/4.10.1 "$W/entry"
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$NETCDF_REGISTRY_COMMIT" >> "$GITHUB_ENV"
+          find "$W/entry" -type f | sort
+
+      - name: Python for the probe's tools
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      # The HDF5 probe's step, with this module's floor, Bazelisk pinned on every row, and the row's own Bazel settings in one rc file.
+      - name: Record the toolchain and the Bazel release
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          V="${{ matrix.bazel }}"
+          [ "$V" != floor ] || V="$NETCDF_FLOOR_BAZEL"
+          [ "$V" != rolling ] || V="$NETCDF_ROLLING_BAZEL"
+          export USE_BAZEL_VERSION="$V"
+          echo "USE_BAZEL_VERSION=$V" >> "$GITHUB_ENV"
+          # What presubmit.yml's bazel lists are read against (covers.sh): the release, or "rolling".
+          PB="$V"
+          [ "${{ matrix.bazel }}" != rolling ] || PB=rolling
+          echo "PRESUBMIT_BAZEL=$PB" >> "$GITHUB_ENV"
+          case "$(uname -s) $(uname -m)" in
+            "Linux aarch64") A=linux-arm64; SUM="$BAZELISK_SHA256_LINUX_ARM64" ;;
+            "Linux x86_64") A=linux-amd64; SUM="$BAZELISK_SHA256_LINUX_AMD64" ;;
+            "Darwin arm64") A=darwin-arm64; SUM="$BAZELISK_SHA256_DARWIN_ARM64" ;;
+            *) echo "::error::unknown machine $(uname -s) $(uname -m)"; exit 1 ;;
+          esac
+          if [ "$RUNNER_OS" = macOS ]; then
+            sw_vers || true
+            echo "Developer dir: $(xcode-select -p 2>/dev/null || true)"
+            xcodebuild -version 2>/dev/null | tr '\n' ' ' || true; echo
+            echo "SDK: $(xcrun --show-sdk-version 2>/dev/null || echo ?) at $(xcrun --show-sdk-path 2>/dev/null || echo ?)"
+            # Homebrew's prefix holds headers and libraries a build must not pick up by accident.
+            for d in /opt/homebrew /usr/local/include /usr/local/include/openssl /usr/local/include/curl /usr/local/lib; do
+              if [ -d "$d" ]; then echo "present: $d"; fi
+            done
+            # Apple clang's own search list for <...> includes, before any flag of Bazel's.
+            clang -x c -v -E -o /dev/null /dev/null 2>&1 | sed -n '/search starts here:/,/End of search list/p'
+            SUMCMD="shasum -a 256"
+          else
+            sed -n 's/^PRETTY_NAME=//p' /etc/os-release; ldd --version 2>&1 | sed -n 1p
+            SUMCMD="sha256sum"
+          fi
+          cc --version | sed -n 1p
+          mkdir -p "$W/bin"
+          curl -fsSL --retry 3 -o "$W/bin/bazelisk" \
+            "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-$A"
+          GOT="$($SUMCMD "$W/bin/bazelisk" | cut -d' ' -f1)"
+          [ "$GOT" = "$SUM" ] || { echo "::error::bazelisk-$A has SHA-256 $GOT, expected $SUM"; exit 1; }
+          chmod +x "$W/bin/bazelisk"
+          export PATH="$W/bin:$PATH"
+          echo "$W/bin" >> "$GITHUB_PATH"
+          # Every Bazel run reads no system or user rc, and this row's rc file after the tree's own:
+          # --keep_going, and a disk cache shared by the row's trees.
+          {
+            echo "# The probe's settings for this row."
+            echo "common --disk_cache=$RUNNER_TEMP/disk-cache"
+            echo "build --keep_going"
+            echo "query --keep_going"
+          } > "$W/row.bazelrc"
+          cat "$W/row.bazelrc"
+          echo "BZL=bazelisk --nosystem_rc --nohome_rc --bazelrc=$W/row.bazelrc" >> "$GITHUB_ENV"
+          # A label that ever gave another kind of machine would pass every other step.
+          echo "uname: $(uname -s) $(uname -m)"
+          [ "$(uname -m)" = "${{ matrix.arch }}" ] || { echo "::error::expected a ${{ matrix.arch }} machine, got $(uname -m)"; exit 1; }
+          [ "$(command -v bazelisk)" = "$W/bin/bazelisk" ] || { echo "::error::bazelisk on PATH is $(command -v bazelisk), not the checked one"; exit 1; }
+          # The row runs the release it names and no other.
+          BL="$(BZL=bazelisk bash "$W/probe/ask.sh" version | sed -n 's/^Build label: //p')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          NOTE=
+          if [ "${{ matrix.bazel }}" = rolling ]; then
+            # Shown, not checked: a newer rolling release since the pin is a reason to re-pin.
+            NOW="$(USE_BAZEL_VERSION=rolling BZL=bazelisk bash "$W/probe/ask.sh" version | sed -n 's/^Build label: //p' || true)"
+            echo "Bazelisk's \"rolling\" today: ${NOW:-?}; this row runs the pinned $BL"
+            NOTE=" (the rolling release pinned here; Bazelisk's \"rolling\" today: ${NOW:-?})"
+            [ -z "$NOW" ] || [ "$NOW" = "$BL" ] || echo "::warning::a newer rolling release, $NOW, has shipped since NETCDF_ROLLING_BAZEL ($BL) was pinned"
+          fi
+          {
+            echo "### netcdf-c 4.10.1 built and tested, ${{ matrix.system }} ($KIND, ${{ matrix.runner }}), Bazel $BL${{ matrix.bazel == 'floor' && ' (the floor)' || '' }}$NOTE"
+            echo "- Registry commit: \`$NETCDF_REGISTRY_COMMIT\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}; $(cc --version | sed -n 1p)"
+            echo "- Row settings: \`$(grep -v '^#' "$W/row.bazelrc" | tr '\n' ' ')\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The probe's tools (PyYAML for presubmit.py)
+        run: bash "$W/probe/tools.sh" "$RUNNER_TEMP/src"
+
+      - name: Fetch the netcdf-c release tarball and check it
+        id: archive
+        run: |
+          cd "$W"
+          curl -fsSL --retry 3 -o netcdf-c-4.10.1.tar.gz "$NETCDF_TARBALL_URL"
+          # macOS has shasum, Linux sha256sum. Compare the digest itself, so that neither a missing
+          # tool nor an odd output can pass.
+          if command -v sha256sum >/dev/null 2>&1; then SUM="sha256sum"
+          elif command -v shasum >/dev/null 2>&1; then SUM="shasum -a 256"
+          else echo "::error::Neither sha256sum nor shasum is on PATH"; exit 1; fi
+          GOT="$($SUM netcdf-c-4.10.1.tar.gz | cut -d' ' -f1 | tr -d '\r')"
+          [[ "$GOT" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::$SUM gave no digest"; exit 1; }
+          [ "$GOT" = "$NETCDF_TARBALL_SHA256" ] || { echo "::error::netcdf-c-4.10.1.tar.gz has sha256 $GOT, not $NETCDF_TARBALL_SHA256"; exit 1; }
+          echo "netcdf-c-4.10.1.tar.gz: sha256 $GOT ($SUM)"
+
+      # A fresh consumer that names only netcdf-c, as the registry's CI runs a presubmit's tasks:
+      # no BUILD target of its own, and only the probe's registry lines added (toolchain.sh). The
+      # graph is shown, not checked.
+      - name: Write a fresh consumer of the module
+        id: consumer
+        run: |
+          mkdir -p "$W/consumer"
+          cd "$W/consumer"
+          {
+            echo 'module(name = "netcdf_probe_tests")'
+            echo
+            echo 'bazel_dep(name = "netcdf-c", version = "4.10.1")'
+          } > MODULE.bazel
+          : > BUILD.bazel
+          bash "$W/probe/toolchain.sh" "$KIND" consumer .
+          cat MODULE.bazel .bazelrc
+          $BZL mod graph > "$W/graph.txt"
+          echo "- Graph: $(grep -oE '(netcdf-c|hdf5|curl|boringssl|libxml2|libzip|zlib|rules_cc|rules_cc_autoconf|apple_support|platforms)@[^ ]+' "$W/graph.txt" | sort -u | tr '\n' ' ')" >> "$GITHUB_STEP_SUMMARY"
+
+      # Every task under tasks: of the pinned presubmit.yml, in the fresh consumer, with the task's
+      # own flags and targets, when its platform list names this row's platform and its bazel list
+      # covers this row's release (covers.sh), as the registry's CI would run it. by_name.sh then holds
+      # each test run against the module's own list of its tests, so that a test that was skipped, or
+      # never ran, can't pass unseen.
+      - name: The presubmit's tasks (presubmit.py)
+        id: presubmit
+        if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          rd() { local x; eval "$1=()"; while IFS= read -r x || [ -n "$x" ]; do eval "$1+=(\"\$x\")"; done < "$2"; }
+          "$PROBE_PY" -I "$W/probe/presubmit.py" "$W/entry/presubmit.yml" "$W/tasks" | tr -d '\r' | tee "$W/presubmit-tasks.txt"
+          bad=0; n=0; ran=0
+          while read -r t; do
+            case "$t" in *-top-*) ;; *) continue ;; esac
+            n=$((n + 1))
+            if ! tr -d '\r' < "$W/tasks/$t/platforms" | grep -qxF "$PLATFORM"; then
+              echo "- presubmit task $t: its platform list ($(tr '\n' ' ' < "$W/tasks/$t/platforms")) leaves out $PLATFORM, as presubmit.yml does; not run" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            crc=0; bash "$W/probe/covers.sh" "$PRESUBMIT_BAZEL" "$W/tasks/$t/bazel" || crc=$?
+            if [ "$crc" = 1 ]; then
+              echo "- presubmit task $t: its bazel list ($(tr '\n' ' ' < "$W/tasks/$t/bazel")) leaves out $PRESUBMIT_BAZEL, as presubmit.yml does; not run" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            [ "$crc" = 0 ] || { echo "::error::covers.sh failed on $t (exit $crc)"; bad=1; continue; }
+            ran=$((ran + 1))
+            rd BF "$W/tasks/$t/build_flags"; rd BT "$W/tasks/$t/build_targets"
+            rd TF "$W/tasks/$t/test_flags"; rd TT "$W/tasks/$t/test_targets"
+            rc=0
+            if [ "${#BT[@]}" -gt 0 ]; then
+              $BZL build ${BF[@]+"${BF[@]}"} -- "${BT[@]}" < /dev/null 2>&1 | tee "$W/presubmit-$t-build.txt" || rc=$?
+            fi
+            trc=0; EXE="; no tests"
+            if [ "${#TT[@]}" -gt 0 ]; then
+              $BZL test --nocache_test_results --test_output=errors --test_summary=detailed ${TF[@]+"${TF[@]}"} -- "${TT[@]}" < /dev/null 2>&1 | tee "$W/presubmit-$t-test.txt" || trc=$?
+              bash "$W/probe/by_name.sh" "$W/presubmit-$t" "$NETCDF_TESTS" "$NETCDF_RAN" "${TT[@]}" || trc=1
+              EXE="; $(sed -n '$p' "$W/presubmit-$t-results.txt")"
+            fi
+            echo "- presubmit task $t (platforms in presubmit.yml: $(tr '\n' ' ' < "$W/tasks/$t/platforms")): build ${BT[*]:-(none)}: exit $rc; test ${TT[*]:-(none)}: exit $trc$EXE" >> "$GITHUB_STEP_SUMMARY"
+            [ "$rc" = 0 ] && [ "$trc" = 0 ] || bad=1
+          done < "$W/tasks/tasks.txt"
+          [ "$n" -gt 0 ] || { echo "::error::probe: the presubmit has no top-level task"; exit 2; }
+          echo "$ran" > "$W/presubmit-ran.txt"
+          [ "$ran" -gt 0 ] || echo "- presubmit: no top-level task covers $PLATFORM on Bazel $PRESUBMIT_BAZEL; the test module and upstream's tests in the module's own tree run this row's tests" >> "$GITHUB_STEP_SUMMARY"
+          # presubmit.yml leaves out Bazel 7 alone: on any other row these tasks must have run.
+          [ "$ran" -gt 0 ] || [ "${PRESUBMIT_BAZEL%%.*}" = 7 ] || { echo "::error::no top-level task of presubmit.yml ran on $PLATFORM, Bazel $PRESUBMIT_BAZEL"; bad=1; }
+          $BZL shutdown || true
+          exit $bad
+
+      - name: Check the module's registry files came from the pinned commit
+        id: origin
+        if: ${{ !cancelled() && steps.consumer.outcome == 'success' }}
+        working-directory: ${{ env.W }}/consumer
+        run: |
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock "$PIN_REGISTRY/" netcdf-c/4.10.1
+          python3 -I "$W/probe/registry_origin.py" MODULE.bazel.lock "$PIN_REGISTRY/" hdf5/2.3.1
+
+      # Every bcr_test_module task of the presubmit (today run_tests, testing //... in bcr_test), each
+      # in a tree laid out afresh from the checked tarball and the entry, with the probe's registry
+      # lines, when its bazel list covers this row's release. netcdf-c is the root module when
+      # module_path is empty; otherwise the test module is, and reads netcdf-c's tree through its own
+      # local_path_override. Whenever the tarball step passed: no other step's failure skips it.
+      # The Windows probe's step.
+      - name: The presubmit's bcr_test_module tasks
+        id: test_module
+        if: ${{ !cancelled() && steps.archive.outcome == 'success' }}
+        run: |
+          cd "$W"
+          rd() { local x; eval "$1=()"; while IFS= read -r x || [ -n "$x" ]; do eval "$1+=(\"\$x\")"; done < "$2"; }
+          [ -f tasks/tasks.txt ] || { rm -rf tasks; "$PROBE_PY" -I probe/presubmit.py entry/presubmit.yml tasks > /dev/null; }
+          n=0; bad=0; mr=0
+          while read -r t; do
+            case "$t" in *-module-*) ;; *) continue ;; esac
+            n=$((n + 1))
+            if ! tr -d '\r' < "tasks/$t/platforms" | grep -qxF "$PLATFORM"; then
+              echo "- bcr_test_module task $t: its platform list ($(tr '\n' ' ' < "tasks/$t/platforms")) leaves out $PLATFORM; not run" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            crc=0; bash probe/covers.sh "$PRESUBMIT_BAZEL" "tasks/$t/bazel" || crc=$?
+            if [ "$crc" = 1 ]; then
+              echo "- bcr_test_module task $t: its bazel list ($(tr '\n' ' ' < "tasks/$t/bazel")) leaves out $PRESUBMIT_BAZEL; not run" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            [ "$crc" = 0 ] || { echo "::error::covers.sh failed on $t (exit $crc)"; bad=1; continue; }
+            mr=$((mr + 1))
+            P="$(cat "tasks/$t/module_path")"
+            bash probe/layout.sh netcdf-c-4.10.1.tar.gz entry "tree-$t"
+            if [ -z "$P" ] || [ "$P" = . ]; then
+              bash probe/toolchain.sh "$KIND" root "tree-$t"; D="tree-$t"
+            else
+              bash probe/toolchain.sh "$KIND" dep "tree-$t"
+              bash probe/toolchain.sh "$KIND" test "tree-$t/$P"; D="tree-$t/$P"
+            fi
+            rd BF "tasks/$t/build_flags"; rd BT "tasks/$t/build_targets"
+            rd TF "tasks/$t/test_flags"; rd TT "tasks/$t/test_targets"
+            rc=0; trc=0; EXE="; no tests"
+            if [ "${#BT[@]}" -gt 0 ]; then
+              (cd "$D" && $BZL build ${BF[@]+"${BF[@]}"} -- "${BT[@]}" < /dev/null) 2>&1 | tee "test-module-$t-build.txt" || rc=$?
+            fi
+            if [ "${#TT[@]}" -gt 0 ]; then
+              (cd "$D" && $BZL test --nocache_test_results --test_output=errors --test_summary=detailed ${TF[@]+"${TF[@]}"} -- "${TT[@]}" < /dev/null) 2>&1 | tee "test-module-$t-test.txt" || trc=$?
+              (cd "$D" && bash "$W/probe/by_name.sh" "$W/test-module-$t" "$NETCDF_MODULE_TESTS" "$NETCDF_MODULE_RAN" "${TT[@]}") || trc=1
+              EXE="; $(sed -n '$p' "test-module-$t-results.txt")"
+            fi
+            (cd "$D" && $BZL shutdown) || true
+            echo "- bcr_test_module task $t (module_path '${P}'): build exit $rc, test exit $trc$EXE" >> "$GITHUB_STEP_SUMMARY"
+            [ "$rc" = 0 ] && [ "$trc" = 0 ] || bad=1
+          done < tasks/tasks.txt
+          [ "$n" -gt 0 ] || { echo "::error::probe: the presubmit has no bcr_test_module task"; bad=1; }
+          # A row that no presubmit task covers, top-level or test module, backs no claim of
+          # presubmit.yml: it fails, rather than passing with none of the presubmit's tasks run.
+          TOP="$(cat presubmit-ran.txt 2>/dev/null || echo 0)"
+          if [ "$mr" -eq 0 ] && [ "$TOP" -eq 0 ]; then
+            echo "::error::no presubmit task covers $PLATFORM on Bazel $PRESUBMIT_BAZEL: this row runs none of presubmit.yml's tasks"
+            echo "- No presubmit task covers $PLATFORM on Bazel $PRESUBMIT_BAZEL: the row fails" >> "$GITHUB_STEP_SUMMARY"
+            bad=1
+          fi
+          exit $bad
+
+      # Upstream's own tests, in netcdf-c's own tree as the root module (laid out afresh from the
+      # checked tarball and the entry, patches applied), on every row: the floor's too, where the
+      # presubmit's tasks leave Bazel 7 out. All NETCDF_TESTS cc_tests must be executed and pass:
+      # a count that differs fails, so a test that went missing or was skipped can't pass unseen.
+      - name: Upstream's tests in the module's own tree (bazel test //...)
+        id: upstream
+        if: ${{ !cancelled() && steps.archive.outcome == 'success' }}
+        run: |
+          cd "$W"
+          bash probe/layout.sh netcdf-c-4.10.1.tar.gz entry root
+          bash probe/toolchain.sh "$KIND" root root
+          cd root
+          rc=0
+          $BZL test --nocache_test_results --test_output=errors --test_summary=detailed -- //... < /dev/null 2>&1 | tee "$W/upstream-test.txt" || rc=$?
+          GOT="$(tr -d '\r' < "$W/upstream-test.txt" | grep -E '^Executed [0-9]+ out of [0-9]+ test' | tail -1 || true)"
+          WANT="Executed $NETCDF_TESTS out of $NETCDF_TESTS tests: $NETCDF_TESTS tests pass."
+          nrc=0
+          bash "$W/probe/by_name.sh" "$W/upstream" "$NETCDF_TESTS" "$NETCDF_RAN" //... || nrc=$?
+          echo "- Upstream's tests, bazel test //... in the module's own tree: exit $rc; ${GOT:-no test summary} By name: $(sed -n '$p' "$W/upstream-results.txt")" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" = 0 ] && [ "$nrc" = 0 ] || exit 1
+          [ "$GOT" = "$WANT" ] || { echo "::error::expected \"$WANT\", got \"${GOT:-nothing}\""; exit 1; }
+
+      # The script tests, in the same tree: each runner under bazel run (scripts.sh says why), and
+      # all NETCDF_SCRIPT_RUNNERS must be there and pass. Runs whatever the test step's outcome.
+      - name: Upstream's script tests in the module's own tree (scripts.sh)
+        id: scripts
+        if: ${{ !cancelled() && steps.archive.outcome == 'success' }}
+        working-directory: ${{ env.W }}/root
+        run: |
+          rc=0
+          bash "$W/probe/scripts.sh" "$NETCDF_SCRIPT_RUNNERS" "$W/scripts" || rc=$?
+          echo "- Upstream's script tests, bazel run each: $(tail -1 "$W/scripts/summary.txt")" >> "$GITHUB_STEP_SUMMARY"
+          { grep -E '^[1-9][0-9]* ' "$W/scripts/summary.txt" || true; } | head -40 | sed 's/^/  - failed: /' >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+
+      # What the programs, tests and libraries built in the module's own tree load at run time
+      # (linked.sh): every build configuration under the output tree, so the exec configuration's
+      # programs (ncgen for the tests' generated files) are read too.
+      - name: Check what the built programs and libraries load at run time (linked.sh)
+        id: linked
+        if: ${{ !cancelled() && steps.archive.outcome == 'success' }}
+        working-directory: ${{ env.W }}/root
+        run: |
+          B="$(bash "$W/probe/ask.sh" info bazel-bin)"
+          OB="$(bash "$W/probe/ask.sh" info output_base)"
+          rc=0
+          bash "$W/probe/linked.sh" "$(dirname "$(dirname "$B")")" "$OB" "$W/linked" 2>&1 | tee "$W/linked.txt" || rc=$?
+          echo "- Run-time loads: $(grep '^linked.sh: ' "$W/linked.txt" | tail -1)" >> "$GITHUB_STEP_SUMMARY"
+          $BZL shutdown || true
+          exit $rc
+
+      # What each check gave, whatever happened: a red row says which failed and which never ran. A
+      # check that did not run fails the row, unless it is for another kind of row.
+      - name: The row's checks, one line each
+        if: always()
+        run: |
+          bad=0
+          row() { # row CHECK OUTCOME [the KINDs that run it, if not all]
+            local o="$2"
+            if [ $# = 3 ] && ! echo " $3 " | grep -q " $KIND "; then
+              if [ "$o" = skipped ]; then o="not for this row"; else echo "::error::$1: '$o' on $KIND, expected it skipped"; bad=1; fi
+            elif [ "$o" != success ]; then echo "::error::$1: ${o:-did not run}"; bad=1; fi
+            echo "| $1 | ${o:-did not run} |" >> "$GITHUB_STEP_SUMMARY"
+          }
+          { echo "#### Checks"; echo "| Check | Outcome |"; echo "|---|---|"; } >> "$GITHUB_STEP_SUMMARY"
+          row "Tarball" "${{ steps.archive.outcome }}"
+          row "Consumer" "${{ steps.consumer.outcome }}"
+          row "Presubmit tasks (@netcdf-c//...), every test by name" "${{ steps.presubmit.outcome }}"
+          row "Registry files from the pinned commit" "${{ steps.origin.outcome }}"
+          row "bcr_test_module tasks, every test by name" "${{ steps.test_module.outcome }}"
+          row "Upstream's tests (//... in the module's tree), every test by name" "${{ steps.upstream.outcome }}"
+          row "Upstream's script tests" "${{ steps.scripts.outcome }}"
+          row "Run-time loads" "${{ steps.linked.outcome }}"
+          exit $bad
+
+      - name: Keep the task listings and the build and test output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: netcdf-c-unix-${{ matrix.system }}-${{ matrix.bazel }}-try${{ github.run_attempt }}
+          path: |
+            ${{ env.W }}/*.txt
+            ${{ env.W }}/row.bazelrc
+            ${{ env.W }}/scripts/
+            ${{ env.W }}/linked/
+            ${{ env.W }}/consumer/MODULE.bazel
+            ${{ env.W }}/consumer/MODULE.bazel.lock
+            ${{ env.W }}/consumer/.bazelrc
+          if-no-files-found: warn
+          retention-days: 30

@@ -1,0 +1,28 @@
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -67,6 +67,15 @@
+ 
+ exports_files(["LICENSE"])
+ 
++# MinGW with clang's GNU driver. crypto/internal.h takes POSIX threads on every MinGW, so :crypto
++# calls pthread_* there, and this driver, unlike MinGW-w64 GCC built with POSIX threads, links no
++# threads library unless asked.
++config_setting(
++    name = "windows_mingw_clang",
++    constraint_values = ["@platforms//os:windows"],
++    flag_values = {"@rules_cc//cc/compiler:compiler": "clang"},
++)
++
+ bssl_cc_library(
+     name = "crypto",
+     srcs = bcm_sources + crypto_sources,
+@@ -81,6 +90,9 @@
+             "-defaultlib:ws2_32.lib",
+         ],
+         "//conditions:default": ["-pthread"],
++    }) + select({
++        ":windows_mingw_clang": ["-lpthread"],
++        "//conditions:default": [],
+     }),
+     visibility = ["//visibility:public"],
+ )
