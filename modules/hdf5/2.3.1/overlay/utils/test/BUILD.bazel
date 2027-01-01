@@ -1,0 +1,19 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("//:case_check.bzl", "case_check")
+
+# H5_UTIL_TESTS in utils/test/CMakeLists.txt (HDF5_TEST_SWMR, on by default): the program the SWMR tests in test/ run
+# first, which fails when $HDF5_DRIVER or $HDF5_TEST_DRIVER names a file driver without SWMR.
+cc_binary(
+    name = "swmr_check_compat_vfd",
+    testonly = True,
+    srcs = ["swmr_check_compat_vfd.c"],
+    visibility = ["//test:__pkg__"],
+    # It includes H5FDpkg.h.
+    deps = [
+        "//src:internal_hdrs",
+        "//test:h5test",
+    ],
+)
+
+# Last, so that it sees every rule above.
+case_check()
