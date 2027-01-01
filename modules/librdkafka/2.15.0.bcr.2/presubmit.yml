@@ -6,8 +6,7 @@ bcr_test_module:
     # disable building with OpenSSL (the BCR OpenSSL does not support Windows)
     # without patching this file to use something like #ifndef instead.
     unix_platform:
-      - debian11
-      - ubuntu2004
+      - debian13
       - ubuntu2204
       - ubuntu2404
       - macos
