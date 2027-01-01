@@ -3,7 +3,7 @@
     "integrity": "sha256-JZAVIgzcpwiv6Di1qnnr8aX7cQ+0F5z5GNOQrthdXbw=",
     "strip_prefix": "librdkafka-2.15.0",
     "overlay": {
-        "BUILD.bazel": "sha256-+Mnrg7H8YtgUYDGoqmuP9S12Qf95415Bawg1Sm04k44=",
+        "BUILD.bazel": "sha256-JCQV9j4c6l0RmSQnnkghTUegA0hllE5k8/l0T4ndF9c=",
         "MODULE.bazel": "sha256-YaNTBfQ49Rt7UY+gJefq2buGYxqksx6/UhXZ3GdR3vY=",
         "test/BUILD.bazel": "sha256-VgVu6PUN/LsXRcNRjrUwuq9UIt767rq4gozoiG2hTX0=",
         "test/MODULE.bazel": "sha256-HZwbYyEon0Iswtj23hJlgd+ZretD76aJfjwh4GVNw/E=",
