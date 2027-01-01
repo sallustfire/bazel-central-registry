@@ -1,0 +1,117 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+# TESTPROGRAMS (Makefile.am).
+
+cc_binary(
+    name = "nctest",
+    testonly = True,
+    srcs = [
+        # do not sort
+        "add.c",
+        "add.h",
+        "atttests.c",
+        "cdftests.c",
+        "dimtests.c",
+        "driver.c",
+        "emalloc.c",
+        "emalloc.h",
+        "error.c",
+        "error.h",
+        "misctest.c",
+        "rec.c",
+        "slabs.c",
+        "testcdf.h",
+        "tests.h",
+        "val.c",
+        "val.h",
+        "vardef.c",
+        "varget.c",
+        "vargetg.c",
+        "varput.c",
+        "varputg.c",
+        "vartests.c",
+        "vputget.c",
+        "vputgetg.c",
+    ],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//include:internal_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_rename",
+    testonly = True,
+    srcs = ["tst_rename.c"],
+    deps = [
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+# TESTS (Makefile.am).
+
+cc_test(
+    name = "nctest_nctest",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :nctest)",
+    ],
+    data = [":nctest"],
+)
+
+cc_test(
+    name = "nctest_tst_rename",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_rename)",
+    ],
+    data = [":tst_rename"],
+)
+
+# Upstream's script tests, each run as make check runs it: through run_test.c, in a copy of the tree
+# with the utilities and helper programs where an in-tree build puts them. Like make check, a script
+# needs sh and the POSIX tools of the machine it runs on, which bazel test does not provide, so each
+# is a testonly program here, run by bazel run rather than bazel test.
+
+filegroup(
+    name = "test_files",
+    testonly = True,
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+)
+
+cc_binary(
+    name = "nctest_compare_test_files",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "--before",
+        "$(rlocationpath :nctest)",
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :nctest)",
+        "$(rlocationpath //ncdump:ncpathcvt)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath compare_test_files.sh)",
+    ],
+    data = [
+        "compare_test_files.sh",
+        ":nctest",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncdump:ncpathcvt",
+    ],
+)

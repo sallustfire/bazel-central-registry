@@ -1,0 +1,74 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+cc_library(
+    name = "netcdf",
+    srcs = [
+        # do not sort
+        # libnetcdf_la_LIBADD (Makefile.am) in its order, then libnetcdf_la_SOURCES. libdispatch
+        # calls into every dispatch layer and each calls back into it, so the convenience libraries
+        # are one library here, not one each.
+        "//libdispatch:libnetcdf2",
+        "//libdispatch",
+        "//libsrc:libnetcdf3",
+        "//libhdf5:libnchdf5",
+        "//libdap2",
+        "//oc2:liboc",
+        "//libdap4",
+        "//libncxml",
+        "//libsrc4:libnetcdf4",
+        "//libnczarr",
+        "nc_initialize.c",
+    ],
+    hdrs = ["//include:headers"],
+    additional_linker_inputs = ["//:linkopts"],
+    copts = select({
+        # CMakeLists.txt's, for Microsoft's compiler: sources are read as UTF-8 whatever the build
+        # machine's code page.
+        "@rules_cc//cc/compiler:clang-cl": ["/utf-8"],
+        "@rules_cc//cc/compiler:msvc-cl": ["/utf-8"],
+        # configure adds it wherever the compiler accepts it (upstream issue 1983).
+        "//conditions:default": ["-fno-strict-aliasing"],
+    }) + [
+        # Against a toolchain that defines DEBUG, which many of these sources read.
+        "-UDEBUG",
+        # HDF5's module gives its consumers on Linux _FILE_OFFSET_BITS=64, as upstream's CMake build
+        # does (HDF_EXTRA_C_FLAGS). configure's build of this library, and the probes behind
+        # config.h, run without it, and config.h sets it where the largefile probe needs it.
+        "-U_FILE_OFFSET_BITS",
+    ],
+    linkopts = select({
+        # dreg.c's registry calls. CMake links this library by default for Microsoft's compiler.
+        "@rules_cc//cc/compiler:clang-cl": ["advapi32.lib"],
+        "@rules_cc//cc/compiler:msvc-cl": ["advapi32.lib"],
+        # The libraries configure's dlopen and floor searches find, in the file that //:linkopts
+        # writes. HAZARD: not through implementation_deps: cc_shared_library can leave out the flags
+        # of a dep that holds only flags, and Bazel 7.4.0's fails on this one. Above, where
+        # rules_cc_autoconf passes no such file, the searches find nothing: Microsoft ships no dl,
+        # dld or m library.
+        "//conditions:default": ["@$(execpath //:linkopts)"],
+    }),
+    local_defines = ["HAVE_CONFIG_H"] + select({
+        # CMakeLists.txt's, for Microsoft's compiler.
+        "@rules_cc//cc/compiler:clang-cl": ["_CRT_SECURE_NO_WARNINGS"],
+        "@rules_cc//cc/compiler:msvc-cl": ["_CRT_SECURE_NO_WARNINGS"],
+        "//conditions:default": [],
+    }),
+    # Serves include_HEADERS as <netcdf.h> and the like.
+    strip_include_prefix = "/include",
+    visibility = ["//visibility:public"],
+    implementation_deps = [
+        "//:config",
+        "//:private_config",
+        "//include:internal_hdrs",
+        "//libdispatch:internal_hdrs",
+        "//libncxml:libxml2_view",
+        "//libnczarr:internal_hdrs",
+        "//libsrc:internal_hdrs",
+        "//oc2:internal_hdrs",
+        "@curl",
+        "@hdf5",
+        "@hdf5//:hdf5_hl",
+        "@libxml2",
+        "@libzip",
+    ],
+)

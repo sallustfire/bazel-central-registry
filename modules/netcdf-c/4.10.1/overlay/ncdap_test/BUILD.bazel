@@ -1,0 +1,187 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("//:windows_tests.bzl", "NOT_WINDOWS")
+
+# check_PROGRAMS (Makefile.am) of NETCDF_ENABLE_DAP, which read testdata3/ through file:// URLs.
+
+cc_binary(
+    name = "t_dap3a",
+    testonly = True,
+    srcs = [
+        "t_dap3a.c",
+        "t_srcdir.h",
+    ],
+    # ncdap_test/CMakeLists.txt registers its test only IF(NOT WIN32).
+    target_compatible_with = NOT_WINDOWS,
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "test_cvt3",
+    testonly = True,
+    srcs = [
+        "t_srcdir.h",
+        "test_cvt.c",
+    ],
+    # ncdap_test/CMakeLists.txt registers its test only IF(NOT WIN32).
+    target_compatible_with = NOT_WINDOWS,
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "test_vara",
+    testonly = True,
+    srcs = [
+        "t_srcdir.h",
+        "test_vara.c",
+    ],
+    # ncdap_test/CMakeLists.txt registers its test only IF(NOT WIN32).
+    target_compatible_with = NOT_WINDOWS,
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_test(
+    name = "ncdap_test_t_dap3a",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath :testdata3/test.02.das)",
+        "$(rlocationpath :testdata3/test.02.dds)",
+        "$(rlocationpath :testdata3/test.02.dods)",
+        "--",
+        "$(rlocationpath :t_dap3a)",
+    ],
+    data = [
+        ":t_dap3a",
+        ":testdata3/test.02.das",
+        ":testdata3/test.02.dds",
+        ":testdata3/test.02.dods",
+    ],
+)
+
+cc_test(
+    name = "ncdap_test_test_cvt3",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath :testdata3/test.02.das)",
+        "$(rlocationpath :testdata3/test.02.dds)",
+        "$(rlocationpath :testdata3/test.02.dods)",
+        "--",
+        "$(rlocationpath :test_cvt3)",
+    ],
+    data = [
+        ":test_cvt3",
+        ":testdata3/test.02.das",
+        ":testdata3/test.02.dds",
+        ":testdata3/test.02.dods",
+    ],
+)
+
+cc_test(
+    name = "ncdap_test_test_vara",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath :testdata3/test.06.das)",
+        "$(rlocationpath :testdata3/test.06.dds)",
+        "$(rlocationpath :testdata3/test.06.dods)",
+        "--",
+        "$(rlocationpath :test_vara)",
+    ],
+    data = [
+        ":test_vara",
+        ":testdata3/test.06.das",
+        ":testdata3/test.06.dds",
+        ":testdata3/test.06.dods",
+    ],
+)
+
+# Upstream's script tests, each run as make check runs it: through run_test.c, in a copy of the tree
+# with the utilities and helper programs where an in-tree build puts them. Like make check, a script
+# needs sh and the POSIX tools of the machine it runs on, which bazel test does not provide, so each
+# is a testonly program here, run by bazel run rather than bazel test.
+
+filegroup(
+    name = "test_files",
+    testonly = True,
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+)
+
+cc_binary(
+    name = "ncdap_test_tst_ber",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_ber.sh)",
+    ],
+    data = [
+        "tst_ber.sh",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncdump",
+    ],
+)
+
+cc_binary(
+    name = "ncdap_test_tst_fillmismatch",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_fillmismatch.sh)",
+    ],
+    data = [
+        "tst_fillmismatch.sh",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncdump",
+    ],
+)
+
+cc_binary(
+    name = "ncdap_test_tst_ncdap3",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath tst_ncdap3.sh)",
+    ],
+    data = [
+        "tst_ncdap3.sh",
+        ":test_files",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncdump",
+    ],
+)

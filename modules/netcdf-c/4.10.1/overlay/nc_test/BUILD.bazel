@@ -1,0 +1,865 @@
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("//:windows_tests.bzl", "NOT_WINDOWS")
+
+license(
+    name = "utf8_test_license",
+    kind = "@package_metadata//licenses/spdx:CC-BY-4.0",
+)
+
+# tst_utf8_validate.c's cases are "taken from the UTF-8 decoder capability and stress test file created
+# by Markus Kuhn", which the file marks "CC BY 4.0".
+package_metadata(
+    name = "utf8_test_package_metadata",
+    attributes = [":utf8_test_license"],
+    purl = "pkg:generic/utf-8-test",
+)
+
+# tst_utf8_phrases.c's phrases are "taken from the UTF-8 SAMPLER" of the Kermit Project, which the file
+# names without a licence.
+package_metadata(
+    name = "utf8_sampler_package_metadata",
+    purl = "pkg:generic/utf-8-sampler",
+)
+
+# TESTPROGRAMS (Makefile.am), with tst_diskless6 (USE_HDF5), then t_nc, tst_atts3, tst_nofill, nc_test
+# and tst_small, which TESTS adds without PnetCDF.
+
+cc_binary(
+    name = "tst_names",
+    testonly = True,
+    srcs = ["tst_names.c"],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_nofill2",
+    testonly = True,
+    srcs = ["tst_nofill2.c"],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_nofill3",
+    testonly = True,
+    srcs = ["tst_nofill3.c"],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_meta",
+    testonly = True,
+    srcs = ["tst_meta.c"],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_inq_type",
+    testonly = True,
+    srcs = ["tst_inq_type.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_utf8_validate",
+    testonly = True,
+    srcs = [":tst_utf8_validate_c"],
+    # nc_test/CMakeLists.txt registers its test only IF(NOT WIN32).
+    target_compatible_with = NOT_WINDOWS,
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//include:internal_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_utf8_phrases",
+    testonly = True,
+    srcs = [":tst_utf8_phrases_c"],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//include:internal_hdrs",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_global_fillval",
+    testonly = True,
+    srcs = ["tst_global_fillval.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_max_var_dims",
+    testonly = True,
+    srcs = ["tst_max_var_dims.c"],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_formats",
+    testonly = True,
+    srcs = ["tst_formats.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_def_var_fill",
+    testonly = True,
+    srcs = ["tst_def_var_fill.c"],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_err_enddef",
+    testonly = True,
+    srcs = ["tst_err_enddef.c"],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_default_format",
+    testonly = True,
+    srcs = ["tst_default_format.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_diskless6",
+    testonly = True,
+    srcs = ["tst_diskless6.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:internal_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "t_nc",
+    testonly = True,
+    srcs = ["t_nc.c"],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_atts3",
+    testonly = True,
+    srcs = ["tst_atts3.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_nofill",
+    testonly = True,
+    srcs = ["tst_nofill.c"],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "nc_test",
+    testonly = True,
+    srcs = [
+        # do not sort
+        "nc_test.c",
+        "error.c",
+        ":test_get_c",
+        ":test_put_c",
+        ":test_read_c",
+        ":test_write_c",
+        "util.c",
+        "error.h",
+        "tests.h",
+    ],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//:private_config",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_small",
+    testonly = True,
+    srcs = ["tst_small.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_open_cdf5",
+    testonly = True,
+    srcs = ["tst_open_cdf5.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//liblib:netcdf",
+    ],
+)
+
+# CMake's TESTS also runs tst_misc and tst_norm. Makefile.am ships their sources only in
+# EXTRA_DIST, so make check doesn't build them.
+
+cc_binary(
+    name = "tst_misc",
+    testonly = True,
+    srcs = ["tst_misc.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_norm",
+    testonly = True,
+    srcs = ["tst_norm.c"],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+# TESTS (Makefile.am).
+
+cc_test(
+    name = "nc_test_tst_names",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_names)",
+    ],
+    data = [":tst_names"],
+)
+
+cc_test(
+    name = "nc_test_tst_nofill2",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_nofill2)",
+    ],
+    data = [":tst_nofill2"],
+)
+
+cc_test(
+    name = "nc_test_tst_nofill3",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_nofill3)",
+    ],
+    data = [":tst_nofill3"],
+)
+
+cc_test(
+    name = "nc_test_tst_meta",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_meta)",
+    ],
+    data = [":tst_meta"],
+)
+
+cc_test(
+    name = "nc_test_tst_inq_type",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_inq_type)",
+    ],
+    data = [":tst_inq_type"],
+)
+
+cc_test(
+    name = "nc_test_tst_utf8_validate",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_utf8_validate)",
+    ],
+    data = [":tst_utf8_validate"],
+)
+
+cc_test(
+    name = "nc_test_tst_utf8_phrases",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_utf8_phrases)",
+    ],
+    data = [":tst_utf8_phrases"],
+)
+
+cc_test(
+    name = "nc_test_tst_global_fillval",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_global_fillval)",
+    ],
+    data = [":tst_global_fillval"],
+)
+
+cc_test(
+    name = "nc_test_tst_max_var_dims",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_max_var_dims)",
+    ],
+    data = [":tst_max_var_dims"],
+)
+
+cc_test(
+    name = "nc_test_tst_formats",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_formats)",
+    ],
+    data = [":tst_formats"],
+)
+
+cc_test(
+    name = "nc_test_tst_def_var_fill",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_def_var_fill)",
+    ],
+    data = [":tst_def_var_fill"],
+)
+
+cc_test(
+    name = "nc_test_tst_err_enddef",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_err_enddef)",
+    ],
+    data = [":tst_err_enddef"],
+)
+
+cc_test(
+    name = "nc_test_tst_default_format",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_default_format)",
+    ],
+    data = [":tst_default_format"],
+)
+
+cc_test(
+    name = "nc_test_tst_diskless6",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_diskless6)",
+    ],
+    data = [":tst_diskless6"],
+)
+
+cc_test(
+    name = "nc_test_t_nc",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :t_nc)",
+    ],
+    data = [":t_nc"],
+)
+
+cc_test(
+    name = "nc_test_tst_atts3",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_atts3)",
+    ],
+    data = [":tst_atts3"],
+)
+
+cc_test(
+    name = "nc_test_tst_nofill",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_nofill)",
+    ],
+    data = [":tst_nofill"],
+)
+
+cc_test(
+    name = "nc_test_nc_test",
+    size = "medium",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :nc_test)",
+    ],
+    data = [":nc_test"],
+)
+
+cc_test(
+    name = "nc_test_tst_small",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_small)",
+    ],
+    data = [":tst_small"],
+)
+
+# tst_misc and tst_norm, from CMake's TESTS.
+cc_test(
+    name = "nc_test_tst_misc",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_misc)",
+    ],
+    data = [":tst_misc"],
+)
+
+cc_test(
+    name = "nc_test_tst_norm",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "--",
+        "$(rlocationpath :tst_norm)",
+    ],
+    data = [":tst_norm"],
+)
+
+# run_cdf5.sh.
+cc_test(
+    name = "nc_test_run_cdf5",
+    size = "small",
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath :bad_cdf5_begin.nc)",
+        "--",
+        "$(rlocationpath :tst_open_cdf5)",
+        "./bad_cdf5_begin.nc",
+    ],
+    data = [
+        ":bad_cdf5_begin.nc",
+        ":tst_open_cdf5",
+    ],
+)
+
+# Upstream's script tests, each run as make check runs it: through run_test.c, in a copy of the tree
+# with the utilities and helper programs where an in-tree build puts them. Like make check, a script
+# needs sh and the POSIX tools of the machine it runs on, which bazel test does not provide, so each
+# is a testonly program here, run by bazel run rather than bazel test.
+
+# check_PROGRAMS (Makefile.am) that the scripts below run, with those of USE_HDF5.
+
+cc_binary(
+    name = "tst_diskless",
+    testonly = True,
+    srcs = ["tst_diskless.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_diskless2",
+    testonly = True,
+    srcs = ["tst_diskless2.c"],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_diskless3",
+    testonly = True,
+    srcs = ["tst_diskless3.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_diskless5",
+    testonly = True,
+    srcs = ["tst_diskless5.c"],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//liblib:netcdf",
+    ],
+)
+
+cc_binary(
+    name = "tst_inmemory",
+    testonly = True,
+    srcs = ["tst_inmemory.c"],
+    deps = [
+        "//:config",
+        "//:lib_flags",
+        "//include:internal_hdrs",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+cc_binary(
+    name = "tst_open_mem",
+    testonly = True,
+    srcs = ["tst_open_mem.c"],
+    deps = [
+        "//:lib_flags",
+        "//:private_config",
+        "//include:internal_hdrs",
+        "//include:test_hdrs",
+        "//liblib:netcdf",
+        "@hdf5",
+    ],
+)
+
+filegroup(
+    name = "test_files",
+    testonly = True,
+    srcs = glob(
+        ["**"],
+        exclude = [
+            "BUILD.bazel",
+            "test_get.c",
+            "test_get.m4",
+            "test_put.c",
+            "test_put.m4",
+            "test_read.c",
+            "test_read.m4",
+            "test_write.c",
+            "test_write.m4",
+            "tst_utf8_phrases.c",
+            "tst_utf8_validate.c",
+        ],
+    ) + [
+        ":test_get_c",
+        ":test_get_m4",
+        ":test_put_c",
+        ":test_put_m4",
+        ":test_read_c",
+        ":test_read_m4",
+        ":test_write_c",
+        ":test_write_m4",
+        ":tst_utf8_phrases_c",
+        ":tst_utf8_validate_c",
+    ],
+)
+
+cc_binary(
+    name = "nc_test_run_diskless",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :tst_diskless)",
+        "$(rlocationpath :tst_diskless2)",
+        "$(rlocationpath :tst_diskless3)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_diskless.sh)",
+    ],
+    data = [
+        "run_diskless.sh",
+        ":test_files",
+        ":tst_diskless",
+        ":tst_diskless2",
+        ":tst_diskless3",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncdump",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "nc_test_run_diskless5",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :tst_diskless5)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_diskless5.sh)",
+    ],
+    data = [
+        "run_diskless5.sh",
+        ":test_files",
+        ":tst_diskless5",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncgen",
+    ],
+)
+
+cc_binary(
+    name = "nc_test_run_inmemory",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :tst_inmemory)",
+        "$(rlocationpath :tst_open_mem)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_inmemory.sh)",
+    ],
+    data = [
+        "run_inmemory.sh",
+        ":test_files",
+        ":tst_inmemory",
+        ":tst_open_mem",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncdump",
+    ],
+)
+
+cc_binary(
+    name = "nc_test_run_mmap",
+    testonly = True,
+    srcs = ["//:run_test.c"],
+    args = [
+        "--before",
+        "$(rlocationpath run_diskless.sh)",
+        "$(rlocationpath //:config_h)",
+        "$(rlocationpath //:test_common_sh)",
+        "$(rlocationpath :tst_diskless)",
+        "$(rlocationpath :tst_diskless2)",
+        "$(rlocationpath :tst_diskless3)",
+        "$(rlocationpath //ncdump)",
+        "$(rlocationpath //ncgen)",
+        "$(rlocationpaths :test_files)",
+        "--",
+        "$(rlocationpath run_mmap.sh)",
+    ],
+    data = [
+        "run_diskless.sh",
+        "run_mmap.sh",
+        ":test_files",
+        ":tst_diskless",
+        ":tst_diskless2",
+        ":tst_diskless3",
+        "//:config_h",
+        "//:test_common_sh",
+        "//ncdump",
+        "//ncgen",
+    ],
+)
+
+filegroup(
+    name = "test_get_c",
+    srcs = ["test_get.c"],
+    applicable_licenses = [
+        "//libsrc:pnetcdf_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "test_get_m4",
+    srcs = ["test_get.m4"],
+    applicable_licenses = [
+        "//libsrc:pnetcdf_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "test_put_c",
+    srcs = ["test_put.c"],
+    applicable_licenses = [
+        "//libsrc:pnetcdf_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "test_put_m4",
+    srcs = ["test_put.m4"],
+    applicable_licenses = [
+        "//libsrc:pnetcdf_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "test_read_c",
+    srcs = ["test_read.c"],
+    applicable_licenses = [
+        "//libsrc:pnetcdf_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "test_read_m4",
+    srcs = ["test_read.m4"],
+    applicable_licenses = [
+        "//libsrc:pnetcdf_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "test_write_c",
+    srcs = ["test_write.c"],
+    applicable_licenses = [
+        "//libsrc:pnetcdf_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "test_write_m4",
+    srcs = ["test_write.m4"],
+    applicable_licenses = [
+        "//libsrc:pnetcdf_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "tst_utf8_phrases_c",
+    srcs = ["tst_utf8_phrases.c"],
+    applicable_licenses = [
+        ":utf8_sampler_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "tst_utf8_validate_c",
+    srcs = ["tst_utf8_validate.c"],
+    applicable_licenses = [
+        ":utf8_test_package_metadata",
+        "//:package_metadata",
+    ],
+)

@@ -1,0 +1,912 @@
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//purl:purl.bzl", "purl")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
+load("@rules_cc_autoconf//autoconf:autoconf_linkopts.bzl", "autoconf_linkopts")
+load("@rules_cc_autoconf//autoconf:autoconf_package_info.bzl", "autoconf_package_info")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks", "macros", "utils")
+
+# COPYRIGHT is the standard 3-clause BSD licence, which SPDX's matcher and ScanCode both match exactly.
+license(
+    name = "license",
+    kind = "@package_metadata//licenses/spdx:BSD-3-Clause",
+    text = "COPYRIGHT",
+)
+
+package_metadata(
+    name = "package_metadata",
+    attributes = [":license"],
+    purl = purl.bazel(
+        module_name(),
+        module_version(),
+    ),
+    visibility = ["//visibility:public"],
+)
+
+# libnetcdf, which upstream builds in liblib/.
+alias(
+    name = "netcdf-c",
+    actual = "//liblib:netcdf",
+    visibility = ["//visibility:public"],
+)
+
+# configure stops when HDF5 lacks zlib ("HDF5 was not built with zlib, which is required").
+config_setting(
+    name = "hdf5_without_zlib",
+    flag_values = {"@hdf5//:zlib": "false"},
+    visibility = ["//visibility:private"],
+)
+
+autoconf_package_info(
+    name = "package_info",
+    package_name = "netCDF",
+    aliases = {
+        "VERSION": "PACKAGE_VERSION",
+    },
+    module_bazel = "MODULE.bazel",
+    package_bugreport = "support-netcdf@unidata.ucar.edu",
+    package_tarname = "netcdf-c",
+    strip_bcr_version = True,
+)
+
+# AC_SYS_LARGEFILE's test program, compiled bare and then under each option configure tries.
+_LARGEFILE_TEST = """\
+#include <sys/types.h>
+#ifndef FTYPE
+# define FTYPE off_t
+#endif
+#define LARGE_FTYPE (((FTYPE) 1 << 31 << 31) - 1 + ((FTYPE) 1 << 31 << 31))
+int FTYPE_is_large[(LARGE_FTYPE % 2147483629 == 721
+                    && LARGE_FTYPE % 2147483647 == 1)
+                   ? 1 : -1];
+int main(void) { return 0; }
+"""
+
+# configure.ac's checks in its order, with the values a default ./configure reaches but for the
+# departures noted beside them. What the build graph decides (curl, HDF5, libxml2, libzip) is
+# stated, not probed. Not translated, as no source reads their defines: the libgen.h, atexit,
+# mktemp, random, fileno, fsync and strncasecmp probes, struct timespec, size_t, ssize_t's size and
+# _off64_t, and the H5Literate, H5Pset_deflate and MPI file-driver probes. Nor are the getfattr
+# program search, which looks on the build machine's PATH; AC_C_CONST, a test of the compiler
+# itself; or the off_t and uintptr_t replacements for a C library that lacks those types.
+autoconf(
+    name = "configure",
+    checks = [
+        # configure.ac's Windows version probe reads an unset variable ($WVER), so both are 0
+        # everywhere.
+        checks.AC_DEFINE("WINVERMAJOR", 0),
+        checks.AC_DEFINE("WINVERBUILD", 0),
+        checks.AC_DEFINE("NCIO_MINBLOCKSIZE", 256),
+        # CMake's default; configure's is 4194304.
+        checks.AC_DEFINE("DEFAULT_CHUNK_SIZE", 16777216),
+        checks.AC_DEFINE("DEFAULT_CHUNK_CACHE_SIZE", "67108864U"),
+        checks.AC_DEFINE("DEFAULT_CHUNKS_IN_CACHE", 1000),
+        checks.AC_DEFINE("DEFAULT_CHUNK_CACHE_PREEMPTION", "0.75"),
+        checks.AC_DEFINE("CHUNK_CACHE_SIZE", "DEFAULT_CHUNK_CACHE_SIZE"),
+        checks.AC_DEFINE("CHUNK_CACHE_NELEMS", "DEFAULT_CHUNKS_IN_CACHE"),
+        checks.AC_DEFINE("CHUNK_CACHE_PREEMPTION", "DEFAULT_CHUNK_CACHE_PREEMPTION"),
+        checks.AC_DEFINE("NETCDF_ENABLE_LEGACY_MACROS"),
+        checks.AC_DEFINE("NETCDF_ENABLE_BYTERANGE"),
+        # Each is in curl's headers from 7.66 on, and the registry's curl starts at 8.4.0.
+        checks.AC_DEFINE("HAVE_CURLOPT_KEYPASSWD"),
+        checks.AC_DEFINE("HAVE_CURLINFO_RESPONSE_CODE"),
+        checks.AC_DEFINE("HAVE_CURLOPT_BUFFERSIZE"),
+        checks.AC_DEFINE("HAVE_CURLOPT_KEEPALIVE"),
+        checks.AC_DEFINE("HAVE_LIBCURL_766"),
+        checks.AC_DEFINE("REMOTETESTSERVERS", "\"remotetest.unidata.ucar.edu\""),
+        checks.AC_DEFINE("USE_DAP"),
+        checks.AC_DEFINE("NETCDF_ENABLE_DAP"),
+        checks.AC_DEFINE("NETCDF_ENABLE_NCZARR"),
+        checks.AC_DEFINE("NETCDF_ENABLE_NCZARR_ZIP"),
+        checks.AC_DEFINE("USE_EXTREME_NUMBERS"),
+        checks.AC_DEFINE("TEMP_LARGE", "\".\""),
+        checks.AC_DEFINE("NCPROPERTIES_EXTRA", "\"\""),
+        # libtool's LT_INIT.
+        checks.AC_CHECK_HEADER(
+            "dlfcn.h",
+            define = "HAVE_DLFCN_H",
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_sys_largefile_none_needed",
+            code = _LARGEFILE_TEST,
+        ),
+        # Where off_t is already wide, configure still adds the define if ino_t isn't.
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_sys_largefile_ino_t",
+            code = _LARGEFILE_TEST,
+            copts = ["-DFTYPE=ino_t"],
+            requires = ["ac_cv_sys_largefile_none_needed"],
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_sys_largefile_ino_t_file_offset_bits",
+            code = _LARGEFILE_TEST,
+            copts = [
+                "-DFTYPE=ino_t",
+                "-D_FILE_OFFSET_BITS=64",
+            ],
+            requires = [
+                "ac_cv_sys_largefile_none_needed",
+                "!ac_cv_sys_largefile_ino_t",
+            ],
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_sys_largefile_file_offset_bits",
+            code = _LARGEFILE_TEST,
+            copts = ["-D_FILE_OFFSET_BITS=64"],
+            requires = ["!ac_cv_sys_largefile_none_needed"],
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_sys_largefile_large_files",
+            code = _LARGEFILE_TEST,
+            copts = ["-D_LARGE_FILES=1"],
+            requires = [
+                "!ac_cv_sys_largefile_none_needed",
+                "!ac_cv_sys_largefile_file_offset_bits",
+            ],
+        ),
+        checks.AC_DEFINE(
+            "_FILE_OFFSET_BITS",
+            64,
+            requires = ["ac_cv_sys_largefile_file_offset_bits || ac_cv_sys_largefile_ino_t_file_offset_bits"],
+        ),
+        checks.AC_DEFINE(
+            "_LARGE_FILES",
+            1,
+            requires = ["ac_cv_sys_largefile_large_files"],
+        ),
+    ] + macros.AC_CHECK_HEADERS([
+        "sys/param.h",
+        "locale.h",
+        "stdio.h",
+        "stdarg.h",
+        "fcntl.h",
+        "malloc.h",
+        "stdlib.h",
+        "string.h",
+        "strings.h",
+        "unistd.h",
+        "sys/stat.h",
+        "getopt.h",
+        "sys/time.h",
+        "sys/types.h",
+        "time.h",
+        "dirent.h",
+        "stdint.h",
+        "ctype.h",
+        "sys/xattr.h",
+        "sys/resource.h",
+        "ftw.h",
+    ]) + macros.AC_CHECK_FUNCS([
+        "strlcat",
+        "snprintf",
+        "strcasecmp",
+        "strdup",
+        "strtoll",
+        "strtoull",
+        "mkstemp",
+        "getrlimit",
+        "gettimeofday",
+        "MPI_Comm_f2c",
+        "MPI_Info_f2c",
+        "strndup",
+        "clock_gettime",
+    ]) + [
+        checks.AC_DEFINE("NETCDF_ENABLE_DAP4"),
+    ] + macros.AC_CHECK_FUNCS([
+        "memmove",
+        "getpagesize",
+        "sysconf",
+        "mmap",
+        "mremap",
+    ]) + select({
+        # CMakeLists.txt checks for it and configure doesn't; config_msvc.h.in carries the slot,
+        # which only config.h.cmake.in has. libsrc/posixio.c sizes files with it where it is
+        # defined, and with fstat otherwise.
+        "@rules_cc//cc/compiler:clang-cl": [checks.AC_CHECK_FUNC(
+            "_filelengthi64",
+            define = "HAVE_FILE_LENGTH_I64",
+        )],
+        "@rules_cc//cc/compiler:msvc-cl": [checks.AC_CHECK_FUNC(
+            "_filelengthi64",
+            define = "HAVE_FILE_LENGTH_I64",
+        )],
+        "//conditions:default": [],
+    }) + select({
+        # CMakeLists.txt defines it where unistd.h is missing, and the lexers ncgen and ncgen3
+        # include (ncgenl.c, through config.h) then leave unistd.h out; configure's template has no
+        # slot for it, so config_msvc.h.in carries config.h.cmake.in's. The answer is the
+        # unistd.h probe above, run against the target's own compiler.
+        "@rules_cc//cc/compiler:clang-cl": [checks.AC_DEFINE(
+            "YY_NO_UNISTD_H",
+            1,
+            requires = ["!HAVE_UNISTD_H"],
+        )],
+        "@rules_cc//cc/compiler:msvc-cl": [checks.AC_DEFINE(
+            "YY_NO_UNISTD_H",
+            1,
+            requires = ["!HAVE_UNISTD_H"],
+        )],
+        "//conditions:default": [],
+    }) + [
+        checks.AC_TRY_COMPILE(
+            name = "havemapanon",
+            code = utils.AC_LANG_PROGRAM(
+                ["#include <sys/mman.h>"],
+                "int x = MAP_ANONYMOUS;",
+            ),
+        ),
+        # configure's --enable-mmap is off by default; CMake's NETCDF_ENABLE_MMAP is on, and both
+        # then turn it off where these probes fail.
+        checks.AC_DEFINE(
+            "USE_MMAP",
+            requires = [
+                "HAVE_MMAP",
+                "havemapanon",
+            ],
+        ),
+        # configure tests ac_cv_func_function, which no check sets, so atexit's result never
+        # reaches this.
+        checks.AC_DEFINE("NETCDF_ENABLE_ATEXIT_FINALIZE"),
+        checks.AC_SEARCH_LIBS(
+            "dlopen",
+            [
+                "dl",
+                "dld",
+            ],
+            subst = "DLOPEN_LIBS",
+        ),
+        checks.AC_DEFINE("HAVE_NETCDF_UDF_SELF_REGISTRATION"),
+        checks.AC_TRY_LINK(
+            name = "ac_cv_working_alloca_h",
+            code = utils.AC_LANG_PROGRAM(
+                ["#include <alloca.h>"],
+                "char *p = (char *) alloca (2 * sizeof (int));\n    if (p) return 0;",
+            ),
+        ),
+        checks.AC_DEFINE(
+            "HAVE_ALLOCA_H",
+            requires = ["ac_cv_working_alloca_h"],
+        ),
+        checks.AC_TRY_LINK(
+            name = "ac_cv_func_alloca_works",
+            code = utils.AC_LANG_PROGRAM(
+                [
+                    "#include <stdlib.h>",
+                    "#include <stddef.h>",
+                    "#ifndef alloca",
+                    "# ifdef __GNUC__",
+                    "#  define alloca __builtin_alloca",
+                    "# elif defined _MSC_VER",
+                    "#  include <malloc.h>",
+                    "#  define alloca _alloca",
+                    "# else",
+                    "#  ifdef  __cplusplus",
+                    "extern \"C\"",
+                    "#  endif",
+                    "void *alloca (size_t);",
+                    "# endif",
+                    "#endif",
+                ],
+                "char *p = (char *) alloca (1);\n    if (p) return 0;",
+            ),
+            requires = ["!ac_cv_working_alloca_h"],
+        ),
+        checks.AC_DEFINE(
+            "HAVE_ALLOCA",
+            requires = ["ac_cv_working_alloca_h || ac_cv_func_alloca_works"],
+        ),
+    ] + macros.AC_CHECK_DECLS(
+        [
+            "isnan",
+            "isinf",
+            "isfinite",
+        ],
+        includes = ["#include <math.h>"],
+    ) + macros.AC_CHECK_MEMBERS(["struct stat.st_blksize"]) + macros.AC_CHECK_TYPES([
+        "ssize_t",
+        "schar",
+        "uchar",
+        "longlong",
+        "ushort",
+        "uint",
+        "int64",
+        "uint64",
+        "size64_t",
+        "ssize64_t",
+        "uint64_t",
+        "ptrdiff_t",
+    ]) + [
+        checks.AC_CHECK_TYPE(
+            "uintptr_t",
+            define = "HAVE_UINTPTR_T",
+        ),
+        # AC_C_CHAR_UNSIGNED, as the shipped configure (autoconf 2.73) runs it: defined wherever
+        # char is unsigned, GCC's family included. config.h.in's own #ifndef skips it where the
+        # compiler predefines it.
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_c_char_signed",
+            code = utils.AC_LANG_PROGRAM(
+                [],
+                "static int test_array [1 - 2 * !(((char) -1) < 0)];\ntest_array [0] = 0;\nreturn test_array [0];",
+            ),
+        ),
+        checks.AC_DEFINE(
+            "__CHAR_UNSIGNED__",
+            requires = ["!ac_cv_c_char_signed"],
+        ),
+        # AC_C_BIGENDIAN's compile-time tests, <sys/param.h>'s BYTE_ORDER and then <limits.h>'s
+        # _BIG_ENDIAN. Where neither decides, configure greps an object file or runs a program,
+        # which these probes can't; such a target is taken as little-endian.
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_c_bigendian_param_h",
+            code = utils.AC_LANG_PROGRAM(
+                [
+                    "#include <sys/types.h>",
+                    "#include <sys/param.h>",
+                ],
+                "#if ! (defined BYTE_ORDER && defined BIG_ENDIAN \\\n     && defined LITTLE_ENDIAN && BYTE_ORDER && BIG_ENDIAN \\\n     && LITTLE_ENDIAN)\n bogus endian macros\n#endif",
+            ),
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_c_bigendian_param_h_big",
+            code = utils.AC_LANG_PROGRAM(
+                [
+                    "#include <sys/types.h>",
+                    "#include <sys/param.h>",
+                ],
+                "#if BYTE_ORDER != BIG_ENDIAN\n not big endian\n#endif",
+            ),
+            requires = ["ac_cv_c_bigendian_param_h"],
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_c_bigendian_limits_h",
+            code = utils.AC_LANG_PROGRAM(
+                ["#include <limits.h>"],
+                "#if ! (defined _LITTLE_ENDIAN || defined _BIG_ENDIAN)\n bogus endian macros\n#endif",
+            ),
+            requires = ["!ac_cv_c_bigendian_param_h"],
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "ac_cv_c_bigendian_limits_h_big",
+            code = utils.AC_LANG_PROGRAM(
+                ["#include <limits.h>"],
+                "#ifndef _BIG_ENDIAN\n not big endian\n#endif",
+            ),
+            requires = ["ac_cv_c_bigendian_limits_h"],
+        ),
+        checks.AC_DEFINE(
+            "WORDS_BIGENDIAN",
+            requires = ["ac_cv_c_bigendian_param_h_big || ac_cv_c_bigendian_limits_h_big"],
+        ),
+    ] + macros.AC_CHECK_TYPES(["mode_t"]) + select({
+        # CMakeLists.txt defines it for Microsoft's compiler, and libdispatch/dreg.c is built where
+        # it is.
+        "@rules_cc//cc/compiler:clang-cl": [checks.AC_DEFINE("REGEDIT", 1)],
+        "@rules_cc//cc/compiler:msvc-cl": [checks.AC_DEFINE("REGEDIT", 1)],
+        "//conditions:default": [],
+    }) + [
+        checks.AC_CHECK_SIZEOF(
+            "short",
+            define = "SIZEOF_SHORT",
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "int",
+            define = "SIZEOF_INT",
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "long",
+            define = "SIZEOF_LONG",
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "long long",
+            define = "SIZEOF_LONG_LONG",
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "float",
+            define = "SIZEOF_FLOAT",
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "double",
+            define = "SIZEOF_DOUBLE",
+        ),
+    ] + select({
+        # config_msvc.h.in makes off_t __int64 there, and CMakeLists.txt gives SIZEOF_OFF_T that
+        # type's size.
+        "@rules_cc//cc/compiler:clang-cl": [checks.AC_CHECK_SIZEOF(
+            "__int64",
+            define = "SIZEOF_OFF_T",
+        )],
+        "@rules_cc//cc/compiler:msvc-cl": [checks.AC_CHECK_SIZEOF(
+            "__int64",
+            define = "SIZEOF_OFF_T",
+        )],
+        # configure measures off_t with AC_SYS_LARGEFILE's define already in force. Each option it
+        # tries widens off_t only where its probe above would choose that option.
+        "//conditions:default": [
+            checks.AC_CHECK_SIZEOF(
+                "off_t",
+                copts = [
+                    "-D_FILE_OFFSET_BITS=64",
+                    "-D_LARGE_FILES=1",
+                ],
+                define = "SIZEOF_OFF_T",
+            ),
+        ],
+    }) + [
+        checks.AC_CHECK_SIZEOF(
+            "size_t",
+            define = "SIZEOF_SIZE_T",
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "unsigned long long",
+            define = "SIZEOF_UNSIGNED_LONG_LONG",
+        ),
+        checks.AC_DEFINE(
+            "NETCDF_ENABLE_CDF5",
+            requires = ["ac_cv_sizeof_size_t>=8"],
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "uchar",
+            define = "SIZEOF_UCHAR",
+            requires = ["HAVE_UCHAR"],
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "unsigned char",
+            define = "SIZEOF_UNSIGNED_CHAR",
+            requires = ["!HAVE_UCHAR"],
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "ushort",
+            define = "SIZEOF_USHORT",
+            requires = ["HAVE_USHORT"],
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "unsigned short int",
+            define = "SIZEOF_UNSIGNED_SHORT_INT",
+            requires = ["!HAVE_USHORT"],
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "uint",
+            define = "SIZEOF_UINT",
+            requires = ["HAVE_UINT"],
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "unsigned int",
+            define = "SIZEOF_UNSIGNED_INT",
+            requires = ["!HAVE_UINT"],
+        ),
+        checks.AC_CHECK_SIZEOF(
+            "void*",
+            define = "SIZEOF_VOIDP",
+        ),
+        # configure links -lm unconditionally (AC_CHECK_LIB([m], [floor])); the search adds it only
+        # where floor isn't in the C library already.
+        checks.AC_SEARCH_LIBS(
+            "floor",
+            ["m"],
+            subst = "MATH_LIBS",
+        ),
+        checks.AC_DEFINE("USE_NETCDF4"),
+        checks.AC_DEFINE("NETCDF_ENABLE_HDF5"),
+        checks.AC_DEFINE("USE_HDF5"),
+        # HAZARD: read by HDF5's H5version.h, which maps the unversioned API names to their 1.6
+        # signatures under it.
+        checks.AC_DEFINE("H5_USE_16_API"),
+        # The HDF5 module, from its floor, has H5Literate2 and H5Dread_chunk2 and is later than 1.10.6;
+        # it has no szip, no parallel I/O and no ROS3 driver, whose defines stay undefined.
+        checks.AC_DEFINE("HAVE_H5LITERATE2"),
+        checks.AC_DEFINE("HDF5_SUPPORTS_PAR_FILTERS"),
+        checks.AC_DEFINE("HDF5_UTF8_PATHS"),
+        # AC_TYPE_UNSIGNED_LONG_LONG_INT's program; AC_TYPE_LONG_LONG_INT reuses its answer, and runs
+        # a further program only before C99, which these probes can't.
+        checks.AC_TRY_LINK(
+            name = "ac_cv_type_unsigned_long_long_int",
+            code = utils.AC_LANG_PROGRAM(
+                [
+                    "long long int ll = 9223372036854775807ll;",
+                    "long long int nll = -9223372036854775807LL;",
+                    "unsigned long long int ull = 18446744073709551615ULL;",
+                    "typedef int a[((-9223372036854775807LL < 0 && 0 < 9223372036854775807ll)",
+                    "               ? 1 : -1)];",
+                    "typedef int b[(18446744073709551615ULL <= (unsigned long long int) -1",
+                    "               ? 1 : -1)];",
+                    "int i = 63;",
+                ],
+                "long long int llmax = 9223372036854775807ll;\nunsigned long long int ullmax = 18446744073709551615ull;\nreturn ((ll << 63) | (ll >> 63) | (ll < i) | (ll > i)\n        | (llmax / ll) | (llmax % ll)\n        | (ull << 63) | (ull >> 63) | (ull << i) | (ull >> i)\n        | (ullmax / ull) | (ullmax % ull));",
+            ),
+        ),
+        checks.AC_DEFINE(
+            "HAVE_LONG_LONG_INT",
+            requires = ["ac_cv_type_unsigned_long_long_int"],
+        ),
+        checks.AC_DEFINE("S3TESTBUCKET", "\"unidata-zarr-test-data\""),
+    ] + select({
+        # With plugins off and no --with-plugin-dir, configure's search path is the platform default
+        # alone. On Windows configure and CMake read %ALLUSERSPROFILE% on the build machine; this is
+        # its standard value, with configure's forward slashes.
+        "@platforms//os:windows": [
+            checks.AC_DEFINE("NETCDF_PLUGIN_SEARCH_PATH", "\"C:/ProgramData/hdf5/lib/plugin\""),
+        ],
+        "//conditions:default": [
+            checks.AC_DEFINE("NETCDF_PLUGIN_SEARCH_PATH", "\"/usr/local/hdf5/lib/plugin\""),
+        ],
+    }) + [
+        # netcdf_meta.h's values (include/), under the same options.
+        checks.AC_SUBST(
+            "netCDF_VERSION_MAJOR",
+            module_version().split(".")[0],
+        ),
+        checks.AC_SUBST(
+            "netCDF_VERSION_MINOR",
+            module_version().split(".")[1],
+        ),
+        checks.AC_SUBST(
+            "netCDF_VERSION_PATCH",
+            module_version().split(".")[2],
+        ),
+        checks.AC_SUBST("NC_VERSION_NOTE", ""),
+        # The version without a registry suffix; a package_info alias would carry PACKAGE_VERSION's
+        # quotes into the header's own.
+        checks.AC_SUBST(
+            "NC_VERSION",
+            ".".join(module_version().split(".")[:3]),
+        ),
+        checks.AC_SUBST("NC_HAS_NC2", 1),
+        checks.AC_SUBST("NC_HAS_HDF4", 0),
+        checks.AC_SUBST("NC_HAS_BENCHMARKS", 0),
+        checks.AC_SUBST("NC_HAS_HDF5", 1),
+        checks.AC_SUBST("NC_HAS_DAP2", 1),
+        checks.AC_SUBST("NC_HAS_DAP4", 1),
+        checks.AC_SUBST("NC_HAS_DISKLESS", 1),
+        checks.AC_SUBST(
+            "NC_HAS_MMAP",
+            condition = "USE_MMAP",
+            if_false = 0,
+            if_true = 1,
+        ),
+        checks.AC_SUBST("NC_HAS_PNETCDF", 0),
+        checks.AC_SUBST("NC_HAS_PARALLEL", 0),
+        checks.AC_SUBST("NC_HAS_PARALLEL4", 0),
+        checks.AC_SUBST(
+            "NC_HAS_CDF5",
+            condition = "NETCDF_ENABLE_CDF5",
+            if_false = 0,
+            if_true = 1,
+        ),
+        checks.AC_SUBST("NC_HAS_ERANGE_FILL", 0),
+        checks.AC_SUBST("NC_HAS_PAR_FILTERS", 1),
+        checks.AC_SUBST("NC_HAS_BYTERANGE", 1),
+        checks.AC_SUBST("NC_HAS_S3", 0),
+        checks.AC_SUBST("NC_HAS_S3_AWS", 0),
+        checks.AC_SUBST("NC_HAS_S3_INTERNAL", 0),
+        checks.AC_SUBST("NC_HAS_HDF5_ROS3", 0),
+        checks.AC_SUBST("NC_HAS_NCZARR", 1),
+        checks.AC_SUBST("NC_HAS_LOGGING", 0),
+        checks.AC_SUBST("NC_HAS_QUANTIZE", 1),
+        checks.AC_SUBST("NC_HAS_SZIP", 0),
+        checks.AC_SUBST("NC_HAS_ZSTD", 0),
+        checks.AC_SUBST("NC_HAS_BLOSC", 0),
+        checks.AC_SUBST("NC_HAS_BZ2", 0),
+        checks.AC_SUBST("NC_HAS_UDF_SELF_LOAD", 1),
+        checks.AC_DEFINE(
+            "NC_DISPATCH_VERSION",
+            5,
+            subst = True,
+        ),
+    ],
+    target_compatible_with = select({
+        ":hdf5_without_zlib": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+    visibility = [
+        "//include:__pkg__",
+        "//libsrc:__pkg__",
+    ],
+    deps = [":package_info"],
+)
+
+# config.h.cmake.in, the template of upstream's CMake build, opens with a block for Microsoft's
+# compiler that config.h.in lacks. config_msvc.h.in is config.h.in's first line, that block verbatim
+# (guarded by _MSC_VER itself), and config.h.cmake.in's HAVE_FILE_LENGTH_I64 and YY_NO_UNISTD_H slots as
+# #undefs. Both copies of config.h take it, or the sources that include each would disagree on off_t.
+_MSVC_BLOCK = select({
+    "@rules_cc//cc/compiler:clang-cl": {
+        "/* config.h.in.  Generated from configure.ac by autoheader.  */": "config_msvc.h.in",
+    },
+    "@rules_cc//cc/compiler:msvc-cl": {
+        "/* config.h.in.  Generated from configure.ac by autoheader.  */": "config_msvc.h.in",
+    },
+    "//conditions:default": {},
+})
+
+# HAZARD: configure's build puts config.h in the top build directory, which most sources reach as
+# "config.h" and some as <config.h>. Every dependency adds its repository's root to the quote search
+# path, and libxml2's module serves a config.h of its own from there; this repository's root comes
+# first, so :config_h is generated there. <config.h> takes a copy under private/, served by its own
+# include root: an includes attribute naming this root becomes -isystem on Bazel 7, which makes GCC
+# drop the same directory from the quote search.
+autoconf_hdr(
+    name = "config_h",
+    out = "config.h",
+    inlines = _MSVC_BLOCK,
+    template = "config.h.in",
+    # Test scripts read it from the top of the tree.
+    visibility = [
+        "//dap4_test:__pkg__",
+        "//examples/CDL:__pkg__",
+        "//nc_test:__pkg__",
+        "//nc_test4:__pkg__",
+        "//ncdap_test:__pkg__",
+        "//ncdump:__pkg__",
+        "//ncgen3:__pkg__",
+        "//nctest:__pkg__",
+        "//nczarr_test:__pkg__",
+        "//unit_test:__pkg__",
+    ],
+    deps = [":configure"],
+)
+
+autoconf_hdr(
+    name = "private_config_h",
+    out = "private/config.h",
+    inlines = _MSVC_BLOCK,
+    template = "config.h.in",
+    deps = [":configure"],
+)
+
+# The packages of upstream's programs (its tests, examples and utilities). They include config.h
+# themselves, so clang's layering_check wants :config or :private_config as a direct dependency.
+_PROGRAMS = [
+    "//dap4_test:__pkg__",
+    "//examples/C:__pkg__",
+    "//examples/CDL:__pkg__",
+    "//h5_test:__pkg__",
+    "//nc_test:__pkg__",
+    "//nc_test4:__pkg__",
+    "//ncdap_test:__pkg__",
+    "//ncdump:__pkg__",
+    "//ncgen:__pkg__",
+    "//ncgen3:__pkg__",
+    "//nctest:__pkg__",
+    "//nczarr_test:__pkg__",
+    "//unit_test:__pkg__",
+]
+
+cc_library(
+    name = "config",
+    hdrs = [":config_h"],
+    visibility = ["//liblib:__pkg__"] + _PROGRAMS,
+)
+
+cc_library(
+    name = "private_config",
+    hdrs = [":private_config_h"],
+    strip_include_prefix = "private",
+    visibility = ["//liblib:__pkg__"] + _PROGRAMS,
+)
+
+autoconf_linkopts(
+    name = "linkopts",
+    vars = [
+        "DLOPEN_LIBS",
+        "MATH_LIBS",
+    ],
+    visibility = ["//liblib:__pkg__"],
+    deps = [":configure"],
+)
+
+# The programs' build flags: lib_flags.am's AM_CPPFLAGS, of which the utilities and the tests read
+# config.h and include/'s internal headers, and configure's -DHAVE_CONFIG_H. Each program also
+# names the targets of the headers its own sources include (:config or :private_config,
+# //include:internal_hdrs, //include:test_hdrs), as clang's layering_check wants.
+cc_library(
+    name = "lib_flags",
+    defines = ["HAVE_CONFIG_H"],
+    visibility = _PROGRAMS,
+    deps = [
+        ":config",
+        ":private_config",
+        "//include:internal_hdrs",
+    ],
+)
+
+# Microsoft's compilers on Windows, which test_config's select() and windows_tests.bzl's NOT_MINGW
+# take over @platforms//os:windows.
+config_setting(
+    name = "windows_clang_cl",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {"@rules_cc//cc/compiler:compiler": "clang-cl"},
+    visibility = ["//ncdump:__pkg__"],
+)
+
+config_setting(
+    name = "windows_msvc_cl",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {"@rules_cc//cc/compiler:compiler": "msvc-cl"},
+    visibility = ["//ncdump:__pkg__"],
+)
+
+# configure's values that the test scripts read, in test_common.sh, which they all source, and
+# in libnetcdf.settings, under the module's options. abs_top_srcdir and abs_top_builddir are the
+# in-tree copy each test lays out at run time, which the launcher names in TOPSRCDIR and
+# TOPBUILDDIR, as lib_flags.am's AM_TESTS_ENVIRONMENT does.
+autoconf(
+    name = "test_config",
+    testonly = True,
+    checks = [
+        checks.AC_SUBST("abs_top_srcdir", "${TOPSRCDIR}"),
+        checks.AC_SUBST("abs_top_builddir", "${TOPBUILDDIR}"),
+        checks.AC_SUBST("ISCMAKE", ""),
+        # configure computes both from $WVER, which it never sets.
+        checks.AC_SUBST("WINVERMAJOR", 0),
+        checks.AC_SUBST("WINVERBUILD", 0),
+        # No Bazel platform is Cygwin.
+        checks.AC_SUBST("ISCYGWIN", ""),
+        # configure sets it from the MSYSTEM variable of the shell it runs in; no script reads it.
+        checks.AC_SUBST("ISMSYS", ""),
+        checks.AC_SUBST("ISREGEDIT", "yes"),
+        checks.AC_SUBST("USEPLUGINS", "no"),
+        checks.AC_SUBST("HAS_HDF5", "yes"),
+        checks.AC_SUBST("HAS_PARALLEL", "no"),
+        checks.AC_SUBST("DO_FILTER_TESTS", "no"),
+        checks.AC_SUBST("HAS_BYTERANGE", "yes"),
+        checks.AC_SUBST("HAS_HDF5_ROS3", "no"),
+        checks.AC_SUBST("HAS_S3_AWS", "no"),
+        checks.AC_SUBST("HAS_S3_INTERNAL", "no"),
+        checks.AC_SUBST("HAS_S3", "no"),
+        checks.AC_SUBST("HAS_NCZARR", "yes"),
+        checks.AC_SUBST("NETCDF_ENABLE_S3_TESTING", "no"),
+        checks.AC_SUBST("HAS_NCZARR_ZIP", "yes"),
+        checks.AC_SUBST("DO_LARGE_TESTS", "no"),
+        checks.AC_SUBST("NETCDF_PLUGIN_INSTALL_DIR", ""),
+        checks.AC_SUBST("NETCDF_PLUGIN_SEARCH_PATH", "/usr/local/hdf5/lib/plugin"),
+        checks.AC_SUBST("S3TESTBUCKET", "unidata-zarr-test-data"),
+        checks.AC_SUBST("S3TESTSUBTREE", "netcdf-c"),
+        checks.AC_SUBST("S3ENDPOINT", "s3.us-east-1.amazonaws.com"),
+        # configure takes the time it runs (date +%s), which names a scratch directory; each test
+        # here has a directory of its own, and a constant keeps the file the same on every build.
+        checks.AC_SUBST("TESTUID", 0),
+        # libnetcdf.settings' summary of the build. What describes the build machine, the
+        # compiler and its flags, which the toolchain decides here, is left empty.
+        checks.AC_SUBST("CONFIG_DATE", ""),
+        checks.AC_SUBST("host_cpu", ""),
+        checks.AC_SUBST("host_vendor", ""),
+        checks.AC_SUBST("host_os", ""),
+        checks.AC_SUBST("prefix", ""),
+        checks.AC_SUBST("CC_VERSION", ""),
+        checks.AC_SUBST("CFLAGS", ""),
+        checks.AC_SUBST("CPPFLAGS", ""),
+        checks.AC_SUBST("LDFLAGS", ""),
+        checks.AC_SUBST("AM_CFLAGS", ""),
+        checks.AC_SUBST("AM_CPPFLAGS", ""),
+        checks.AC_SUBST("AM_LDFLAGS", ""),
+        checks.AC_SUBST("LIBS", ""),
+        checks.AC_SUBST("enable_shared", "no"),
+        checks.AC_SUBST("enable_static", "yes"),
+        checks.AC_SUBST("XMLPARSER", "libxml2"),
+        checks.AC_SUBST("HAS_LEGACY_MACROS", "yes"),
+        checks.AC_SUBST("HAS_BENCHMARKS", "no"),
+        checks.AC_SUBST("HAS_NC2", "yes"),
+        checks.AC_SUBST("HAS_HDF4", "no"),
+        checks.AC_SUBST(
+            "HAS_CDF5",
+            condition = "NETCDF_ENABLE_CDF5",
+            if_false = "no",
+            if_true = "yes",
+        ),
+        checks.AC_SUBST("HAS_PARALLEL4", "no"),
+        checks.AC_SUBST("HAS_PNETCDF", "no"),
+        checks.AC_SUBST("HAS_DAP2", "yes"),
+        checks.AC_SUBST("HAS_DAP4", "yes"),
+        checks.AC_SUBST("WHICH_S3_SDK", "none"),
+        checks.AC_SUBST("HAS_DISKLESS", "yes"),
+        checks.AC_SUBST(
+            "HAS_MMAP",
+            condition = "USE_MMAP",
+            if_false = "no",
+            if_true = "yes",
+        ),
+        checks.AC_SUBST("HAS_ERANGE_FILL", "no"),
+        checks.AC_SUBST("RELAX_COORD_BOUND", "yes"),
+        checks.AC_SUBST("HAS_PLUGINS", "no"),
+        checks.AC_SUBST("HAS_UDF_SELF_LOAD", "yes"),
+        checks.AC_SUBST("HAS_QUANTIZE", "yes"),
+        checks.AC_SUBST("HAS_LOGGING", "no"),
+        checks.AC_SUBST("HAS_SZLIB_WRITE", "no"),
+        # The filters netcdf_meta.h counts (NC_HAS_BZ2 is 0 with the plugins off).
+        checks.AC_SUBST("STD_FILTERS", "deflate"),
+        checks.AC_SUBST("HAS_ZSTD", "no"),
+        checks.AC_SUBST("HAS_PAR_FILTERS", "yes"),
+    ] + select({
+        # configure's case on the host triplet: *-*-darwin* sets ISOSX, *-*-mingw* ISMINGW and
+        # *-*-win* ISMSVC, which CMake's build sets for Microsoft's compiler.
+        "@platforms//os:macos": [
+            checks.AC_SUBST("ISOSX", "yes"),
+            checks.AC_SUBST("ISMINGW", ""),
+            checks.AC_SUBST("ISMSVC", ""),
+        ],
+        "@platforms//os:windows": [
+            checks.AC_SUBST("ISOSX", ""),
+            checks.AC_SUBST("ISMINGW", "yes"),
+            checks.AC_SUBST("ISMSVC", ""),
+        ],
+        ":windows_clang_cl": [
+            checks.AC_SUBST("ISOSX", ""),
+            checks.AC_SUBST("ISMINGW", ""),
+            checks.AC_SUBST("ISMSVC", "yes"),
+        ],
+        ":windows_msvc_cl": [
+            checks.AC_SUBST("ISOSX", ""),
+            checks.AC_SUBST("ISMINGW", ""),
+            checks.AC_SUBST("ISMSVC", "yes"),
+        ],
+        "//conditions:default": [
+            checks.AC_SUBST("ISOSX", ""),
+            checks.AC_SUBST("ISMINGW", ""),
+            checks.AC_SUBST("ISMSVC", ""),
+        ],
+    }),
+    visibility = ["//visibility:private"],
+    deps = [":configure"],
+)
+
+autoconf_hdr(
+    name = "test_common_sh",
+    testonly = True,
+    out = "test_common.sh",
+    mode = "subst",
+    template = "test_common.in",
+    visibility = [
+        "//dap4_test:__pkg__",
+        "//examples/CDL:__pkg__",
+        "//nc_test:__pkg__",
+        "//nc_test4:__pkg__",
+        "//ncdap_test:__pkg__",
+        "//ncdump:__pkg__",
+        "//ncgen3:__pkg__",
+        "//nctest:__pkg__",
+        "//nczarr_test:__pkg__",
+        "//unit_test:__pkg__",
+    ],
+    deps = [":test_config"],
+)
+
+autoconf_hdr(
+    name = "libnetcdf_settings",
+    testonly = True,
+    out = "libnetcdf.settings",
+    mode = "subst",
+    # package_info's PACKAGE_VERSION, which :configure carries, is quoted for config.h; configure
+    # writes the bare version here.
+    substitutions = {"@PACKAGE_VERSION@": ".".join(module_version().split(".")[:3])},
+    template = "libnetcdf.settings.in",
+    visibility = [
+        "//ncdump:__pkg__",
+        "//nczarr_test:__pkg__",
+    ],
+    deps = [
+        ":configure",
+        ":test_config",
+    ],
+)
+
+# The launcher of every test, in place of make check's test-driver and test_common.sh.
+exports_files(
+    ["run_test.c"],
+    visibility = [
+        "//dap4_test:__pkg__",
+        "//examples/C:__pkg__",
+        "//examples/CDL:__pkg__",
+        "//h5_test:__pkg__",
+        "//nc_test:__pkg__",
+        "//nc_test4:__pkg__",
+        "//ncdap_test:__pkg__",
+        "//ncdump:__pkg__",
+        "//ncgen3:__pkg__",
+        "//nctest:__pkg__",
+        "//nczarr_test:__pkg__",
+        "//unit_test:__pkg__",
+    ],
+)

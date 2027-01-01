@@ -1,0 +1,161 @@
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//licenses/rules:license_kind.bzl", "license_kind")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc_autoconf//autoconf:autoconf_srcs.bzl", "autoconf_srcs")
+
+license_kind(
+    name = "public_domain_disclaimer",
+    full_name = "Public Domain Disclaimer",
+    identifier = "LicenseRef-scancode-public-domain-disclaimer",
+)
+
+# lookup3.c keeps Bob Jenkins's dedication ("It's in the public domain. It has no warranty."), which
+# ScanCode matches exactly to this key.
+license(
+    name = "lookup3_license",
+    kind = ":public_domain_disclaimer",
+)
+
+# Bob Jenkins's lookup3.c, "Modified by Russ Rew for adaption in netCDF".
+package_metadata(
+    name = "lookup3_package_metadata",
+    attributes = [":lookup3_license"],
+    purl = "pkg:generic/lookup3",
+)
+
+license(
+    name = "pstdint_license",
+    kind = "@package_metadata//licenses/spdx:BSD-3-Clause",
+    text = "LICENSE.pstdint",
+)
+
+# Paul Hsieh's portable stdint.h.
+package_metadata(
+    name = "pstdint_package_metadata",
+    attributes = [":pstdint_license"],
+    purl = "pkg:generic/pstdint@0.1.11",  # "Version 0.1.11" in pstdint.h
+)
+
+license_kind(
+    name = "pnetcdf",
+    full_name = "PnetCDF Licence",
+    identifier = "LicenseRef-PnetCDF",
+)
+
+# PnetCDF's COPYRIGHT is the old NetCDF licence with Northwestern University and Argonne National
+# Laboratory in UCAR's place and without "although this is not an obligation": no SPDX ID matches it,
+# and ScanCode gives its netcdf key only as a partial match, so it has an identifier of its own. The
+# text is the notice in ncdump/ncvalidator.c, lines 8 to 59, copied verbatim: the only full copy in
+# the tarball, where the other PnetCDF files carry PnetCDF's copyright line alone.
+license(
+    name = "pnetcdf_license",
+    kind = ":pnetcdf",
+    text = "LICENSE.pnetcdf",
+)
+
+# PnetCDF's code: ncx.m4 says it "is supposed to be the same as PnetCDF's ncx.m4", and ncdump's
+# ncvalidator.c, nc_test's four m4 tests and examples' parallel_vara.c come from PnetCDF too.
+package_metadata(
+    name = "pnetcdf_package_metadata",
+    attributes = [":pnetcdf_license"],
+    purl = "pkg:github/parallel-netcdf/pnetcdf",
+    visibility = [
+        "//examples/C:__pkg__",
+        "//nc_test:__pkg__",
+        "//ncdump:__pkg__",
+    ],
+)
+
+# These rules make libsrc's three m4 outputs from their .m4 sources at build time, as
+# Makefile.am's .m4.c rule does, and take the shipped files' labels.
+genrule(
+    name = "attr_c",
+    srcs = ["attr.m4"],
+    outs = ["attr.c"],
+    cmd = "$(execpath @m4) -s $< > $@",
+    tools = ["@m4"],
+)
+
+genrule(
+    name = "ncx_c",
+    srcs = [":ncx_m4"],
+    outs = ["ncx.c"],
+    cmd = "$(execpath @m4) -s $< > $@",
+    tools = ["@m4"],
+)
+
+genrule(
+    name = "putget_c",
+    srcs = ["putget.m4"],
+    outs = ["putget.c"],
+    cmd = "$(execpath @m4) -s $< > $@",
+    tools = ["@m4"],
+)
+
+# Makefile.am builds mmapio.c only with mmap enabled, which configure decides.
+autoconf_srcs(
+    name = "mmapio",
+    srcs = {"mmapio.c": "USE_MMAP"},
+    deps = ["//:configure"],
+)
+
+# libnetcdf3_la_SOURCES (Makefile.am), with mmap's, posixio's and byte-range access's sources.
+filegroup(
+    name = "libnetcdf3",
+    srcs = [
+        # do not sort
+        "v1hpg.c",
+        ":putget_c",
+        ":attr_c",
+        "nc3dispatch.c",
+        "nc3internal.c",
+        "var.c",
+        "dim.c",
+        ":ncx_c",
+        ":lookup3_c",
+        "ncio.c",
+        "memio.c",
+        ":mmapio",
+        "posixio.c",
+        "httpio.c",
+    ],
+    visibility = ["//liblib:__pkg__"],
+)
+
+# configure's build makes the m4 outputs beside their sources, where they find these headers in
+# their own directory; here they are generated apart, so the directory is on their include path.
+cc_library(
+    name = "internal_hdrs",
+    hdrs = [
+        "ncio.h",
+        "ncx.h",
+        ":pstdint_h",
+    ],
+    includes = ["."],
+    visibility = ["//liblib:__pkg__"],
+)
+
+filegroup(
+    name = "ncx_m4",
+    srcs = ["ncx.m4"],
+    applicable_licenses = [
+        ":pnetcdf_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "lookup3_c",
+    srcs = ["lookup3.c"],
+    applicable_licenses = [
+        ":lookup3_package_metadata",
+        "//:package_metadata",
+    ],
+)
+
+filegroup(
+    name = "pstdint_h",
+    srcs = ["pstdint.h"],
+    applicable_licenses = [":pstdint_package_metadata"],
+)
