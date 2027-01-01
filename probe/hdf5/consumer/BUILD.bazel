@@ -1,0 +1,15 @@
+# The probe's fresh consumer of hdf5: one C and one C++ program that link the library and run.
+# Their compile and link actions are also where cmake_toolchain.py reads the row's toolchain from.
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+
+cc_binary(
+    name = "smoke",
+    srcs = ["smoke.c"],
+    deps = ["@hdf5"],
+)
+
+cc_binary(
+    name = "smoke_cc",
+    srcs = ["smoke_cc.cc"],
+    deps = ["@hdf5"],
+)

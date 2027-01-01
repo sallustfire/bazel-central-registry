@@ -1,0 +1,40 @@
+# The macOS rows of the probe that hdf5-probe.yml describes: HDF5 2.3.1 on Apple Silicon, on Bazel
+# 9.4.0, 10.0.0rc4 and 7.4.0 (the module's floor). hdf5-probe-rows.yml says what each row does, and
+# names the commit under test.
+#
+# They have a run of their own because GitHub often finds no Mac and drops the job, and a run's jobs can
+# be tried again only once the whole run has ended: here no Windows row holds that up.
+# - One Mac at a time in a run, in the order below, since GitHub gives few at once.
+# - A dropped row shows as cancelled, with no step run. To try it again, re-run this run's failed jobs,
+#   or that one job.
+# - The same commit on a branch named like ci-probe/hdf5-2.3.1-r1-macos-1 starts these rows alone, in a
+#   new run.
+#
+# It starts only on a push to a branch of those names, uses no secret, and its token can only read.
+name: HDF5 2.3.1 probe (macOS)
+
+on:
+  push:
+    branches:
+      - "ci-probe/hdf5-2.3.1-r[0-9]+"
+      - "ci-probe/hdf5-2.3.1-r[0-9]+-macos-[0-9]+"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hdf5-probe-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rows:
+    name: HDF5
+    uses: ./.github/workflows/hdf5-probe-rows.yml
+    with:
+      at_once: 1
+      rows: |
+        [
+          {"system": "macos_arm64", "kind": "apple", "runner": "macos-latest", "arch": "arm64", "bazel": "9.4.0"},
+          {"system": "macos_arm64", "kind": "apple", "runner": "macos-latest", "arch": "arm64", "bazel": "10.0.0rc4"},
+          {"system": "macos_arm64", "kind": "apple", "runner": "macos-latest", "arch": "arm64", "bazel": "floor"}
+        ]

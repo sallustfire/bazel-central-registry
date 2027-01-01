@@ -1,0 +1,44 @@
+# A CI probe, not a module draft: HDF5 2.3.1 on Linux x86_64, Linux Arm, Windows with Microsoft's
+# compiler and Windows MinGW-w64, each on Bazel 7.4.0 (the module's floor), 9.4.0 and 10.0.0rc4,
+# and Microsoft's compiler also on the newest rolling release, 11.0.0-pre.20261206.2: 13 rows.
+# hdf5-probe-rows.yml says what each row does, and names the commit under test. The three macOS rows
+# are hdf5-probe-macos.yml's.
+#
+# It starts only on a push to a branch named ci-probe/hdf5-2.3.1-r and a number, uses no secret, and
+# its token can only read.
+name: HDF5 2.3.1 probe (Linux and Windows)
+
+on:
+  push:
+    branches:
+      - "ci-probe/hdf5-2.3.1-r[0-9]+"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hdf5-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rows:
+    name: HDF5
+    uses: ./.github/workflows/hdf5-probe-rows.yml
+    with:
+      at_once: 12
+      rows: |
+        [
+          {"system": "linux_x86_64", "kind": "gnu", "runner": "ubuntu-24.04", "arch": "x86_64", "bazel": "floor"},
+          {"system": "linux_x86_64", "kind": "gnu", "runner": "ubuntu-24.04", "arch": "x86_64", "bazel": "9.4.0"},
+          {"system": "linux_x86_64", "kind": "gnu", "runner": "ubuntu-24.04", "arch": "x86_64", "bazel": "10.0.0rc4"},
+          {"system": "linux_arm64", "kind": "gnu", "runner": "ubuntu-24.04-arm", "arch": "aarch64", "bazel": "floor"},
+          {"system": "linux_arm64", "kind": "gnu", "runner": "ubuntu-24.04-arm", "arch": "aarch64", "bazel": "9.4.0"},
+          {"system": "linux_arm64", "kind": "gnu", "runner": "ubuntu-24.04-arm", "arch": "aarch64", "bazel": "10.0.0rc4"},
+          {"system": "windows_msvc", "kind": "msvc", "runner": "windows-latest", "arch": "x86_64", "bazel": "floor"},
+          {"system": "windows_msvc", "kind": "msvc", "runner": "windows-latest", "arch": "x86_64", "bazel": "9.4.0"},
+          {"system": "windows_msvc", "kind": "msvc", "runner": "windows-latest", "arch": "x86_64", "bazel": "10.0.0rc4"},
+          {"system": "windows_msvc", "kind": "msvc", "runner": "windows-latest", "arch": "x86_64", "bazel": "11.0.0-pre.20261206.2"},
+          {"system": "windows_mingw", "kind": "mingw-gcc", "runner": "windows-latest", "arch": "x86_64", "bazel": "floor"},
+          {"system": "windows_mingw", "kind": "mingw", "runner": "windows-latest", "arch": "x86_64", "bazel": "9.4.0"},
+          {"system": "windows_mingw", "kind": "mingw", "runner": "windows-latest", "arch": "x86_64", "bazel": "10.0.0rc4"}
+        ]
