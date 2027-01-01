@@ -1,0 +1,20 @@
+# Added by the CI probe, not part of any module: the llvm module's hermetic clang and lld, with
+# mingw-w64, for x86_64 Windows targets (MinGW's GNU-style ABI), run on a Windows or Linux machine.
+bazel_dep(name = "llvm", version = "0.8.27")
+
+toolchain = use_extension("@llvm//extensions:toolchain.bzl", "toolchain")
+toolchain.exec(
+    arch = "x86_64",
+    os = "windows",
+)
+toolchain.exec(
+    arch = "x86_64",
+    os = "linux",
+)
+toolchain.target(
+    arch = "x86_64",
+    os = "windows",
+)
+use_repo(toolchain, "llvm_toolchains")
+
+register_toolchains("@llvm_toolchains//:all")

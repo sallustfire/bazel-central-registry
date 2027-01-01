@@ -1,0 +1,190 @@
+# A CI probe, not a registry change: libxml2 2.15.4.bcr.1, at the branch head pinned below, under
+# MSYS2's MinGW-w64 GCC (Bazel's own MinGW toolchain) and MSVC on GitHub's Windows machines. The
+# mingw-gcc rows also build 2.15.4 as the control, which must fail on -ldl.
+name: libxml2 2.15.4.bcr.1 on Windows
+
+on:
+  push:
+    branches:
+      - "ci-probe/libxml2-2.15.4.bcr.1-mingw-gcc"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libxml2-mingw-gcc-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The registry's main that the three branches were cut from.
+  BASE_COMMIT: 5cac50d8fc0da96450c4f8ce7a719b9552d21e13
+  # Each drafted version's branch on this fork, and its head, pinned. To re-pin, change both here
+  # and merge the new head into this branch.
+  LIBXML2_BRANCH: libxml2-2.15.4.bcr.1
+  LIBXML2_COMMIT: a55a0df67599fbfc3c57abb8ce97d72ed6255a07
+  # Bazel's newest rolling release when this was written (16 December 2026), pinned so that every
+  # step of a rolling row runs the same one; each rolling row also prints what "rolling" names that
+  # day, and warns if it has moved.
+  ROLLING_BAZEL: "11.0.0-pre.20261206.2"
+  # The platforms and rules_cc versions for the mingw-gcc rows' bazel_deps where a tree has none
+  # (mingw_gcc.sh): the lowest any of the three modules asks for, which the graph lifts as needed.
+  PLATFORMS_VERSION: "1.0.0"
+  RULES_CC_VERSION: "0.2.9"
+  # Upstream's CMake for libzip's checks (tools.sh). The wheels' SHA-256 digests are in
+  # probe/windows-dep-fixes/requirements_tools.txt: change a version there too.
+  CMAKE_VERSION: "3.28.3"
+  NINJA_VERSION: "1.11.1.1"
+  # Bazelisk for the Linux control rows: this release, checked by SHA-256.
+  BAZELISK_VERSION: v1.28.1
+  BAZELISK_SHA256_LINUX_AMD64: 22e7d3a188699982f661cf4687137ee52d1f24fec1ec893d91a6c4d791a75de8
+  # Git Bash must pass Bazel labels such as //... through unchanged.
+  MSYS_NO_PATHCONV: "1"
+  MSYS2_ARG_CONV_EXCL: "*"
+
+jobs:
+  module:
+    name: ${{ matrix.module }} ${{ matrix.version }}, ${{ matrix.system }} (${{ matrix.kind }}), Bazel ${{ matrix.bazel }}, rules_cc_autoconf ${{ matrix.autoconf }}, PATH ${{ matrix.path }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { module: libxml2, version: 2.15.4.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "9.3.3", autoconf: "-", path: "-", flags: "" }
+          - { module: libxml2, version: 2.15.4.bcr.1, system: windows, kind: mingw-gcc, platform: windows, runner: windows-latest, bazel: "10.0.0rc4", autoconf: "-", path: "-", flags: "" }
+          - { module: libxml2, version: 2.15.4.bcr.1, system: windows, kind: msvc, platform: windows, runner: windows-latest, bazel: "9.3.3", autoconf: "-", path: "-", flags: "" }
+    defaults:
+      run:
+        shell: bash
+    env:
+      MOD: ${{ matrix.module }}
+      VER: ${{ matrix.version }}
+      KIND: ${{ matrix.kind }}
+      PLATFORM: ${{ matrix.platform }}
+      ROW_EXTRA_FLAGS: ${{ matrix.flags }}
+      PROBE_AUTOCONF: ${{ matrix.autoconf }}
+      PROBE_ACTION_PATH: ${{ matrix.path }}
+    steps:
+      - name: Fetch this branch and the three module branches by name (plain git, no token), and guard them
+        run: |
+          git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+          cd "$RUNNER_TEMP/src"
+          git -c core.autocrlf=false fetch -q --depth 8 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            "+$GITHUB_REF:refs/probe/this" "+refs/heads/$LIBXML2_BRANCH:refs/probe/libxml2"
+          git -c core.autocrlf=false checkout -q refs/probe/this
+          bash probe/windows-dep-fixes/guard.sh
+          T="$RUNNER_TEMP"
+          [ "$RUNNER_OS" != Windows ] || T="$(cygpath -m "$RUNNER_TEMP")"
+          W="$T/w"
+          mkdir -p "$W"
+          cp -r probe/windows-dep-fixes "$W/probe"
+          [ -f "modules/$MOD/$VER/presubmit.yml" ] || { echo "::error::no modules/$MOD/$VER in this commit"; exit 1; }
+          echo "W=$W" >> "$GITHUB_ENV"
+          echo "REGISTRY_TREE=$T/src" >> "$GITHUB_ENV"
+          echo "PIN_REGISTRY=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA" >> "$GITHUB_ENV"
+
+      - name: Python for the probe's tools
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Record the toolchain and the Bazel release
+        run: |
+          echo "Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          V="${{ matrix.bazel }}"
+          [ "$V" != rolling ] || V="$ROLLING_BAZEL"
+          export USE_BAZEL_VERSION="$V"
+          echo "USE_BAZEL_VERSION=$V" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = Windows ]; then
+            if [ -x /c/msys64/usr/bin/bash.exe ]; then SH='C:\msys64\usr\bin\bash.exe'; else SH='C:\Program Files\Git\usr\bin\bash.exe'; fi
+            [ "$KIND" != mingw-gcc ] || [ "$SH" = 'C:\msys64\usr\bin\bash.exe' ] || { echo "::error::no MSYS2 at C:\\msys64: Bazel's MinGW toolchain needs it"; exit 1; }
+            echo "BAZEL_SH=$SH" >> "$GITHUB_ENV"
+            export BAZEL_SH="$SH"
+            # No system or user rc, and a short output root for Windows' path limits.
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc --output_user_root=$(cygpath -m "$RUNNER_TEMP")/b" >> "$GITHUB_ENV"
+            if [ "$KIND" = msvc ]; then
+              VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+              VS="$("$VSWHERE" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | tr -d '\r')"
+              test -n "$VS" || { echo "::error::No Visual Studio with the C++ x64 tools found"; exit 1; }
+              echo "BAZEL_VC=$VS\\VC" >> "$GITHUB_ENV"
+              echo "Visual Studio: $VS"
+            fi
+            if [ "$KIND" = mingw-gcc ]; then
+              bash "$W/probe/mingw_gcc.sh" install
+              if [ "$MOD" = libzip ]; then
+                # For rules_cc_autoconf's checks (toolchain.sh says why), through --action_env=PATH.
+                printf '%s\n' 'C:\msys64\mingw64\bin' >> "$GITHUB_PATH"
+              fi
+            fi
+          else
+            sed -n 's/^PRETTY_NAME=//p' /etc/os-release; cc --version | sed -n 1p
+            mkdir -p "$W/bin"
+            curl -fsSL --retry 3 -o "$W/bin/bazelisk" \
+              "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-linux-amd64"
+            GOT="$(sha256sum "$W/bin/bazelisk" | cut -d' ' -f1)"
+            [ "$GOT" = "$BAZELISK_SHA256_LINUX_AMD64" ] || { echo "::error::bazelisk-linux-amd64 has SHA-256 $GOT, expected $BAZELISK_SHA256_LINUX_AMD64"; exit 1; }
+            chmod +x "$W/bin/bazelisk"
+            export PATH="$W/bin:$PATH"
+            echo "$W/bin" >> "$GITHUB_PATH"
+            echo "BZL=bazelisk --nosystem_rc --nohome_rc" >> "$GITHUB_ENV"
+          fi
+          echo "uname: $(uname -s) $(uname -m)"
+          [ "$(uname -m)" = x86_64 ] || { echo "::error::expected an x86_64 machine, got $(uname -m)"; exit 1; }
+          command -v bazelisk || { echo "::error::bazelisk is not on this image"; exit 1; }
+          BL="$(bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r')"
+          [ "$BL" = "$USE_BAZEL_VERSION" ] || { echo "::error::Bazel '$BL', expected $USE_BAZEL_VERSION"; exit 1; }
+          NOTE=
+          if [ "${{ matrix.bazel }}" = rolling ]; then
+            NOW="$(USE_BAZEL_VERSION=rolling bazelisk version 2>/dev/null | sed -n 's/^Build label: //p' | tr -d '\r' || true)"
+            NOTE=" (the pinned rolling release; Bazelisk's \"rolling\" today: ${NOW:-?})"
+            [ -z "$NOW" ] || [ "$NOW" = "$BL" ] || echo "::warning::a newer rolling release, $NOW, has shipped since ROLLING_BAZEL ($BL) was pinned"
+          fi
+          {
+            echo "### $MOD $VER, ${{ matrix.system }} ($KIND), Bazel $BL$NOTE"
+            echo "- This run's commit, the registry every row reads: \`$GITHUB_SHA\`"
+            echo "- Runner image: ${ImageOS:-?} ${ImageVersion:-?}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The probe's tools (PyYAML for presubmit.py)
+        run: bash "$W/probe/tools.sh" "$REGISTRY_TREE"
+
+      - name: The entry's presubmit tasks (row.sh)
+        id: row
+        run: |
+          # MSYS2's mingw64 folder first on PATH, ahead of what Git's bash puts there (its own
+          # mingw64 and usr folders), since --action_env=PATH hands this PATH to rules_cc_autoconf.
+          [ "$KIND" != mingw-gcc ] || export PATH="/c/msys64/mingw64/bin:$PATH"
+          echo "PATH starts: ${PATH%%:*}"
+          M=
+          case "$KIND" in mingw|mingw-gcc) M=--mingw ;; esac
+          PB="${{ matrix.bazel }}"
+          bash "$W/probe/row.sh" "$MOD" "$VER" "$KIND" "$PLATFORM" "$PB" $M
+
+      - name: The control, 2.15.4 under MinGW GCC, must fail on -ldl
+        if: ${{ !cancelled() && matrix.kind == 'mingw-gcc' && steps.row.outcome != 'skipped' }}
+        run: |
+          C="$W/consumer-released"
+          rm -rf "$C"; mkdir -p "$C"
+          printf 'module(name = "probe_consumer")\n\nbazel_dep(name = "libxml2", version = "2.15.4")\n' > "$C/MODULE.bazel"
+          : > "$C/BUILD.bazel"
+          export PATH="/c/msys64/mingw64/bin:$PATH"
+          bash "$W/probe/toolchain.sh" "$KIND" libxml2 "$C"
+          rc=0
+          (cd "$C" && $BZL build @libxml2//:xmllint) > "$W/logs/released.txt" 2>&1 || rc=$?
+          tr -d '\r' < "$W/logs/released.txt" | tail -15
+          [ "$rc" != 0 ] || { echo "::error::2.15.4 links, so the rows above prove nothing"; exit 1; }
+          grep -q 'cannot find -ldl' "$W/logs/released.txt" || { echo "::error::2.15.4 fails for another reason"; exit 1; }
+          echo "- control: 2.15.4 fails with 'cannot find -ldl'" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the task listings and the build and test output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: module-${{ matrix.module }}-${{ matrix.kind }}-${{ matrix.bazel }}-${{ matrix.autoconf }}-${{ matrix.path }}
+          path: |
+            ${{ env.W }}/logs/
+            ${{ env.W }}/consumer/MODULE.bazel
+            ${{ env.W }}/consumer/.bazelrc
+          if-no-files-found: warn
+          retention-days: 30
+
