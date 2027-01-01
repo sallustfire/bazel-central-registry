@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
@@ -227,6 +228,26 @@ cc_test(
         "//:config",
         "//:htslib",
     ],
+)
+
+# Not upstream's: the test above against htslib as a cc_shared_library, as a dependent may build it.
+# It links only if that library names what configure's searches find: libm where the toolchain
+# doesn't link it anyway, and ws2_32 on Windows.
+cc_test(
+    name = "test_kfunc_shared",
+    size = "small",
+    srcs = ["test_kfunc.c"],
+    dynamic_deps = [":htslib_shared"],
+    deps = [
+        "//:config",
+        "//:htslib",
+    ],
+)
+
+cc_shared_library(
+    name = "htslib_shared",
+    testonly = True,
+    deps = ["//:htslib"],
 )
 
 cc_test(

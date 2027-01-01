@@ -841,6 +841,7 @@ cc_library(
     # Here, not in a library of their own, so a consumer that names @htslib depends directly on what
     # it includes, as Bazel's layering check asks.
     hdrs = ["//htslib:headers"],
+    additional_linker_inputs = [":linkopts"],
     copts = [
         # Against a toolchain that defines DEBUG, which thread_pool.c reads.
         "-UDEBUG",
@@ -858,7 +859,12 @@ cc_library(
     # With strip_include_prefix, serves the headers as <htslib/NAME.h> and "htslib/NAME.h" from an
     # include root that holds them alone.
     include_prefix = "htslib",
-    linkopts = ["-lpthread"],
+    # The libraries configure's searches find are in the file that :linkopts writes. HAZARD: not
+    # through a dependency on :linkopts: cc_shared_library leaves that rule's flags out.
+    linkopts = [
+        "-lpthread",
+        "@$(execpath :linkopts)",
+    ],
     # It and htscodecs' libraries call one another's hidden symbols, so all are linkstatic: Bazel
     # then never links one as a shared object of its own, where those calls go unresolved.
     linkstatic = True,
@@ -869,7 +875,6 @@ cc_library(
         # liblzma publishes a config.h of its own.
         ":config",
         ":internal_hdrs",
-        ":linkopts",
         "//cram:internal_hdrs",
         "//htscodecs/htscodecs",
         "//htscodecs/htscodecs:internal_hdrs",
