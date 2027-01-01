@@ -5,7 +5,7 @@
     "patch_strip": 1,
     "overlay": {
         ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
-        "BUILD.bazel": "sha256-7D5rcStLu7lYyVTTaiugc1ZtU7AZKiJm1mUaG8lQ62w=",
+        "BUILD.bazel": "sha256-GP8k7ClHtVrx73Pjab6Ekujyxvxbhu/0CIcOsst5wn4=",
         "LICENSE.klib": "sha256-6yiuBj/pK0j6JqgbBb++dAy8Cu5Fj+z1B/3Hw5AjuY0=",
         "LICENSE.openwall-md5": "sha256-DrglyuD04aoOqLMChSTa85/47iZECxJI6JAMEqmLWEE=",
         "LICENSE.tz": "sha256-veDCQv0YGbeR7EXalFlwHCSH6f690SkmGfcyj6Vfk3M=",
@@ -33,7 +33,7 @@
         "os/LICENSE.xz": "sha256-PtErkrp1wTOLPbpdVaUU0Y9rCRTMsxbCwr0uSZ6ACR8=",
         "test/BUILD.bazel": "sha256-4PZkYxISdh5NVMkmO/gRf2LtQjps8U+7XUCRovzwy4o=",
         "test/staging_launcher.c": "sha256-acCiBSR9MBnMC6divmR5lxbwTDaS7Wq9VKBH+HvpCPY=",
-        "test/upstream_driver.sh": "sha256-MokLaBVWoHNl8gQjQhTdMyMcR7N8zklWzl/0t4dEZR8="
+        "test/upstream_driver.sh": "sha256-hp26O5pa7qbQu3V+l4cWnLcOhUeKxVhpcY5fVtaj+sE="
     },
     "patches": {
         "htscodecs_fqzcomp_test.patch": "sha256-UL4NHVUMReNc01Vtz0ssY6Az6vh+qIsTecDjp0FB20g="

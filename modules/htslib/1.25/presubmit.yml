@@ -1,7 +1,6 @@
 matrix:
   platform:
     - debian13
-    - macos
     - macos_arm64
     - ubuntu2404
     - ubuntu2404_arm64
@@ -16,6 +15,20 @@ tasks:
     name: Run test targets
     platform: ${{ platform }}
     bazel: ${{ bazel }}
+    build_targets:
+      - "@htslib//..."
+    test_targets:
+      - "@htslib//..."
+  # On Bazel 8, Homebrew's OpenSSL headers, in /usr/local/include on Intel Macs, come ahead of
+  # BoringSSL's. BoringSSL's own presubmit hides /usr/local from the sandbox for this:
+  # https://github.com/bazelbuild/bazel/issues/10472
+  run_tests_macos_intel:
+    name: Run test targets
+    platform: macos
+    bazel: ${{ bazel }}
+    build_flags: &hide_homebrew
+      - "--sandbox_block_path=/usr/local/include"
+    test_flags: *hide_homebrew
     build_targets:
       - "@htslib//..."
     test_targets:
@@ -38,9 +51,6 @@ tasks:
 bcr_test_module:
   module_path: bcr_test
   matrix:
-    platform:
-      - macos
-      - ubuntu2404
     bazel:
       - rolling
       - 9.x
@@ -49,7 +59,14 @@ bcr_test_module:
   tasks:
     run_tests:
       name: Run test module
-      platform: ${{ platform }}
+      platform: ubuntu2404
       bazel: ${{ bazel }}
+      test_targets:
+        - "//..."
+    run_tests_macos_intel:
+      name: Run test module
+      platform: macos
+      bazel: ${{ bazel }}
+      test_flags: *hide_homebrew
       test_targets:
         - "//..."

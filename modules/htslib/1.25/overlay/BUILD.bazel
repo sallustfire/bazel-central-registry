@@ -181,6 +181,10 @@ config_setting(
     visibility = ["//htscodecs/htscodecs:__pkg__"],
 )
 
+# curl's default TLS library is BoringSSL. On Bazel 8, a Mac that has Homebrew's OpenSSL headers in
+# /usr/local/include (an Intel Mac's prefix) compiles BoringSSL against those, and it fails with
+# "typedef redefinition" errors. Build with --sandbox_block_path=/usr/local/include there. Bazel 9
+# puts BoringSSL's own headers first.
 bool_flag(
     name = "libcurl",
     build_setting_default = True,
