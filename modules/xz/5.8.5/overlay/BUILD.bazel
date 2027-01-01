@@ -1244,6 +1244,7 @@ cc_library(
     srcs = ["//src/liblzma:srcs"],
     # What src/liblzma/api's Makefile.am installs, served as <lzma.h> and <lzma/NAME.h>.
     hdrs = ["//src/liblzma/api:headers"],
+    additional_linker_inputs = [":linkopts"],
     # configure's AM_CFLAGS outside Windows, where gl_VISIBILITY finds the flag: a shared object
     # built from liblzma exports only the API that lzma.h marks. Keyed by OS, not by the
     # xz_cv_cc_visibility probe that sets HAVE_VISIBILITY: rules_cc_autoconf carries a result into
@@ -1260,6 +1261,15 @@ cc_library(
         "//conditions:default": [],
     }),
     includes = ["src/liblzma/api"],
+    # The libraries configure's searches find, in the file that :linkopts writes. HAZARD: not
+    # through implementation_deps: cc_shared_library leaves out the flags of a dep that holds only
+    # flags, and Bazel 7.4.0's fails on this one. Microsoft's linkers take no nested response file,
+    # and there the list would be empty: Windows has threads of its own and no librt.
+    linkopts = select({
+        ":windows_clang_cl": [],
+        ":windows_msvc_cl": [],
+        "//conditions:default": ["@$(execpath :linkopts)"],
+    }),
     # Static on Windows, to match LZMA_API_STATIC: built without DLL_EXPORT, a DLL of liblzma would
     # export nothing.
     linkstatic = select({
@@ -1270,7 +1280,6 @@ cc_library(
     visibility = ["//visibility:public"],
     implementation_deps = [
         ":config",
-        ":linkopts",
         "//src:common",
         "//src/liblzma:internal_hdrs",
     ],
