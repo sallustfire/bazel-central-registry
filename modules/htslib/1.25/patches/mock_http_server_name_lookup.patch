@@ -1,0 +1,33 @@
+--- a/test/mock_http_server.py
++++ b/test/mock_http_server.py
+@@ -39,12 +39,21 @@
+ import argparse
+ import os
+ import signal
++import socketserver
+ import sys
+ import threading
+ import time
+ from http.server import HTTPServer, BaseHTTPRequestHandler
+ 
+ 
++class MockServer(HTTPServer):
++    def server_bind(self):
++        # HTTPServer.server_bind() also looks up the host name of its address,
++        # which isn't used here and can take 35 seconds on macOS.
++        socketserver.TCPServer.server_bind(self)
++        self.server_name, self.server_port = self.server_address
++
++
+ class MockHandler(BaseHTTPRequestHandler):
+     protocol_version = "HTTP/1.1"  # Use HTTP/1.1 for proper keep-alive
+     file_data = b""
+@@ -214,7 +223,7 @@
+     MockHandler.mode = args.mode
+     MockHandler.fail_count = args.fail_count
+ 
+-    server = HTTPServer(("127.0.0.1", args.port), MockHandler)
++    server = MockServer(("127.0.0.1", args.port), MockHandler)
+     port = server.server_address[1]
+ 
+     # Print port to stdout so the test program can read it

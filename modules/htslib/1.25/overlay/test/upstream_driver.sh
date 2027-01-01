@@ -3,7 +3,7 @@
 # an htscodecs .test script, or a program that needs the source tree) as its Makefile's check target
 # does: from a copy of the source tree's test directory, with the programs where the scripts look
 # for them, and the script's own command line. The scripts are upstream's, unchanged but for the
-# module's one patch to fqzcomp.test; this only lays out the tree they expect.
+# module's patches to fqzcomp.test and mock_http_server.py; this only lays out the tree they expect.
 #
 #  upstream_driver.sh TESTDIR_FILE [PROGRAM AS]... [--into FOLDER FILE...]... -- DIR COMMAND ARG...
 #

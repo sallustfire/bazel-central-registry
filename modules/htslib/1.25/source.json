@@ -33,9 +33,10 @@
         "os/LICENSE.xz": "sha256-PtErkrp1wTOLPbpdVaUU0Y9rCRTMsxbCwr0uSZ6ACR8=",
         "test/BUILD.bazel": "sha256-tVF0xKu97UFs+DS2TlHC7br7a0BiGI2RhzumQ5gP8IQ=",
         "test/staging_launcher.c": "sha256-acCiBSR9MBnMC6divmR5lxbwTDaS7Wq9VKBH+HvpCPY=",
-        "test/upstream_driver.sh": "sha256-hp26O5pa7qbQu3V+l4cWnLcOhUeKxVhpcY5fVtaj+sE="
+        "test/upstream_driver.sh": "sha256-uqvD5/sSHlMLG5dWn3pmL/BymDkqpjW5/ZtQXNLJs1s="
     },
     "patches": {
-        "htscodecs_fqzcomp_test.patch": "sha256-UL4NHVUMReNc01Vtz0ssY6Az6vh+qIsTecDjp0FB20g="
+        "htscodecs_fqzcomp_test.patch": "sha256-UL4NHVUMReNc01Vtz0ssY6Az6vh+qIsTecDjp0FB20g=",
+        "mock_http_server_name_lookup.patch": "sha256-eh9L8xpL4jGyXaRlcQk7UvKkuWf6VUmK9lWg0YDzK8A="
     }
 }
