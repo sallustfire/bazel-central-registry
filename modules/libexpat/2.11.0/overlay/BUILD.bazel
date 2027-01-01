@@ -346,15 +346,23 @@ _LIBEXPAT_DEFINES = select({
     "//conditions:default": [],
 })
 
-cc_library(
+alias(
     name = "libexpat",
+    actual = ":expat",
+    visibility = ["//visibility:public"],
+)
+
+# The library keeps the name it has in the registry's earlier versions. A cc_shared_library that
+# exports Expat names it in exports_filter as @libexpat//:expat, and Bazel matches that against the
+# library's own label, not an alias.
+cc_library(
+    name = "expat",
     srcs = _LIBEXPAT_SRCS,
     hdrs = _LIBEXPAT_HDRS,
     copts = ["$(AUTOCONF_COPTS)"],
     defines = _LIBEXPAT_DEFINES,
     strip_include_prefix = "lib",
     toolchains = [":copts"],
-    visibility = ["//visibility:public"],
     implementation_deps = [
         ":copts",
         ":internal_hdrs",
