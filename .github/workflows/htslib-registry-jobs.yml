@@ -1,0 +1,197 @@
+# A CI probe, not a module draft. It runs the registry's Mac jobs for htslib 1.25 on GitHub's Macs, at
+# exactly the commit below, which is meant for the registry's pull request.
+#
+# The run before it, of this commit's parent, was red on Macs with Bazel 8 alone, and for one test:
+# test_hfile_libcurl ran out of its 60 seconds. The commit under test patches the Python server that
+# the test starts for each of its cases: it no longer looks up the name of 127.0.0.1. This run answers
+# two questions:
+# 1. Was that lookup the cause? On the two rows with Bazel 8.0.0, one for each kind of Mac,
+#    probe/htslib/measure_cause.sh times it with each Python on the machine, in and out of Bazel's
+#    sandbox, and times the test as it was before the patch, with Bazel 8's own PATH and with the fixed
+#    one that Bazel 9 gives a test. It only reports, and its step can't fail a row. The lookup was the
+#    cause if it takes over 30 seconds with the Python that Bazel 8 gives the test and no time with the
+#    one on the fixed PATH, and the old test takes eight times that, then a few seconds.
+# 2. Does the patch cure it? The three rows that were red run again, one machine at a time. The four
+#    others (Apple Silicon on 9.x and 10.0.0rc4, Linux Arm) were green and aren't run again.
+#
+# Each row runs the registry's own CI scripts (bcr_presubmit.py and bazelci.py, pinned below) on the
+# tasks of htslib's presubmit.yml for its platform and Bazel, so the presubmit itself is under test:
+# its matrix, targets and flags, and the registry's incompatible flags on Bazel 8.x. probe/htslib/
+# registry_ci.py lists the three things it replaces. run_row.py then checks that the row tested
+# htslib: all 37 tests ran and passed, none cached or skipped, with upstream's own counts of cases, and
+# test_hfile_libcurl at the first try.
+#
+# The Intel rows also compile one file that includes a BoringSSL header, without the presubmit's flag
+# and with it. The first has to find Homebrew's header: a green row then shows that the flag matters.
+#
+# The workflow runs only when this one branch is updated, uses no secret, and can only read. No
+# workflow from main runs on this branch.
+name: "Probe: htslib 1.25 on the registry's Mac jobs"
+
+on:
+  push:
+    branches:
+      - ci-probe/htslib-1.25-tests-curl-8.24.0-r3-macos
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-htslib-1.25-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The commit under test: this branch's parent. And its own parent, without the patch.
+  HTSLIB_COMMIT: "c4aaa8977cc0d653486986d57f6c1147ff522d5d"
+  UNFIXED_COMMIT: "dc5fc037b73341115b939376eacdddbe10209bfb"
+  # bazelbuild/continuous-integration, whose master the registry's jobs fetch: its head on 1 January 2027.
+  CI_SCRIPTS_COMMIT: c075f51e04c1055940a3b07ac6db25a38af9da27
+  BAZELISK_VERSION: v1.28.1
+  BAZELISK_SHA256_darwin_arm64: dea3f3f5de2dbc5e269e0132cdd369d5efe738f7b973d5d4eb2b4f7055a97b39
+  BAZELISK_SHA256_darwin_amd64: 023225736cea5dc88f2b0807d5b1af4eb0f69a4ed45e3994b2c18c263bc80e48
+
+jobs:
+  mac:
+    name: ${{ matrix.platform }}, Bazel ${{ matrix.bazel }}
+    runs-on: ${{ matrix.runner }}
+    # On 8.x the registry's jobs build and test everything twice, without and with its incompatible
+    # flags, on a machine with four cores.
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      # In the order listed. A row that GitHub drops for want of a machine makes way for the next.
+      max-parallel: 1
+      matrix:
+        include:
+          - {platform: macos_arm64, runner: macos-latest, bazel: 8.0.0, measure: true}
+          - {platform: macos, runner: macos-15-intel, bazel: 8.0.0, measure: true}
+          - {platform: macos, runner: macos-15-intel, bazel: 8.x}
+    defaults:
+      run:
+        # macOS's /bin/bash is 3.2, so every script here keeps to it.
+        shell: bash
+    steps:
+      - name: Fetch the commit under test, this probe and the registry's CI scripts
+        run: |
+          fetch() {  # fetch URL COMMIT FOLDER DEPTH: plain git, no token
+            git -c init.defaultBranch=probe init -q "$3"
+            git -C "$3" fetch -q --depth "$4" "$1" "$2"
+            git -C "$3" -c advice.detachedHead=false checkout -q FETCH_HEAD
+          }
+          cd "$RUNNER_TEMP"
+          fetch "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA" registry 3
+          fetch https://github.com/bazelbuild/continuous-integration "$CI_SCRIPTS_COMMIT" ci 1
+          cd registry
+          cp -R probe/htslib "$RUNNER_TEMP/probe"
+          [ "$(git rev-parse HEAD^)" = "$HTSLIB_COMMIT" ] || { echo "::error::this commit's parent isn't $HTSLIB_COMMIT"; exit 1; }
+          git -c advice.detachedHead=false checkout -q "$HTSLIB_COMMIT"
+          [ "$(git rev-parse HEAD)" = "$HTSLIB_COMMIT" ] && [ -z "$(git status --porcelain)" ]
+          echo "Under test: $(git log -1 --format='%H %s')"
+          [ "$(git rev-parse HEAD^)" = "$UNFIXED_COMMIT" ] || { echo "::error::its parent isn't $UNFIXED_COMMIT"; exit 1; }
+          git worktree add -q --detach ../unfixed "$UNFIXED_COMMIT"
+
+      - name: Install the pinned Bazelisk as bazel, and the scripts' Python packages
+        run: |
+          cd "$RUNNER_TEMP"
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          case "$(uname -m)" in x86_64) cpu=amd64 ;; *) cpu=arm64 ;; esac
+          sum="BAZELISK_SHA256_${os}_$cpu"
+          mkdir bin
+          curl -fsSL --retry 3 -o bin/bazel "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-$os-$cpu"
+          echo "${!sum}  bin/bazel" | shasum -a 256 -c -
+          # The registry's jobs ask Buildkite for htslib's archive, and download it when there is none.
+          printf '#!/bin/sh\nexit 0\n' > bin/buildkite-agent
+          chmod +x bin/*
+          python3 -m venv venv
+          venv/bin/pip install -q --disable-pip-version-check --only-binary :all: --require-hashes -r probe/requirements.txt
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Record the machine
+        run: |
+          {
+            echo "### ${{ matrix.platform }}, Bazel ${{ matrix.bazel }}"
+            echo "- Image ${ImageOS:-?} ${ImageVersion:-?}, $(uname -sm), $(sw_vers -productVersion 2> /dev/null || lsb_release -ds)"
+            echo "- $(xcodebuild -version 2> /dev/null | tr '\n' ' ')$(cc --version | head -1); $(python3 --version)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Nothing here can fail the row, or leave anything that the later steps use but downloads.
+      - name: Measure why the test timed out
+        if: ${{ matrix.measure }}
+        continue-on-error: true
+        timeout-minutes: 90
+        env:
+          USE_BAZEL_VERSION: ${{ matrix.bazel }}
+        run: |
+          bash "$RUNNER_TEMP/probe/measure_cause.sh" "$RUNNER_TEMP/unfixed" \
+            "$RUNNER_TEMP/registry/modules/htslib/1.25/patches/mock_http_server_name_lookup.patch" "$RUNNER_TEMP/cause" \
+            ${{ matrix.platform == 'macos' && '--sandbox_block_path=/usr/local/include' || '' }}
+
+      - name: Show that Homebrew's headers clash here, and that the presubmit's flag hides them
+        if: ${{ matrix.platform == 'macos' }}
+        env:
+          USE_BAZEL_VERSION: ${{ matrix.bazel }}
+        run: |
+          cd "$RUNNER_TEMP/registry"
+          bash "$RUNNER_TEMP/probe/homebrew_clash.sh" "$RUNNER_TEMP/clash" --sandbox_block_path=/usr/local/include
+
+      - name: Run the presubmit's jobs for this row, and check what they tested
+        # Also after the step above failed: the two answer different questions.
+        if: ${{ !cancelled() }}
+        run: |
+          cd "$RUNNER_TEMP/registry"
+          "$RUNNER_TEMP/venv/bin/python" "$RUNNER_TEMP/probe/run_row.py" --ci "$RUNNER_TEMP/ci/buildkite" \
+            --work "$RUNNER_TEMP/work" --platform "${{ matrix.platform }}" --bazel "${{ matrix.bazel }}"
+
+  # Every row's result in one table, on Linux. A row that GitHub never gave a runner has no steps
+  # and no runner; it is named as such, apart from rows that ran and failed.
+  report:
+    name: Result of every row
+    needs: [mac]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: List each row's result
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          python3 - "$RUNNER_TEMP/jobs.json" <<'PY'
+          import json, os, sys
+          jobs = json.load(open(sys.argv[1]))["jobs"]
+          rows = []
+          for j in jobs:
+              if j["name"] == "Result of every row":
+                  continue
+              steps = j.get("steps") or []
+              c = j.get("conclusion")
+              if j.get("status") != "completed":
+                  verdict = "not finished (%s)" % j.get("status")
+              elif c == "success":
+                  verdict = "passed"
+              elif c == "failure":
+                  failed = [s["name"] for s in steps if s.get("conclusion") == "failure"]
+                  verdict = "failed at: %s" % (failed[0] if failed else "no step recorded")
+              elif c == "cancelled" and not j.get("runner_name") and not steps:
+                  verdict = "never ran: GitHub gave it no runner"
+              elif c == "cancelled":
+                  verdict = "cancelled while running"
+              else:
+                  verdict = c or "unknown"
+              rows.append((j["name"], verdict, j.get("runner_name") or "none"))
+          rows.sort()
+          unplaced = [r[0] for r in rows if r[1].startswith("never ran")]
+          table = ["### Every row of this run", "", "| Row | Result | Runner |", "|---|---|---|"]
+          table += ["| %s | %s | %s |" % r for r in rows]
+          table += ["", "%d rows; %d passed; %d never got a runner." % (
+              len(rows), sum(1 for r in rows if r[1] == "passed"), len(unplaced))]
+          print("\n".join(table))
+          if os.environ.get("GITHUB_STEP_SUMMARY"):
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+                  f.write("\n".join(table) + "\n")
+          for name in unplaced:
+              print("::warning::%s never got a runner: GitHub dropped it unrun." % name)
+          PY
