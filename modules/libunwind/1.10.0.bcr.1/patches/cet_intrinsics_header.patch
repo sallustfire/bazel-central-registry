@@ -1,0 +1,20 @@
+unwind_i.h calls the shadow stack intrinsics _get_ssp and _inc_ssp, and takes
+them from x86gprintrin.h. GCC 8 to 10 don't have that header, and clang's
+doesn't declare them. immintrin.h does in both, given -mshstk.
+
+Provenance: upstream commit 155b3d90f4a0d5fe99f126da0ddbc6c76d0b3e71 (August
+2025) added the include, and 1.10.0 is the first release with it. Upstream's
+master still has it at 8690026d (30 December 2026), so there is no upstream fix
+to carry.
+
+--- a/src/x86_64/unwind_i.h
++++ b/src/x86_64/unwind_i.h
+@@ -36,7 +36,7 @@
+ #include <ucontext.h>
+ 
+ #if defined(__CET__)
+-# include <x86gprintrin.h>
++# include <immintrin.h>
+ #endif
+ 
+ /* DWARF column numbers for x86_64: */

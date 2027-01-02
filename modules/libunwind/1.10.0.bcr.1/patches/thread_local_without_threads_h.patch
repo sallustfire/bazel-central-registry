@@ -1,0 +1,20 @@
+Before C23, thread_local is a macro from threads.h, which glibc has from 2.28
+on. Without that header nothing defines it, so use the C11 keyword that the
+macro stands for, as 1.8.4 did.
+
+Provenance: upstream commit 6df4dbd686b9ffa13efb6cc2262d7d2856f4ce8a (April
+2026) replaced _Thread_local with thread_local, and 1.10.0 is the first release
+with it. Upstream's master is the same at 8690026d (30 December 2026), so there
+is no upstream fix to carry.
+
+--- a/include/libunwind_i.h
++++ b/include/libunwind_i.h
+@@ -60,6 +60,8 @@
+ #include <stdio.h>
+ #if defined(HAVE_THREADS_H)
+ # include <threads.h>
++#else
++# define thread_local _Thread_local
+ #endif
+ 
+ #if defined(HAVE_SYS_SYSCALL_H)
