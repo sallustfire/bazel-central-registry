@@ -1,0 +1,154 @@
+# A test run on this fork, not for the registry: the libedit 3.1.20260512 draft, which is this commit's
+# parent, on macOS and Arm, where it had not run before, and on Linux x86_64. Each row does what the
+# draft's presubmit.yml asks for, on Bazel 7.4.0 (the oldest that the draft accepts), 9.4.0 and
+# 10.0.0rc4, and checks two things that the tests can't show:
+# - the module's configure checks give what upstream's ./configure gives on the same machine;
+# - the terminal functions come from the registry's ncurses, and not from the copy that macOS has, or
+#   from the one that the Linux rows install on purpose.
+#
+# 10.0.0rc5 has no row: rules_cc_autoconf fails on it before it reaches libedit.
+#
+# It runs only on a push to ci-probe/libedit-3.1.20260512. It uses no secret, its token can only read, and
+# its one outside action is GitHub's own upload-artifact, pinned by commit. The steps are in
+# probe/libedit/run.sh. Once the draft is laid out, a step that fails doesn't stop the later ones, so one
+# run shows every fault.
+name: libedit 3.1.20260512 probe
+
+on:
+  push:
+    branches:
+      - "ci-probe/libedit-3.1.20260512"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libedit-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The draft under test: this commit's parent.
+  LIBEDIT_COMMIT: cb956b891fd6711021d79492eba6c96eea7f035d
+  BAZELISK_VERSION: v1.28.1
+  BAZELISK_SHA256_LINUX_AMD64: 22e7d3a188699982f661cf4687137ee52d1f24fec1ec893d91a6c4d791a75de8
+  BAZELISK_SHA256_LINUX_ARM64: 8ded44b58a0d9425a4178af26cf17693feac3b87bdcfef0a2a0898fcd1afc9f2
+  # Plain git without a token: the repository is public.
+  FETCH: |
+    git -c init.defaultBranch=probe init -q "$RUNNER_TEMP/src"
+    cd "$RUNNER_TEMP/src"
+    git fetch -q --depth 2 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+    git checkout -q --detach FETCH_HEAD
+    git log --oneline -2
+    echo "RUN=$RUNNER_TEMP/src/probe/libedit/run.sh" >> "$GITHUB_ENV"
+    echo "LOG=$RUNNER_TEMP/w/log" >> "$GITHUB_ENV"
+
+jobs:
+  linux:
+    name: ${{ matrix.os }}, Bazel ${{ matrix.bazel }}
+    runs-on: ${{ matrix.os == 'ubuntu2404_arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    # The two Ubuntu 24.04 systems are the machines themselves. Debian 13 has GCC 14, Ubuntu 26.04 GCC 15.
+    container: ${{ matrix.os == 'debian13' && 'debian:13@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c' || matrix.os == 'ubuntu2604' && 'ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd' || '' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu2404_arm64, ubuntu2404, debian13, ubuntu2604]
+        bazel: ["9.4.0", "10.0.0rc4", "7.4.0"]
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      WANT_ARCH: ${{ matrix.os == 'ubuntu2404_arm64' && 'aarch64' || 'x86_64' }}
+    steps:
+      # libncurses-dev is for upstream's ./configure. It also puts a second terminal library on the
+      # machine, which the module must not pick up.
+      - name: Install the tools that the probe needs
+        run: |
+          SUDO=; [ "$(id -u)" = 0 ] || SUDO=sudo
+          $SUDO apt-get update -q
+          $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -q -y --no-install-recommends \
+            ca-certificates curl g++ git libncurses-dev make python3
+      - name: Fetch this commit and the draft
+        run: eval "$FETCH"
+      - name: The machine, its compiler and Bazel
+        run: bash "$RUN" machine
+      - name: Lay out the draft
+        id: prepare
+        run: bash "$RUN" prepare
+      - name: The presubmit's build targets
+        run: bash "$RUN" build
+      - name: config.h against upstream's ./configure
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: bash "$RUN" header
+      - name: Which terminal library is used
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: bash "$RUN" terminal
+      - name: The presubmit's test targets
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: bash "$RUN" test
+      - name: The presubmit's test module
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: bash "$RUN" module
+      - name: The presubmit's test module with layering_check
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && matrix.os == 'ubuntu2404' }}
+        run: bash "$RUN" layering
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libedit-probe-${{ matrix.os }}-${{ matrix.bazel }}
+          path: ${{ env.LOG }}
+          if-no-files-found: warn
+          retention-days: 30
+          overwrite: true
+
+  # One Mac at a time, Apple Silicon first, as the account's few Mac machines are shared. GitHub sometimes
+  # finds no Mac and drops a job before its first step: re-run that job alone once the run has ended.
+  macos:
+    name: ${{ matrix.os }}, Bazel ${{ matrix.bazel }}
+    runs-on: ${{ matrix.os == 'macos_arm64' && 'macos-latest' || 'macos-15-intel' }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [macos_arm64, macos]
+        bazel: ["9.4.0", "10.0.0rc4", "7.4.0"]
+    defaults:
+      run:
+        shell: bash
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
+      WANT_ARCH: ${{ matrix.os == 'macos_arm64' && 'arm64' || 'x86_64' }}
+    steps:
+      - name: Fetch this commit and the draft
+        run: eval "$FETCH"
+      - name: The machine, its compiler and Bazel
+        run: bash "$RUN" machine
+      - name: Lay out the draft
+        id: prepare
+        run: bash "$RUN" prepare
+      - name: The presubmit's build targets
+        run: bash "$RUN" build
+      - name: config.h against upstream's ./configure
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: bash "$RUN" header
+      - name: Which terminal library is used
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: bash "$RUN" terminal
+      - name: The presubmit's test targets
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: bash "$RUN" test
+      - name: The presubmit's test module
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: bash "$RUN" module
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libedit-probe-${{ matrix.os }}-${{ matrix.bazel }}
+          path: ${{ env.LOG }}
+          if-no-files-found: warn
+          retention-days: 30
+          overwrite: true
