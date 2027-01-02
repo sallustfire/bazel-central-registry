@@ -1,0 +1,17 @@
+{
+    "mediaType": "application/vnd.build.bazel.registry.attestation+json;version=1.0.0",
+    "attestations": {
+        "source.json": {
+            "url": "https://github.com/wep21/rules_tensorrt_rtx/releases/download/v0.6.0/source.json.intoto.jsonl",
+            "integrity": "sha256-uGyBfqORz1ztw+Xv+nVB30z73bRrXoiD4BNa8U8qIZw="
+        },
+        "MODULE.bazel": {
+            "url": "https://github.com/wep21/rules_tensorrt_rtx/releases/download/v0.6.0/MODULE.bazel.intoto.jsonl",
+            "integrity": "sha256-Gzy//uf7jFXWjitAJ2kFXUKXf7dnfNxeEs1Q5DLddJo="
+        },
+        "rules_tensorrt_rtx-v0.6.0.tar.gz": {
+            "url": "https://github.com/wep21/rules_tensorrt_rtx/releases/download/v0.6.0/rules_tensorrt_rtx-v0.6.0.tar.gz.intoto.jsonl",
+            "integrity": "sha256-1IJoq5WD0dyHq3VzAEr85hXAr/UjPTahTQmvQiHntrc="
+        }
+    }
+}

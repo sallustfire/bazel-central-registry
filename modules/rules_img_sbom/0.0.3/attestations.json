@@ -1,0 +1,17 @@
+{
+    "mediaType": "application/vnd.build.bazel.registry.attestation+json;version=1.0.0",
+    "attestations": {
+        "source.json": {
+            "url": "https://github.com/bazel-contrib/rules_img/releases/download/rules_img_sbom-v0.0.3/source.json.intoto.jsonl",
+            "integrity": "sha256-cnicoBQS1Vh4uvlC43nD4Dr/zZY4OLZmrqmjafjnZ5o="
+        },
+        "MODULE.bazel": {
+            "url": "https://github.com/bazel-contrib/rules_img/releases/download/rules_img_sbom-v0.0.3/MODULE.bazel.intoto.jsonl",
+            "integrity": "sha256-mnPCqmSfG2jLritQ20qMI1Pk6AMCEbBSu4vxo7z8qzA="
+        },
+        "rules_img_sbom-v0.0.3.tar.gz": {
+            "url": "https://github.com/bazel-contrib/rules_img/releases/download/rules_img_sbom-v0.0.3/rules_img_sbom-v0.0.3.tar.gz.intoto.jsonl",
+            "integrity": "sha256-rK46T8VnMThnMI5GGBqc+9fOs62ZeN+/Wgsb8Txp3s4="
+        }
+    }
+}

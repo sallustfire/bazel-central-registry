@@ -1,0 +1,5 @@
+{
+    "integrity": "sha256-jNq4yUVMmGjxcMZwVr61D4bk3SFLVDfR/5mlkRGdGjQ=",
+    "strip_prefix": "rules_tensorrt_rtx-0.6.0",
+    "url": "https://github.com/wep21/rules_tensorrt_rtx/releases/download/v0.6.0/rules_tensorrt_rtx-v0.6.0.tar.gz"
+}
