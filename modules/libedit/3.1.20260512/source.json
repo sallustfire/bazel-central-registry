@@ -1,0 +1,22 @@
+{
+    "url": "https://thrysoee.dk/editline/libedit-20260512-3.1.tar.gz",
+    "integrity": "sha256-Qy1efqiwEW3Tny7Ke8EdDu13+qa3fqUmrOiZB8I+pKA=",
+    "strip_prefix": "libedit-20260512-3.1",
+    "overlay": {
+        ".bazelignore": "sha256-MYlNuN8yYIcqOIgpGUXWm+/iEtveXp6xNP7e2XfkhFI=",
+        "BUILD.bazel": "sha256-45gE9b/eOsxKhgDSEJQGG0oXIB9wyE3IKk3jNdzVyCw=",
+        "LICENSE.netbsd": "sha256-nON7ufOfdirzIoo5uAi/uRFIU9aCtjtjucxN0KZpeNY=",
+        "LICENSE.strlcpy": "sha256-yJfXkrCUShbElUoSuEgcyfJ6sNot0QNnvkUtQrHk8YE=",
+        "LICENSE.wcsdup": "sha256-goN01P7hzAnpn26Df1HVqlrDiZsU0X7UGdh0xgzR7W8=",
+        "MODULE.bazel": "sha256-Ny7tRt9547DCcbzkLhcFo+NXjqaDf23dAIvsYmVzf9s=",
+        "REPO.bazel": "sha256-28VCyPDrw3oCxYwbzaT1I0UYNXFtRQlL4AgvmhhRxr0=",
+        "bcr_test/BUILD.bazel": "sha256-9JWr4869CBoVAR+dRyp+l7N0fvvLACoSuPSxIZa9eJg=",
+        "bcr_test/MODULE.bazel": "sha256-HdtNiqBwlOsErLwXjXdmb/MtdfD/7VHEX55Q+DZHCbc=",
+        "bcr_test/line_editor_cc_test.cc": "sha256-0lo4XzK89KrUZFgOMzM/imFisDcPIz0tObia22VDZnI=",
+        "bcr_test/line_editor_test.c": "sha256-U9zKwZ8QSCM8wge5TrAceq0bmmQEnavVsKbWI4GMQbU=",
+        "examples/BUILD.bazel": "sha256-QsnnvwcyV+7OjQTw/vWuLREZ80NbjXDPYf50CACljzk=",
+        "examples/readline_prompt.c": "sha256-D0evTyevYjnD6cHmi4gYd27MbHlR39A9ngSsRd6woSM=",
+        "examples/terminal_test.c": "sha256-QHeHyfsxk2N/s2k5i7upkNB8S1jinQ46jrI+yU/C5Hc=",
+        "src/makelist.awk": "sha256-xUqidBAGVyz+Pk+h98zuUITucchNtSRs1f9BWWQRGe8="
+    }
+}

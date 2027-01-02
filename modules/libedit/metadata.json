@@ -1,0 +1,18 @@
+{
+    "homepage": "https://thrysoee.dk/editline/",
+    "maintainers": [
+        {
+            "email": "sallustfire@gmail.com",
+            "github": "sallustfire",
+            "github_user_id": 565618,
+            "name": "Connor McEntee"
+        }
+    ],
+    "repository": [
+        "https://thrysoee.dk/editline/"
+    ],
+    "versions": [
+        "3.1.20260512"
+    ],
+    "yanked_versions": {}
+}

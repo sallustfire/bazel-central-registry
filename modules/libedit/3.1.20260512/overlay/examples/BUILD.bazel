@@ -1,0 +1,92 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+cc_binary(
+    name = "tc1",
+    srcs = ["tc1.c"],
+    deps = [
+        "//:internal_hdrs",
+        "//:libedit",
+    ],
+)
+
+# In place of upstream's fileman.c, which comes from the GNU Readline manual and states no license.
+cc_binary(
+    name = "readline_prompt",
+    testonly = True,
+    srcs = ["readline_prompt.c"],
+    deps = ["//:libedit"],
+)
+
+cc_binary(
+    name = "wtc1",
+    srcs = ["wtc1.c"],
+    deps = ["//:libedit"],
+)
+
+# Upstream has no test suite, so these type at small programs through a pseudo-terminal. After the
+# program, the arguments alternate between text to wait for and keys to send, ^X standing for a
+# control character.
+cc_test(
+    name = "tc1_test",
+    size = "small",
+    srcs = ["terminal_test.c"],
+    args = [
+        "$(rlocationpath :tc1)",
+        "'Edit$$'",
+        # vi keys: insert the missing letter before the last one.
+        "'echo helo^[il^M'",
+        "'^Jhello'",
+        "''",
+        "'Edit$$'",
+        # Recall that line.
+        "'^[^P^M'",
+        "'^Jhello'",
+        "''",
+        "'Edit$$'",
+        "'^D'",
+    ],
+    data = [":tc1"],
+)
+
+cc_test(
+    name = "wtc1_test",
+    size = "small",
+    srcs = ["terminal_test.c"],
+    args = [
+        "$(rlocationpath :wtc1)",
+        "'Edit$$'",
+        "'echo helo^[il^M'",
+        "'^Jhello'",
+        "''",
+        "'Edit$$'",
+        "'^[^P^M'",
+        "'^Jhello'",
+        "''",
+        "'Edit$$'",
+        "'^D'",
+    ],
+    data = [":wtc1"],
+)
+
+cc_test(
+    name = "readline_prompt_test",
+    size = "small",
+    srcs = ["terminal_test.c"],
+    args = [
+        "$(rlocationpath :readline_prompt)",
+        "'prompt> '",
+        # Complete the word.
+        "'he^I^M'",
+        "'read [hello'",
+        "''",
+        "'prompt> '",
+        # Recall it.
+        "'^P^M'",
+        "'read [hello'",
+        "''",
+        "'prompt> '",
+        "'^D'",
+    ],
+    data = [":readline_prompt"],
+)

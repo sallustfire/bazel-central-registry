@@ -1,0 +1,401 @@
+load("@package_metadata//licenses/rules:license.bzl", "license")
+load("@package_metadata//licenses/rules:license_kind.bzl", "license_kind")
+load("@package_metadata//purl:purl.bzl", "purl")
+load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc_autoconf//autoconf:autoconf.bzl", "autoconf")
+load("@rules_cc_autoconf//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
+load("@rules_cc_autoconf//autoconf:autoconf_srcs.bzl", "autoconf_srcs")
+load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
+
+license(
+    name = "license",
+    kind = "@package_metadata//licenses/spdx:BSD-3-Clause",
+    text = "COPYING",
+)
+
+package_metadata(
+    name = "package_metadata",
+    attributes = [":license"],
+    purl = purl.bazel(
+        module_name(),
+        module_version(),
+    ),
+    visibility = ["//visibility:public"],
+)
+
+# COPYING has the University of California's terms. The NetBSD Foundation's and Joerg
+# Sonnenberger's files have two clauses.
+license(
+    name = "netbsd_license",
+    kind = "@package_metadata//licenses/spdx:BSD-2-Clause",
+    text = "LICENSE.netbsd",
+)
+
+package_metadata(
+    name = "netbsd_metadata",
+    attributes = [":netbsd_license"],
+    purl = "pkg:github/NetBSD/src",
+)
+
+license(
+    name = "strlcpy_license",
+    kind = "@package_metadata//licenses/spdx:ISC",
+    text = "LICENSE.strlcpy",
+)
+
+package_metadata(
+    name = "strlcpy_metadata",
+    attributes = [":strlcpy_license"],
+    purl = "pkg:github/NetBSD/src#common/lib/libc/string",
+)
+
+# ScanCode's other-permissive_83 rule matches the notice in src/wcsdup.c.
+license_kind(
+    name = "other_permissive",
+    full_name = "Other Permissive Licenses",
+    identifier = "LicenseRef-scancode-other-permissive",
+)
+
+license(
+    name = "wcsdup_license",
+    kind = ":other_permissive",
+    text = "LICENSE.wcsdup",
+)
+
+package_metadata(
+    name = "wcsdup_metadata",
+    attributes = [":wcsdup_license"],
+    purl = "pkg:github/NetBSD/src#lib/libc/string/wcsdup.c",
+)
+
+cc_library(
+    name = "libedit",
+    srcs = [
+        "src/chared.c",
+        "src/common.c",
+        "src/el.c",
+        "src/emacs.c",
+        "src/hist.c",
+        "src/history.c",
+        "src/historyn.c",
+        "src/keymacro.c",
+        "src/map.c",
+        "src/parse.c",
+        "src/prompt.c",
+        "src/read.c",
+        "src/refresh.c",
+        "src/search.c",
+        "src/sig.c",
+        "src/terminal.c",
+        "src/tokenizer.c",
+        "src/tokenizern.c",
+        "src/tty.c",
+        "src/vi.c",
+        ":netbsd_compat_srcs",
+        ":netbsd_srcs",
+        ":strlcpy_srcs",
+        ":unvis_srcs",
+        ":wcsdup_srcs",
+    ],
+    hdrs = [
+        "src/histedit.h",
+        ":readline_hdrs",
+    ],
+    # Not includes = ["src"], which would put src/search.h and src/vis.h ahead of the system headers
+    # of those names in every dependent's compile.
+    strip_include_prefix = "src",
+    visibility = ["//visibility:public"],
+    implementation_deps = [
+        ":internal_hdrs",
+        "@ncurses",
+    ],
+)
+
+filegroup(
+    name = "netbsd_srcs",
+    srcs = [
+        "src/chartype.c",
+        "src/eln.c",
+        "src/filecomplete.c",
+        "src/literal.c",
+        "src/readline.c",
+        "src/reallocarr.c",
+    ],
+    applicable_licenses = [
+        ":netbsd_metadata",
+        ":package_metadata",
+    ],
+)
+
+filegroup(
+    name = "readline_hdrs",
+    srcs = ["src/editline/readline.h"],
+    applicable_licenses = [
+        ":netbsd_metadata",
+        ":package_metadata",
+    ],
+)
+
+filegroup(
+    name = "wcsdup_srcs",
+    srcs = ["src/wcsdup.c"],
+    applicable_licenses = [
+        ":wcsdup_metadata",
+        ":package_metadata",
+    ],
+)
+
+# The sources src/Makefile.am adds where configure doesn't find the function.
+autoconf_srcs(
+    name = "strlcpy_srcs",
+    srcs = {
+        "src/strlcat.c": "!ac_cv_func_strlcat",
+        "src/strlcpy.c": "!ac_cv_func_strlcpy",
+    },
+    applicable_licenses = [
+        ":strlcpy_metadata",
+        ":package_metadata",
+    ],
+    deps = [":configure"],
+)
+
+autoconf_srcs(
+    name = "netbsd_compat_srcs",
+    srcs = {
+        "src/getline.c": "!ac_cv_func_getline",
+        # Both the University of California's terms and the NetBSD Foundation's.
+        "src/vis.c": "!ac_cv_func_vis",
+    },
+    applicable_licenses = [
+        ":netbsd_metadata",
+        ":package_metadata",
+    ],
+    deps = [":configure"],
+)
+
+autoconf_srcs(
+    name = "unvis_srcs",
+    srcs = {"src/unvis.c": "!ac_cv_func_unvis"},
+    deps = [":configure"],
+)
+
+cc_library(
+    name = "internal_hdrs",
+    hdrs = [
+        "src/chared.h",
+        "src/el.h",
+        "src/hist.h",
+        "src/keymacro.h",
+        "src/map.h",
+        "src/parse.h",
+        "src/prompt.h",
+        "src/refresh.h",
+        "src/search.h",
+        "src/sig.h",
+        "src/sys.h",
+        "src/terminal.h",
+        "src/tty.h",
+        "src/vis.h",
+        ":common_h",
+        ":config_h",
+        ":emacs_h",
+        ":fcns_h",
+        ":func_h",
+        ":help_h",
+        ":netbsd_internal_hdrs",
+        ":vi_h",
+    ],
+    includes = ["src"],
+    # historyn.c and tokenizern.c include them whole.
+    textual_hdrs = [
+        "src/history.c",
+        "src/tokenizer.c",
+    ],
+    visibility = ["//examples:__pkg__"],
+)
+
+filegroup(
+    name = "netbsd_internal_hdrs",
+    srcs = [
+        "src/chartype.h",
+        "src/filecomplete.h",
+        "src/literal.h",
+        "src/read.h",
+    ],
+    applicable_licenses = [
+        ":netbsd_metadata",
+        ":package_metadata",
+    ],
+)
+
+# BUILT_SOURCES (src/Makefile.am). makelist.awk stands in for upstream's src/makelist, which needs
+# sed, sort, tr, cat and basename from the build machine.
+genrule(
+    name = "vi_h",
+    srcs = ["src/vi.c"],
+    outs = ["src/vi.h"],
+    cmd = "LC_ALL=C $(execpath @gawk) -v flag=-h -f $(execpath src/makelist.awk) $(SRCS) > $@",
+    tools = [
+        "src/makelist.awk",
+        "@gawk",
+    ],
+)
+
+genrule(
+    name = "emacs_h",
+    srcs = ["src/emacs.c"],
+    outs = ["src/emacs.h"],
+    cmd = "LC_ALL=C $(execpath @gawk) -v flag=-h -f $(execpath src/makelist.awk) $(SRCS) > $@",
+    tools = [
+        "src/makelist.awk",
+        "@gawk",
+    ],
+)
+
+genrule(
+    name = "common_h",
+    srcs = ["src/common.c"],
+    outs = ["src/common.h"],
+    cmd = "LC_ALL=C $(execpath @gawk) -v flag=-h -f $(execpath src/makelist.awk) $(SRCS) > $@",
+    tools = [
+        "src/makelist.awk",
+        "@gawk",
+    ],
+)
+
+genrule(
+    name = "fcns_h",
+    srcs = [
+        ":vi_h",
+        ":emacs_h",
+        ":common_h",
+    ],
+    outs = ["src/fcns.h"],
+    cmd = "LC_ALL=C $(execpath @gawk) -v flag=-fh -f $(execpath src/makelist.awk) $(SRCS) > $@",
+    tools = [
+        "src/makelist.awk",
+        "@gawk",
+    ],
+)
+
+genrule(
+    name = "help_h",
+    srcs = [
+        "src/vi.c",
+        "src/emacs.c",
+        "src/common.c",
+    ],
+    outs = ["src/help.h"],
+    cmd = "LC_ALL=C $(execpath @gawk) -v flag=-bh -f $(execpath src/makelist.awk) $(SRCS) > $@",
+    tools = [
+        "src/makelist.awk",
+        "@gawk",
+    ],
+)
+
+genrule(
+    name = "func_h",
+    srcs = [
+        ":vi_h",
+        ":emacs_h",
+        ":common_h",
+    ],
+    outs = ["src/func.h"],
+    cmd = "LC_ALL=C $(execpath @gawk) -v flag=-fc -f $(execpath src/makelist.awk) $(SRCS) > $@",
+    tools = [
+        "src/makelist.awk",
+        "@gawk",
+    ],
+)
+
+# configure.ac's checks for the macros the sources read and the sources Makefile.am picks.
+autoconf(
+    name = "configure",
+    checks = [
+        # Not checked: @ncurses has both headers. With them, the sources need neither ncurses.h nor
+        # term.h.
+        checks.AC_DEFINE("HAVE_CURSES_H"),
+        checks.AC_DEFINE("HAVE_TERMCAP_H"),
+        checks.AC_CHECK_HEADER(
+            "stdint.h",
+            define = "HAVE_STDINT_H",
+        ),
+        checks.AC_CHECK_TYPE(
+            "u_int32_t",
+            compile_defines = ["_GNU_SOURCE"],
+            define = "HAVE_U_INT32_T",
+        ),
+        checks.AC_CHECK_FUNC(
+            "issetugid",
+            define = "HAVE_ISSETUGID",
+        ),
+        checks.AC_CHECK_FUNC(
+            "wcsdup",
+            define = "HAVE_WCSDUP",
+        ),
+        checks.AC_CHECK_FUNC(
+            "strlcpy",
+            define = "HAVE_STRLCPY",
+        ),
+        checks.AC_CHECK_FUNC(
+            "strlcat",
+            define = "HAVE_STRLCAT",
+        ),
+        checks.AC_CHECK_FUNC(
+            "vis",
+            define = "HAVE_VIS",
+        ),
+        checks.AC_CHECK_FUNC(
+            "__secure_getenv",
+            define = "HAVE___SECURE_GETENV",
+        ),
+        checks.AC_CHECK_FUNC(
+            "secure_getenv",
+            define = "HAVE_SECURE_GETENV",
+        ),
+        checks.AC_CHECK_FUNC(
+            "reallocarr",
+            define = "HAVE_REALLOCARR",
+        ),
+        checks.AC_CHECK_FUNC("getline"),
+        checks.AC_CHECK_FUNC("unvis"),
+        # EL_GETPW_R_POSIX and EL_GETPW_R_DRAFT (acinclude.m4).
+        checks.AC_TRY_LINK(
+            code = """
+#include <stdlib.h>
+#include <sys/types.h>
+#include <pwd.h>
+int main(void) {
+    getpwnam_r(NULL, NULL, NULL, (size_t)0, NULL);
+    getpwuid_r((uid_t)0, NULL, NULL, (size_t)0, NULL);
+    return 0;
+}
+""",
+            compile_defines = ["_GNU_SOURCE"],
+            define = "HAVE_GETPW_R_POSIX",
+        ),
+        checks.AC_TRY_LINK(
+            code = """
+#include <stdlib.h>
+#include <sys/types.h>
+#include <pwd.h>
+int main(void) {
+    getpwnam_r(NULL, NULL, NULL, (size_t)0);
+    getpwuid_r((uid_t)0, NULL, NULL, (size_t)0);
+    return 0;
+}
+""",
+            compile_defines = ["_GNU_SOURCE"],
+            define = "HAVE_GETPW_R_DRAFT",
+        ),
+    ],
+    deps = ["@rules_cc_autoconf//autoconf/macros/AC_USE_SYSTEM_EXTENSIONS"],
+)
+
+autoconf_hdr(
+    name = "config_h",
+    out = "src/config.h",
+    template = "config.h.in",
+    deps = [":configure"],
+)

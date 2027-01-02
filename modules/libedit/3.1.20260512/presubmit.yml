@@ -1,0 +1,54 @@
+matrix:
+  platform:
+    - debian13
+    - macos
+    - macos_arm64
+    - ubuntu2404_arm64
+    - ubuntu2604
+  bazel:
+    - 7.4.0
+    - 8.x
+    - 9.x
+    - rolling
+tasks:
+  run_tests:
+    name: Run test targets
+    platform: ${{ platform }}
+    bazel: ${{ bazel }}
+    build_targets:
+      - "@libedit//..."
+    test_targets:
+      - "@libedit//..."
+bcr_test_module:
+  module_path: bcr_test
+  matrix:
+    platform:
+      - debian13
+      - macos
+      - macos_arm64
+      - ubuntu2404_arm64
+      - ubuntu2604
+    layering_check_platform:
+      - ubuntu2404
+    bazel:
+      - 7.4.0
+      - 8.x
+      - 9.x
+      - rolling
+  tasks:
+    run_tests:
+      name: Run test module
+      platform: ${{ platform }}
+      bazel: ${{ bazel }}
+      test_targets:
+        - "//..."
+    run_tests_layering_check:
+      name: Run test module with Clang's layering_check
+      platform: ${{ layering_check_platform }}
+      bazel: ${{ bazel }}
+      environment:
+        CC: clang
+      test_flags:
+        - "--features=layering_check"
+      test_targets:
+        - "//..."

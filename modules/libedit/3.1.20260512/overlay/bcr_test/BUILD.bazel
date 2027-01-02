@@ -1,0 +1,29 @@
+load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+
+cc_test(
+    name = "line_editor_test",
+    size = "small",
+    srcs = ["line_editor_test.c"],
+    deps = ["@libedit"],
+)
+
+cc_test(
+    name = "line_editor_cc_test",
+    size = "small",
+    srcs = ["line_editor_cc_test.cc"],
+    deps = ["@libedit"],
+)
+
+cc_shared_library(
+    name = "edit_shared",
+    deps = ["@libedit"],
+)
+
+cc_test(
+    name = "shared_library_test",
+    size = "small",
+    srcs = ["line_editor_test.c"],
+    dynamic_deps = [":edit_shared"],
+    deps = ["@libedit"],
+)
