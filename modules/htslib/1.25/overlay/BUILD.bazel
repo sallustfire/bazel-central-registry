@@ -183,9 +183,19 @@ config_setting(
     visibility = ["//visibility:private"],
 )
 
-# S3 signs requests with the crypto library curl itself links, so a binary carries one TLS library.
+# S3 signs with the libcrypto of curl's ssl_lib; htslib links no crypto library of its own.
 config_setting(
     name = "libcurl_boringssl",
+    flag_values = {
+        ":libcurl": "true",
+        "@curl//:ssl_lib": "boringssl",
+    },
+    visibility = ["//visibility:private"],
+)
+
+config_setting(
+    name = "libcurl_boringssl_windows",
+    constraint_values = ["@platforms//os:windows"],
     flag_values = {
         ":libcurl": "true",
         "@curl//:ssl_lib": "boringssl",
@@ -826,6 +836,11 @@ cc_library(
     # It and htscodecs' libraries call one another's hidden symbols, so all are linkstatic: Bazel
     # then never links one as a shared object of its own, where those calls go unresolved.
     linkstatic = True,
+    # curl.h brings in wincrypt.h, whose macros break BoringSSL's headers in hfile_s3.c.
+    local_defines = select({
+        ":libcurl_boringssl_windows": ["NOCRYPT"],
+        "//conditions:default": [],
+    }),
     strip_include_prefix = "htslib",
     visibility = ["//visibility:public"],
     implementation_deps = [
