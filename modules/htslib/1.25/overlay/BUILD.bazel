@@ -826,6 +826,13 @@ cc_library(
     # It and htscodecs' libraries call one another's hidden symbols, so all are linkstatic: Bazel
     # then never links one as a shared object of its own, where those calls go unresolved.
     linkstatic = True,
+    # On Windows curl.h brings in windows.h and so wincrypt.h, whose macros take names of OpenSSL's
+    # API, such as X509_NAME. OpenSSL's headers undefine them; BoringSSL's don't, and fail to
+    # compile after them in hfile_s3.c. htslib uses nothing of wincrypt.h.
+    local_defines = select({
+        "@platforms//os:windows": ["NOCRYPT"],
+        "//conditions:default": [],
+    }),
     strip_include_prefix = "htslib",
     visibility = ["//visibility:public"],
     implementation_deps = [
