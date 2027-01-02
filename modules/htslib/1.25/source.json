@@ -33,5 +33,9 @@
         "test/BUILD.bazel": "sha256-hfMlkuCRGSGcp47n4bo9AaThFoOlr6SlDj7MpIXyQ1E=",
         "test/staging_launcher.c": "sha256-acCiBSR9MBnMC6divmR5lxbwTDaS7Wq9VKBH+HvpCPY=",
         "test/upstream_driver.sh": "sha256-uB4dTf5GmaSZbc1XrZkgZb+7MS1sPO89heDhzVGDdJM="
+    },
+    "patch_strip": 1,
+    "patches": {
+        "mock_http_server_name_lookup.patch": "sha256-eh9L8xpL4jGyXaRlcQk7UvKkuWf6VUmK9lWg0YDzK8A="
     }
 }
